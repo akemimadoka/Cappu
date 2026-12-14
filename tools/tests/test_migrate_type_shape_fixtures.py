@@ -74,6 +74,16 @@ class MigrateCaseTests(unittest.TestCase):
         self.assertEqual(entry['sensitive'], {'expected.type_id': 1})
         self.assertIsNotNone(omap)
 
+    def test_cleanup_places_under_any_key(self):
+        source = 'struct P{a:i32}fn main(){f().a;}'
+        at = source.index('f()')
+        case = {'source': source, 'functions': {'main': [[1, [[f'${at}.a', 'x', 'drop'], ['p', None, 'drop']]]]},
+                'flags': {'main': [f'#{at}']}}
+        migrate(case, ['functions.*.[].[1].[].[0]@place', 'functions.*.[].[1].[].[1]@place', 'flags.*.[]@place'])
+        new_at = case['source'].index('f()')
+        self.assertEqual(case['functions']['main'][0][1], [[f'${new_at}.a', 'x', 'drop'], ['p', None, 'drop']])
+        self.assertEqual(case['flags'], {'main': [f'#{new_at}']})
+
     def test_union_name_and_exclusive_end(self):
         source = 'union U{a:i32}fn f(){}'
         case = {'source': source, 'expected': {'name': 6, 'close': source.index('}') + 1}}
@@ -152,12 +162,47 @@ class SideTableTests(unittest.TestCase):
                 self.assertIn(owner, fixtures.SPECS)
 
 
+class DerivedTests(unittest.TestCase):
+    def test_changes_compose_like_the_verifier(self):
+        base = {'data': {'types': [{'kind': 0}, {'kind': 1}]}, 'error': None}
+        changes = [{'path': ['data', 'types', 1, 'kind'], 'value': 3}, {'path': [], 'value': {'x': 1}}]
+        self.assertEqual(fixtures.apply_changes(base, changes[:1])['data']['types'][1], {'kind': 3})
+        self.assertEqual(fixtures.apply_changes(base, changes), {'x': 1})
+        self.assertEqual(base['data']['types'][1], {'kind': 1})
+
+    def test_leaf_changes(self):
+        base = {'a': [{'name': {'start': 1, 'end': 2}, 't': 5}], 'b': [1]}
+        goal = {'a': [{'name': {'start': 7, 'end': 8}, 't': 5}], 'b': [1, 2]}
+        self.assertEqual(fixtures.leaf_changes(base, goal), [
+            {'path': ['a', 0, 'name', 'start'], 'value': 7}, {'path': ['a', 0, 'name', 'end'], 'value': 8},
+            {'path': ['b'], 'value': [1, 2]}])
+        self.assertEqual(fixtures.apply_changes(base, fixtures.leaf_changes(base, goal)), goal)
+
+    def test_rebuild_maps_the_composed_expectation_with_the_variant_map(self):
+        # Reference `struct P{x:i32}` and variant `union  P{x:i32}` share old
+        # offsets; after migration the variant's later positions move further.
+        variant = 'union  P{x:i32}fn f(){}'
+        case = {'source': variant, 'changes': [{'path': ['data', 'kind'], 'value': 3}]}
+        omap, _ = migrate(case, [])
+        x = variant.index('x')
+        before = {'data': {'kind': 0, 'name': {'start': x, 'end': x + 1}}}
+        reference = 'type P = {x:i32};fn f(){}'.index('x')
+        after = {'data': {'kind': 0, 'name': {'start': reference, 'end': reference + 1}}}
+        patterns = [fixtures.parse_pattern(p) for p in ('expected.data.name.start', 'expected.data.name.end:end')]
+        changes = fixtures.rebuild_changes(case, before, after, omap, patterns, 'T')
+        new_x = case['source'].index('x')
+        self.assertEqual(changes, [{'path': ['data', 'kind'], 'value': 3},
+                                   {'path': ['data', 'name', 'start'], 'value': new_x},
+                                   {'path': ['data', 'name', 'end'], 'value': new_x + 1}])
+
+
 class StyleTests(unittest.TestCase):
     def test_only_reproducible_formatting_is_written(self):
         data = {'a': [1, 'é']}
-        for ascii_only in (True, False):
-            text = json.dumps(data, indent=2, ensure_ascii=ascii_only) + '\n'
-            self.assertEqual(fixtures.dump_style(text, data), (ascii_only, '\n'))
+        for indent in (1, 2):
+            for ascii_only in (True, False):
+                text = json.dumps(data, indent=indent, ensure_ascii=ascii_only) + '\n'
+                self.assertEqual(fixtures.dump_style(text, data), (indent, ascii_only, '\n'))
         self.assertIsNone(fixtures.dump_style('{"a": [1, "é"]}', data))
 
 

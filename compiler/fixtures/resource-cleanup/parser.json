@@ -262,7 +262,7 @@
     {
       "id": "C600",
       "name": "field-and-local-type-occurrences",
-      "source": "linear concept Live{}class Ticket{}struct Holder{value:Ticket +Live}fn main(){let h:Ticket +Live=make();}",
+      "source": "linear concept Live{}class Ticket{}type Holder = {value:Ticket +Live};fn main(){let h:Ticket +Live=make();}",
       "expected": {
         "base": {
           "aggregates": [
@@ -315,25 +315,25 @@
         "type_uses": [
           {
             "type": "Ticket",
-            "byte_offset": 55,
+            "byte_offset": 56,
             "capabilities": [
               {
                 "operator": "+",
                 "name": "Live",
-                "byte_offset": 62,
-                "name_byte_offset": 63
+                "byte_offset": 63,
+                "name_byte_offset": 64
               }
             ]
           },
           {
             "type": "Ticket",
-            "byte_offset": 84,
+            "byte_offset": 86,
             "capabilities": [
               {
                 "operator": "+",
                 "name": "Live",
-                "byte_offset": 91,
-                "name_byte_offset": 92
+                "byte_offset": 93,
+                "name_byte_offset": 94
               }
             ]
           }
@@ -734,11 +734,11 @@
     {
       "id": "C615",
       "name": "field-modifier-requires-name",
-      "source": "struct S{x:Ticket +}",
+      "source": "type S = {x:Ticket +};",
       "expected": {
         "diagnostic": {
           "code": 3,
-          "byte_offset": 19
+          "byte_offset": 20
         }
       }
     },

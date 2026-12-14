@@ -984,48 +984,48 @@
     {
       "id": "C695",
       "name": "constructor-source-order-and-field-owner",
-      "source": "class Ticket{}struct Pair{left:Ticket,right:Ticket}fn main(){Pair{right:Ticket{},left:Ticket{}};}",
+      "source": "class Ticket{}type Pair = {left:Ticket,right:Ticket};fn main(){Pair{right:Ticket{},left:Ticket{}};}",
       "expected": {
         "data": {
           "bindings": [],
           "order": [
-            54
+            56
           ],
           "targets": [],
           "constructors": [
             {
-              "byte_offset": 61,
-              "declaration_byte": 21,
+              "byte_offset": 63,
+              "declaration_byte": 19,
               "initializers": [
                 {
-                  "name_byte": 66,
-                  "field_byte": 38,
-                  "value_byte": 72
+                  "name_byte": 68,
+                  "field_byte": 39,
+                  "value_byte": 74
                 },
                 {
-                  "name_byte": 81,
-                  "field_byte": 26,
-                  "value_byte": 86
+                  "name_byte": 83,
+                  "field_byte": 27,
+                  "value_byte": 88
                 }
               ]
             },
             {
-              "byte_offset": 72,
+              "byte_offset": 74,
               "declaration_byte": 6,
               "initializers": []
             },
             {
-              "byte_offset": 86,
+              "byte_offset": 88,
               "declaration_byte": 6,
               "initializers": []
             }
           ],
           "functions": [
             {
-              "byte_offset": 54,
+              "byte_offset": 56,
               "external": false,
               "body": 0,
-              "name_end": 58,
+              "name_end": 60,
               "parameters": {
                 "start": 0,
                 "count": 0
@@ -1038,41 +1038,41 @@
             [
               5,
               1,
-              72,
-              78,
+              74,
+              80,
               0,
               0,
               0,
               0,
               1,
-              72,
-              78
+              74,
+              80
             ],
             [
               5,
               1,
-              86,
-              92,
+              88,
+              94,
               0,
               0,
               0,
               0,
               1,
-              86,
-              92
+              88,
+              94
             ],
             [
               5,
               1,
-              61,
-              65,
+              63,
+              67,
               0,
               0,
               0,
               2,
               1,
-              61,
-              65
+              63,
+              67
             ]
           ]
         }
@@ -1081,77 +1081,77 @@
     {
       "id": "C696",
       "name": "unknown-constructor-field",
-      "source": "struct P{x:i32}fn main(){P{y:1};}",
+      "source": "type P = {x:i32};fn main(){P{y:1};}",
       "expected": {
         "error": {
           "phase": 3,
           "code": 13,
-          "byte_offset": 27
+          "byte_offset": 29
         }
       }
     },
     {
       "id": "C697",
       "name": "missing-constructor-field",
-      "source": "struct P{x:i32,y:i32}fn main(){P{x:1};}",
+      "source": "type P = {x:i32,y:i32};fn main(){P{x:1};}",
       "expected": {
         "error": {
           "phase": 3,
           "code": 13,
-          "byte_offset": 31
+          "byte_offset": 33
         }
       }
     },
     {
       "id": "C698",
       "name": "duplicate-constructor-field",
-      "source": "struct P{x:i32,y:i32}fn main(){P{x:1,x:2};}",
+      "source": "type P = {x:i32,y:i32};fn main(){P{x:1,x:2};}",
       "expected": {
         "error": {
           "phase": 3,
           "code": 13,
-          "byte_offset": 37
+          "byte_offset": 39
         }
       }
     },
     {
       "id": "C699",
       "name": "projection-keeps-root-local",
-      "source": "struct P{x:i32}fn main()->i32{let p=P{x:7};return p.x;}",
+      "source": "type P = {x:i32};fn main()->i32{let p=P{x:7};return p.x;}",
       "expected": {
         "data": {
           "bindings": [
             {
-              "byte_offset": 50,
-              "function_byte": 18,
+              "byte_offset": 52,
+              "function_byte": 20,
               "kind": 4,
-              "declared_at": 34,
+              "declared_at": 36,
               "value": 0
             }
           ],
           "order": [
-            18
+            20
           ],
           "targets": [],
           "constructors": [
             {
-              "byte_offset": 36,
-              "declaration_byte": 7,
+              "byte_offset": 38,
+              "declaration_byte": 5,
               "initializers": [
                 {
-                  "name_byte": 38,
-                  "field_byte": 9,
-                  "value_byte": 40
+                  "name_byte": 40,
+                  "field_byte": 10,
+                  "value_byte": 42
                 }
               ]
             }
           ],
           "functions": [
             {
-              "byte_offset": 18,
+              "byte_offset": 20,
               "external": false,
               "body": 0,
-              "name_end": 22,
+              "name_end": 24,
               "parameters": {
                 "start": 0,
                 "count": 0
@@ -1164,54 +1164,54 @@
             [
               1,
               2,
-              40,
-              41,
+              42,
+              43,
               0,
               0,
               0,
               0,
               2,
-              40,
-              41
+              42,
+              43
             ],
             [
               5,
               1,
-              36,
-              37,
+              38,
+              39,
               0,
               0,
               0,
               1,
               1,
-              36,
-              37
+              38,
+              39
             ],
             [
               2,
               1,
-              50,
-              51,
+              52,
+              53,
               0,
               0,
               0,
               0,
               1,
-              50,
-              51
+              52,
+              53
             ],
             [
               6,
               1,
-              52,
-              53,
+              54,
+              55,
               2,
               0,
               0,
               0,
               1,
-              50,
-              51
+              52,
+              53
             ]
           ]
         }
@@ -1426,46 +1426,46 @@
     {
       "id": "C703",
       "name": "field-store-requires-mutable-root",
-      "source": "struct P{x:i32}fn main(){let mut p=P{x:1};p.x=2;}",
+      "source": "type P = {x:i32};fn main(){let mut p=P{x:1};p.x=2;}",
       "expected": {
         "data": {
           "bindings": [
             {
-              "byte_offset": 42,
-              "function_byte": 18,
+              "byte_offset": 44,
+              "function_byte": 20,
               "kind": 4,
-              "declared_at": 33,
+              "declared_at": 35,
               "value": 0
             }
           ],
           "order": [
-            18
+            20
           ],
           "targets": [
             {
-              "byte_offset": 42,
-              "declared_at": 33
+              "byte_offset": 44,
+              "declared_at": 35
             }
           ],
           "constructors": [
             {
-              "byte_offset": 35,
-              "declaration_byte": 7,
+              "byte_offset": 37,
+              "declaration_byte": 5,
               "initializers": [
                 {
-                  "name_byte": 37,
-                  "field_byte": 9,
-                  "value_byte": 39
+                  "name_byte": 39,
+                  "field_byte": 10,
+                  "value_byte": 41
                 }
               ]
             }
           ],
           "functions": [
             {
-              "byte_offset": 18,
+              "byte_offset": 20,
               "external": false,
               "body": 0,
-              "name_end": 22,
+              "name_end": 24,
               "parameters": {
                 "start": 0,
                 "count": 0
@@ -1478,67 +1478,67 @@
             [
               1,
               2,
-              39,
-              40,
+              41,
+              42,
               0,
               0,
               0,
               0,
               2,
-              39,
-              40
+              41,
+              42
             ],
             [
               5,
               1,
-              35,
-              36,
+              37,
+              38,
               0,
               0,
               0,
               1,
               1,
-              35,
-              36
+              37,
+              38
             ],
             [
               2,
               1,
-              42,
-              43,
+              44,
+              45,
               0,
               0,
               0,
               0,
               1,
-              42,
-              43
+              44,
+              45
             ],
             [
               6,
               1,
-              44,
-              45,
+              46,
+              47,
               2,
               0,
               0,
               0,
               1,
-              42,
-              43
+              44,
+              45
             ],
             [
               1,
               2,
-              46,
-              47,
+              48,
+              49,
               0,
               0,
               0,
               0,
               2,
-              46,
-              47
+              48,
+              49
             ]
           ]
         }
@@ -1547,12 +1547,12 @@
     {
       "id": "C704",
       "name": "immutable-field-store-root",
-      "source": "struct P{x:i32}fn main(){let p=P{x:1};p.x=2;}",
+      "source": "type P = {x:i32};fn main(){let p=P{x:1};p.x=2;}",
       "expected": {
         "error": {
           "phase": 3,
           "code": 9,
-          "byte_offset": 38
+          "byte_offset": 40
         }
       }
     },
@@ -1707,15 +1707,15 @@
     {
       "id": "C707",
       "name": "embedded-constructor-has-real-field-owner",
-      "source": "struct Base{x:i32}struct Outer{..Base}fn main()->i32{return Outer{Base:Base{x:7}}.Base.x;}",
+      "source": "type Base = {x:i32};type Outer = {..Base};fn main()->i32{return Outer{Base:Base{x:7}}.Base.x;}",
       "expected": {
         "data": {
           "functions": [
             {
-              "byte_offset": 41,
+              "byte_offset": 45,
               "external": false,
               "body": 0,
-              "name_end": 45,
+              "name_end": 49,
               "parameters": {
                 "start": 0,
                 "count": 0
@@ -1725,29 +1725,29 @@
           ],
           "bindings": [],
           "order": [
-            41
+            45
           ],
           "targets": [],
           "constructors": [
             {
-              "byte_offset": 60,
+              "byte_offset": 64,
               "declaration_byte": 25,
               "initializers": [
                 {
-                  "name_byte": 66,
-                  "field_byte": 33,
-                  "value_byte": 71
+                  "name_byte": 70,
+                  "field_byte": 36,
+                  "value_byte": 75
                 }
               ]
             },
             {
-              "byte_offset": 71,
-              "declaration_byte": 7,
+              "byte_offset": 75,
+              "declaration_byte": 5,
               "initializers": [
                 {
-                  "name_byte": 76,
-                  "field_byte": 12,
-                  "value_byte": 78
+                  "name_byte": 80,
+                  "field_byte": 13,
+                  "value_byte": 82
                 }
               ]
             }
@@ -1757,67 +1757,67 @@
             [
               1,
               2,
-              78,
-              79,
+              82,
+              83,
               0,
               0,
               0,
               0,
               2,
-              78,
+              82,
+              83
+            ],
+            [
+              5,
+              1,
+              75,
+              79,
+              0,
+              0,
+              0,
+              1,
+              1,
+              75,
               79
             ],
             [
               5,
               1,
-              71,
-              75,
-              0,
-              0,
-              0,
-              1,
-              1,
-              71,
-              75
-            ],
-            [
-              5,
-              1,
-              60,
-              65,
+              64,
+              69,
               0,
               0,
               1,
               1,
               1,
-              60,
-              65
+              64,
+              69
             ],
             [
               6,
               1,
-              82,
               86,
+              90,
               2,
               0,
               0,
               0,
               1,
-              60,
-              65
+              64,
+              69
             ],
             [
               6,
               1,
-              87,
-              88,
+              91,
+              92,
               3,
               0,
               0,
               0,
               1,
-              60,
-              65
+              64,
+              69
             ]
           ]
         }

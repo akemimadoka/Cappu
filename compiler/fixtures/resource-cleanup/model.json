@@ -983,7 +983,7 @@
     {
       "id": "C729",
       "name": "transparent-aliases-share-complete-field-shape",
-      "source": "linear concept Live{}class Ticket{}struct P{t:Ticket +Live}struct Q{t:Ticket +Live}fn main(){}",
+      "source": "linear concept Live{}class Ticket{}type P = {t:Ticket +Live};type Q = {t:Ticket +Live};fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -1197,8 +1197,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 44,
-                "end": 45
+                "start": 45,
+                "end": 46
               },
               "type_id": 8,
               "embedded": false,
@@ -1207,8 +1207,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 68,
-                "end": 69
+                "start": 71,
+                "end": 72
               },
               "type_id": 8,
               "embedded": false,
@@ -1226,8 +1226,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 68,
-                "end": 69
+                "start": 71,
+                "end": 72
               },
               "path": {
                 "start": 0,
@@ -1244,7 +1244,7 @@
     {
       "id": "C730",
       "name": "transparent-shape-includes-full-capabilities",
-      "source": "linear concept A{}linear concept B{}class Ticket{}struct P{t:Ticket +A}struct Q{t:Ticket +B}fn main(){}",
+      "source": "linear concept A{}linear concept B{}class Ticket{}type P = {t:Ticket +A};type Q = {t:Ticket +B};fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -1498,8 +1498,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 59,
-                "end": 60
+                "start": 60,
+                "end": 61
               },
               "type_id": 10,
               "embedded": false,
@@ -1508,8 +1508,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 80,
-                "end": 81
+                "start": 83,
+                "end": 84
               },
               "type_id": 8,
               "embedded": false,
@@ -1528,8 +1528,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 80,
-                "end": 81
+                "start": 83,
+                "end": 84
               },
               "path": {
                 "start": 0,
@@ -1539,8 +1539,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 59,
-                "end": 60
+                "start": 60,
+                "end": 61
               },
               "path": {
                 "start": 1,
@@ -1558,7 +1558,7 @@
     {
       "id": "C731",
       "name": "field-order-remains-part-of-transparent-identity",
-      "source": "struct P{x:i32,y:u8}struct Q{y:u8,x:i32}fn main(){}",
+      "source": "type P = {x:i32,y:u8};type Q = {y:u8,x:i32};fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -1751,8 +1751,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 9,
-                "end": 10
+                "start": 10,
+                "end": 11
               },
               "type_id": 1,
               "embedded": false,
@@ -1761,8 +1761,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 15,
-                "end": 16
+                "start": 16,
+                "end": 17
               },
               "type_id": 3,
               "embedded": false,
@@ -1771,8 +1771,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 29,
-                "end": 30
+                "start": 32,
+                "end": 33
               },
               "type_id": 3,
               "embedded": false,
@@ -1781,8 +1781,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 34,
-                "end": 35
+                "start": 37,
+                "end": 38
               },
               "type_id": 1,
               "embedded": false,
@@ -1800,8 +1800,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 9,
-                "end": 10
+                "start": 10,
+                "end": 11
               },
               "path": {
                 "start": 0,
@@ -1811,8 +1811,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 15,
-                "end": 16
+                "start": 16,
+                "end": 17
               },
               "path": {
                 "start": 1,
@@ -1822,8 +1822,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 29,
-                "end": 30
+                "start": 32,
+                "end": 33
               },
               "path": {
                 "start": 2,
@@ -1833,8 +1833,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 34,
-                "end": 35
+                "start": 37,
+                "end": 38
               },
               "path": {
                 "start": 3,
@@ -2104,7 +2104,7 @@
     {
       "id": "C733",
       "name": "empty-transparent-record-does-not-become-void",
-      "source": "struct Empty{}fn f(x:void)->Empty{return Empty{};}fn main(){}",
+      "source": "type Empty = {};fn f(x:void)->Empty{return Empty{};}fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -2286,7 +2286,7 @@
     {
       "id": "C734",
       "name": "forward-field-types-have-real-declaration-identity",
-      "source": "struct Outer{inner:Inner}struct Inner{x:i32}fn main(){}",
+      "source": "type Outer = {inner:Inner};type Inner = {x:i32};fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -2479,8 +2479,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 13,
-                "end": 18
+                "start": 14,
+                "end": 19
               },
               "type_id": 7,
               "embedded": false,
@@ -2489,8 +2489,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 38,
-                "end": 39
+                "start": 41,
+                "end": 42
               },
               "type_id": 1,
               "embedded": false,
@@ -2506,8 +2506,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 38,
-                "end": 39
+                "start": 41,
+                "end": 42
               },
               "path": {
                 "start": 0,
@@ -2517,8 +2517,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 13,
-                "end": 18
+                "start": 14,
+                "end": 19
               },
               "path": {
                 "start": 1,
@@ -2536,7 +2536,7 @@
     {
       "id": "C735",
       "name": "affine-member-prevents-struct-copy-without-linear-obligation",
-      "source": "class Cell{pub n:i32}struct Wrap{cell:Cell}fn main(){}",
+      "source": "class Cell{pub n:i32}type Wrap = {cell:Cell};fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -2739,8 +2739,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 33,
-                "end": 37
+                "start": 34,
+                "end": 38
               },
               "type_id": 7,
               "embedded": false,
@@ -2767,8 +2767,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 33,
-                "end": 37
+                "start": 34,
+                "end": 38
               },
               "path": {
                 "start": 1,
@@ -2786,7 +2786,7 @@
     {
       "id": "C736",
       "name": "linear-members-prevent-implicit-discard",
-      "source": "linear concept Live{}class Ticket{}struct Pair{left:Ticket +Live,right:Ticket +Live,tag:i32}fn main(){}",
+      "source": "linear concept Live{}class Ticket{}type Pair = {left:Ticket +Live,right:Ticket +Live,tag:i32};fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -2999,8 +2999,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 47,
-                "end": 51
+                "start": 48,
+                "end": 52
               },
               "type_id": 8,
               "embedded": false,
@@ -3009,8 +3009,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 65,
-                "end": 70
+                "start": 66,
+                "end": 71
               },
               "type_id": 8,
               "embedded": false,
@@ -3019,8 +3019,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 84,
-                "end": 87
+                "start": 85,
+                "end": 88
               },
               "type_id": 1,
               "embedded": false,
@@ -3039,8 +3039,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 47,
-                "end": 51
+                "start": 48,
+                "end": 52
               },
               "path": {
                 "start": 0,
@@ -3050,8 +3050,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 65,
-                "end": 70
+                "start": 66,
+                "end": 71
               },
               "path": {
                 "start": 1,
@@ -3061,8 +3061,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 84,
-                "end": 87
+                "start": 85,
+                "end": 88
               },
               "path": {
                 "start": 2,
@@ -3081,7 +3081,7 @@
     {
       "id": "C737",
       "name": "promoted-path-keeps-real-subobject-fields",
-      "source": "struct Base{x:i32}struct Outer{..Base,tag:u8}fn main(){}",
+      "source": "type Base = {x:i32};type Outer = {..Base,tag:u8};fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -3274,8 +3274,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 12,
-                "end": 13
+                "start": 13,
+                "end": 14
               },
               "type_id": 1,
               "embedded": false,
@@ -3284,8 +3284,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 33,
-                "end": 37
+                "start": 36,
+                "end": 40
               },
               "type_id": 7,
               "embedded": true,
@@ -3294,8 +3294,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 38,
-                "end": 41
+                "start": 41,
+                "end": 44
               },
               "type_id": 3,
               "embedded": false,
@@ -3312,8 +3312,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 12,
-                "end": 13
+                "start": 13,
+                "end": 14
               },
               "path": {
                 "start": 0,
@@ -3323,8 +3323,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 33,
-                "end": 37
+                "start": 36,
+                "end": 40
               },
               "path": {
                 "start": 1,
@@ -3334,8 +3334,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 38,
-                "end": 41
+                "start": 41,
+                "end": 44
               },
               "path": {
                 "start": 2,
@@ -3345,8 +3345,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 12,
-                "end": 13
+                "start": 13,
+                "end": 14
               },
               "path": {
                 "start": 3,
@@ -3367,7 +3367,7 @@
     {
       "id": "C738",
       "name": "ordinary-nesting-does-not-promote-fields",
-      "source": "struct Inner{x:i32}struct Outer{inner:Inner}fn main(){}",
+      "source": "type Inner = {x:i32};type Outer = {inner:Inner};fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -3560,8 +3560,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 13,
-                "end": 14
+                "start": 14,
+                "end": 15
               },
               "type_id": 1,
               "embedded": false,
@@ -3570,8 +3570,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 32,
-                "end": 37
+                "start": 35,
+                "end": 40
               },
               "type_id": 7,
               "embedded": false,
@@ -3587,8 +3587,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 13,
-                "end": 14
+                "start": 14,
+                "end": 15
               },
               "path": {
                 "start": 0,
@@ -3598,8 +3598,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 32,
-                "end": 37
+                "start": 35,
+                "end": 40
               },
               "path": {
                 "start": 1,
@@ -4183,7 +4183,7 @@
     {
       "id": "C741",
       "name": "parallel-type-edges-do-not-release-parent-early",
-      "source": "struct Outer{a:Inner,b:Inner}struct Inner{x:i32}fn main(){}",
+      "source": "type Outer = {a:Inner,b:Inner};type Inner = {x:i32};fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -4376,8 +4376,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 13,
-                "end": 14
+                "start": 14,
+                "end": 15
               },
               "type_id": 7,
               "embedded": false,
@@ -4386,8 +4386,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 21,
-                "end": 22
+                "start": 22,
+                "end": 23
               },
               "type_id": 7,
               "embedded": false,
@@ -4396,8 +4396,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 42,
-                "end": 43
+                "start": 45,
+                "end": 46
               },
               "type_id": 1,
               "embedded": false,
@@ -4414,8 +4414,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 42,
-                "end": 43
+                "start": 45,
+                "end": 46
               },
               "path": {
                 "start": 0,
@@ -4425,8 +4425,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 13,
-                "end": 14
+                "start": 14,
+                "end": 15
               },
               "path": {
                 "start": 1,
@@ -4436,8 +4436,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 21,
-                "end": 22
+                "start": 22,
+                "end": 23
               },
               "path": {
                 "start": 2,
@@ -4456,7 +4456,7 @@
     {
       "id": "C742",
       "name": "zero-storage-fields-still-affect-identity",
-      "source": "struct WithUnit{x:void,y:i32}struct Plain{y:i32}fn main(){}",
+      "source": "type WithUnit = {x:void,y:i32};type Plain = {y:i32};fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -4649,8 +4649,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 16,
-                "end": 17
+                "start": 17,
+                "end": 18
               },
               "type_id": 0,
               "embedded": false,
@@ -4659,8 +4659,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 23,
-                "end": 24
+                "start": 24,
+                "end": 25
               },
               "type_id": 1,
               "embedded": false,
@@ -4669,8 +4669,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 42,
-                "end": 43
+                "start": 45,
+                "end": 46
               },
               "type_id": 1,
               "embedded": false,
@@ -4687,8 +4687,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 16,
-                "end": 17
+                "start": 17,
+                "end": 18
               },
               "path": {
                 "start": 0,
@@ -4698,8 +4698,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 23,
-                "end": 24
+                "start": 24,
+                "end": 25
               },
               "path": {
                 "start": 1,
@@ -4709,8 +4709,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 42,
-                "end": 43
+                "start": 45,
+                "end": 46
               },
               "path": {
                 "start": 2,
@@ -4729,7 +4729,7 @@
     {
       "id": "C743",
       "name": "embedding-marker-is-part-of-shape",
-      "source": "struct Base{x:i32}struct Embedded{..Base}struct Named{Base:Base}fn main(){}",
+      "source": "type Base = {x:i32};type Embedded = {..Base};type Named = {Base:Base};fn main(){}",
       "expected": {
         "data": {
           "types": [
@@ -4943,8 +4943,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 12,
-                "end": 13
+                "start": 13,
+                "end": 14
               },
               "type_id": 1,
               "embedded": false,
@@ -4953,8 +4953,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 36,
-                "end": 40
+                "start": 39,
+                "end": 43
               },
               "type_id": 7,
               "embedded": true,
@@ -4963,8 +4963,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 54,
-                "end": 58
+                "start": 59,
+                "end": 63
               },
               "type_id": 7,
               "embedded": false,
@@ -4981,8 +4981,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 12,
-                "end": 13
+                "start": 13,
+                "end": 14
               },
               "path": {
                 "start": 0,
@@ -4992,8 +4992,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 54,
-                "end": 58
+                "start": 59,
+                "end": 63
               },
               "path": {
                 "start": 1,
@@ -5003,8 +5003,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 36,
-                "end": 40
+                "start": 39,
+                "end": 43
               },
               "path": {
                 "start": 2,
@@ -5014,8 +5014,8 @@
             {
               "name": {
                 "kind": 1,
-                "start": 12,
-                "end": 13
+                "start": 13,
+                "end": 14
               },
               "path": {
                 "start": 3,
@@ -5036,84 +5036,84 @@
     {
       "id": "C744",
       "name": "recursive-owned-storage-is-rejected",
-      "source": "struct A{next:A}fn main(){}",
+      "source": "type A = {next:A};fn main(){}",
       "expected": {
         "error": {
           "phase": 4,
           "code": 3,
-          "byte_offset": 7
+          "byte_offset": 5
         }
       }
     },
     {
       "id": "C745",
       "name": "mutual-owned-cycle-is-rejected",
-      "source": "struct A{b:B}struct B{a:A}fn main(){}",
+      "source": "type A = {b:B};type B = {a:A};fn main(){}",
       "expected": {
         "error": {
           "phase": 4,
           "code": 3,
-          "byte_offset": 7
+          "byte_offset": 5
         }
       }
     },
     {
       "id": "C746",
       "name": "promotion-cannot-collide-with-direct-field",
-      "source": "struct Base{x:i32}struct Outer{..Base,x:i32}fn main(){}",
+      "source": "type Base = {x:i32};type Outer = {..Base,x:i32};fn main(){}",
       "expected": {
         "error": {
           "phase": 4,
           "code": 6,
-          "byte_offset": 33
+          "byte_offset": 36
         }
       }
     },
     {
       "id": "C747",
       "name": "nominal-embedding-stays-explicitly-unsupported",
-      "source": "class Base{pub x:i32}struct Outer{..Base}fn main(){}",
+      "source": "class Base{pub x:i32}type Outer = {..Base};fn main(){}",
       "expected": {
         "error": {
           "phase": 4,
           "code": 10,
-          "byte_offset": 36
+          "byte_offset": 37
         }
       }
     },
     {
       "id": "C748",
       "name": "scalar-is-not-an-embedded-row",
-      "source": "struct S{..i32}fn main(){}",
+      "source": "type S = {..i32};fn main(){}",
       "expected": {
         "error": {
           "phase": 4,
           "code": 4,
-          "byte_offset": 11
+          "byte_offset": 12
         }
       }
     },
     {
       "id": "C749",
       "name": "transparent-fields-cannot-have-nominal-visibility",
-      "source": "struct S{pub x:i32}fn main(){}",
+      "source": "type S = {pub x:i32};fn main(){}",
       "expected": {
         "error": {
           "phase": 0,
           "code": 3,
-          "byte_offset": 13
+          "byte_offset": 14
         }
       }
     },
     {
       "id": "C750",
       "name": "capability-on-struct-stays-unsupported",
-      "source": "linear concept Live{}struct S{x:i32}fn f(x:S +Live){}fn main(){}",
+      "source": "linear concept Live{}type S = {x:i32};fn f(x:S +Live){}fn main(){}",
       "expected": {
         "error": {
           "phase": 2,
           "code": 10,
-          "byte_offset": 45
+          "byte_offset": 47
         }
       }
     },

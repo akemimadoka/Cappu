@@ -315,7 +315,7 @@
     {
       "id": "C810",
       "name": "promoted-and-explicit-path-share-place",
-      "source": "struct Base{x:i32}struct Outer{..Base}fn main()->i32{let p=Outer{Base:Base{x:7}};return p.x+p.Base.x;}",
+      "source": "type Base = {x:i32};type Outer = {..Base};fn main()->i32{let p=Outer{Base:Base{x:7}};return p.x+p.Base.x;}",
       "bits": 64,
       "expected": {
         "data": {
@@ -536,7 +536,7 @@
               "place": {
                 "Some": 1
               },
-              "origin": 77
+              "origin": 81
             },
             {
               "function": 0,
@@ -545,7 +545,7 @@
               "place": {
                 "Some": 2
               },
-              "origin": 70
+              "origin": 74
             },
             {
               "function": 0,
@@ -554,25 +554,7 @@
               "place": {
                 "Some": 3
               },
-              "origin": 59
-            },
-            {
-              "function": 0,
-              "scope": 0,
-              "type_id": 8,
-              "place": {
-                "Some": 0
-              },
-              "origin": 88
-            },
-            {
-              "function": 0,
-              "scope": 0,
-              "type_id": 1,
-              "place": {
-                "Some": 4
-              },
-              "origin": 88
+              "origin": 63
             },
             {
               "function": 0,
@@ -582,6 +564,24 @@
                 "Some": 0
               },
               "origin": 92
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 1,
+              "place": {
+                "Some": 4
+              },
+              "origin": 92
+            },
+            {
+              "function": 0,
+              "scope": 0,
+              "type_id": 8,
+              "place": {
+                "Some": 0
+              },
+              "origin": 96
             },
             {
               "function": 0,
@@ -590,7 +590,7 @@
               "place": {
                 "Some": 5
               },
-              "origin": 92
+              "origin": 96
             },
             {
               "function": 0,
@@ -599,7 +599,7 @@
               "place": {
                 "Some": 4
               },
-              "origin": 92
+              "origin": 96
             },
             {
               "function": 0,
@@ -608,7 +608,7 @@
               "place": {
                 "Some": 6
               },
-              "origin": 88
+              "origin": 92
             }
           ],
           "scopes": [
@@ -622,7 +622,7 @@
                   "start": 0,
                   "count": 1
                 },
-                "at": 41
+                "at": 45
               },
               "statements": [
                 0,
@@ -647,7 +647,7 @@
               "place": {
                 "Some": 0
               },
-              "at": 53
+              "at": 57
             },
             {
               "kind": 1,
@@ -662,7 +662,7 @@
               "place": {
                 "None": true
               },
-              "at": 53
+              "at": 57
             },
             {
               "kind": 3,
@@ -677,7 +677,7 @@
               "place": {
                 "None": true
               },
-              "at": 81
+              "at": 85
             },
             {
               "kind": 2,
@@ -692,7 +692,7 @@
               "place": {
                 "None": true
               },
-              "at": 41
+              "at": 45
             }
           ]
         }
@@ -2033,7 +2033,7 @@
     {
       "id": "C814",
       "name": "field-overwrites-capture-the-same-real-subobject",
-      "source": "struct Base{x:i32}struct Outer{..Base}fn main(){let mut p=Outer{Base:Base{x:1}};p.Base.x=2;p.x=3;}",
+      "source": "type Base = {x:i32};type Outer = {..Base};fn main(){let mut p=Outer{Base:Base{x:1}};p.Base.x=2;p.x=3;}",
       "bits": 64,
       "expected": {
         "data": {
@@ -2283,7 +2283,7 @@
               "place": {
                 "Some": 1
               },
-              "origin": 76
+              "origin": 80
             },
             {
               "function": 0,
@@ -2292,7 +2292,7 @@
               "place": {
                 "Some": 2
               },
-              "origin": 69
+              "origin": 73
             },
             {
               "function": 0,
@@ -2301,7 +2301,7 @@
               "place": {
                 "Some": 3
               },
-              "origin": 58
+              "origin": 62
             },
             {
               "function": 0,
@@ -2310,7 +2310,7 @@
               "place": {
                 "Some": 0
               },
-              "origin": 80
+              "origin": 84
             },
             {
               "function": 0,
@@ -2319,7 +2319,7 @@
               "place": {
                 "Some": 4
               },
-              "origin": 80
+              "origin": 84
             },
             {
               "function": 0,
@@ -2328,7 +2328,7 @@
               "place": {
                 "Some": 5
               },
-              "origin": 80
+              "origin": 84
             },
             {
               "function": 0,
@@ -2337,7 +2337,7 @@
               "place": {
                 "Some": 6
               },
-              "origin": 89
+              "origin": 93
             },
             {
               "function": 0,
@@ -2346,7 +2346,7 @@
               "place": {
                 "Some": 0
               },
-              "origin": 91
+              "origin": 95
             },
             {
               "function": 0,
@@ -2355,7 +2355,7 @@
               "place": {
                 "Some": 5
               },
-              "origin": 91
+              "origin": 95
             },
             {
               "function": 0,
@@ -2364,7 +2364,7 @@
               "place": {
                 "Some": 7
               },
-              "origin": 95
+              "origin": 99
             }
           ],
           "scopes": [
@@ -2378,7 +2378,7 @@
                   "start": 0,
                   "count": 1
                 },
-                "at": 41
+                "at": 45
               },
               "statements": [
                 0,
@@ -2404,7 +2404,7 @@
               "place": {
                 "Some": 0
               },
-              "at": 48
+              "at": 52
             },
             {
               "kind": 1,
@@ -2419,7 +2419,7 @@
               "place": {
                 "None": true
               },
-              "at": 48
+              "at": 52
             },
             {
               "kind": 4,
@@ -2434,7 +2434,7 @@
               "place": {
                 "Some": 5
               },
-              "at": 80
+              "at": 84
             },
             {
               "kind": 5,
@@ -2449,7 +2449,7 @@
               "place": {
                 "Some": 5
               },
-              "at": 80
+              "at": 84
             },
             {
               "kind": 1,
@@ -2464,7 +2464,7 @@
               "place": {
                 "None": true
               },
-              "at": 80
+              "at": 84
             },
             {
               "kind": 4,
@@ -2479,7 +2479,7 @@
               "place": {
                 "Some": 5
               },
-              "at": 91
+              "at": 95
             },
             {
               "kind": 5,
@@ -2494,7 +2494,7 @@
               "place": {
                 "Some": 5
               },
-              "at": 91
+              "at": 95
             },
             {
               "kind": 1,
@@ -2509,7 +2509,7 @@
               "place": {
                 "None": true
               },
-              "at": 91
+              "at": 95
             },
             {
               "kind": 2,
@@ -2524,7 +2524,7 @@
               "place": {
                 "None": true
               },
-              "at": 41
+              "at": 45
             }
           ]
         }
@@ -4436,13 +4436,13 @@
     {
       "id": "C821",
       "name": "forward-transparent-fields-cannot-have-nominal-visibility",
-      "source": "struct S{pub x:i32}fn main(){}",
+      "source": "type S = {pub x:i32};fn main(){}",
       "bits": 64,
       "expected": {
         "error": {
           "phase": 0,
           "code": 3,
-          "byte_offset": 13
+          "byte_offset": 14
         }
       }
     },
@@ -4462,13 +4462,13 @@
     {
       "id": "C823",
       "name": "forward-recursive-owned-storage-is-rejected",
-      "source": "struct A{next:A}fn main(){}",
+      "source": "type A = {next:A};fn main(){}",
       "bits": 64,
       "expected": {
         "error": {
           "phase": 4,
           "code": 3,
-          "byte_offset": 7
+          "byte_offset": 5
         }
       }
     },
@@ -4501,13 +4501,13 @@
     {
       "id": "C826",
       "name": "forward-unknown-projection-member",
-      "source": "struct P{x:i32}fn main()->i32{return P{x:1}.y;}",
+      "source": "type P = {x:i32};fn main()->i32{return P{x:1}.y;}",
       "bits": 64,
       "expected": {
         "error": {
           "phase": 5,
           "code": 13,
-          "byte_offset": 44
+          "byte_offset": 46
         }
       }
     },

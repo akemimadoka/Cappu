@@ -248,7 +248,7 @@
     {
       "id": "C716",
       "name": "public-summary-routes-each-original-leaf-and-capability",
-      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;struct Before{left:Ticket +A +B,right:Ticket +A +B}struct After{left:Ticket +B,right:Ticket +B}fn step(p:Before)->After ensures ownership{consume p.left ~A;consume p.right ~A;return.left <- p.left;return.right <- p.right;}{let left=strip(p.left);let right=strip(p.right);return After{left:left,right:right};}fn main(){let result=step(Before{left:issue(),right:issue()});release(result.left);release(result.right);}",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;type Before = {left:Ticket +A +B,right:Ticket +A +B};type After = {left:Ticket +B,right:Ticket +B};fn step(p:Before)->After ensures ownership{consume p.left ~A;consume p.right ~A;return.left <- p.left;return.right <- p.right;}{let left=strip(p.left);let right=strip(p.right);return After{left:left,right:right};}fn main(){let result=step(Before{left:issue(),right:issue()});release(result.left);release(result.right);}",
       "target_bits": 64,
       "bindings": {
         "issue": "issue",
@@ -308,7 +308,7 @@
     {
       "id": "C717",
       "name": "equal-leaf-count-cannot-hide-swapped-summary-origins",
-      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;struct Before{left:Ticket +A +B,right:Ticket +A +B}struct After{left:Ticket +B,right:Ticket +B}fn step(p:Before)->After ensures ownership{consume p.left ~A;consume p.right ~A;return.left <- p.left;return.right <- p.right;}{let left=strip(p.left);let right=strip(p.right);return After{left:right,right:left};}fn main(){}",
+      "source": "linear concept B{}linear concept A{}class Ticket{}extern fn issue()->Ticket +A +B;extern fn issue_b()->Ticket +B;extern fn strip(t:Ticket ~A +B)->Ticket +B;extern fn release(t:Ticket ~B);extern fn clear(t:Ticket ~A ~B);extern fn shell(t:Ticket ~A ~B)->Ticket;type Before = {left:Ticket +A +B,right:Ticket +A +B};type After = {left:Ticket +B,right:Ticket +B};fn step(p:Before)->After ensures ownership{consume p.left ~A;consume p.right ~A;return.left <- p.left;return.right <- p.right;}{let left=strip(p.left);let right=strip(p.right);return After{left:right,right:left};}fn main(){}",
       "target_bits": 64,
       "bindings": {
         "issue": "issue",

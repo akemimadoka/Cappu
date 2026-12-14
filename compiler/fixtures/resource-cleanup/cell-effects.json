@@ -311,7 +311,7 @@
     {
       "id": "C4106",
       "name": "partial-member-move",
-      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}struct Wrap{a:Note,b:Note}fn main(){let w=Wrap{a:Note{tag:9},b:Note{tag:10}};let a=w.a;}",
+      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}type Wrap = {a:Note,b:Note};fn main(){let w=Wrap{a:Note{tag:9},b:Note{tag:10}};let a=w.a;}",
       "events": [
         9,
         10
@@ -345,7 +345,7 @@
     {
       "id": "C4107",
       "name": "temporary-projection-residue",
-      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}struct Wrap{a:Note,b:Note}fn main(){let a=Wrap{a:Note{tag:11},b:Note{tag:12}}.a;}",
+      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}type Wrap = {a:Note,b:Note};fn main(){let a=Wrap{a:Note{tag:11},b:Note{tag:12}}.a;}",
       "events": [
         12,
         11
@@ -530,7 +530,7 @@
     {
       "id": "C4112",
       "name": "constructor-call-result",
-      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}struct Wrap{a:Note,b:Note}fn make()->Wrap{return Wrap{a:Note{tag:17},b:Note{tag:18}};}fn main(){let w=make();}",
+      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}type Wrap = {a:Note,b:Note};fn make()->Wrap{return Wrap{a:Note{tag:17},b:Note{tag:18}};}fn main(){let w=make();}",
       "events": [
         18,
         17
@@ -626,7 +626,7 @@
     {
       "id": "C4114",
       "name": "overwrite-member",
-      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}struct Wrap{a:Note,b:Note}fn main(){let mut w=Wrap{a:Note{tag:20},b:Note{tag:21}};w.a=Note{tag:22};}",
+      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}type Wrap = {a:Note,b:Note};fn main(){let mut w=Wrap{a:Note{tag:20},b:Note{tag:21}};w.a=Note{tag:22};}",
       "events": [
         20,
         21,
@@ -688,7 +688,7 @@
     {
       "id": "C4115",
       "name": "earlier-argument-residue",
-      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}struct Carrier{a:Note,b:usize}fn consume(n:usize,x:Note){}fn main(){consume(Carrier{a:Note{tag:23},b:1}.b,Note{tag:24});}",
+      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}type Carrier = {a:Note,b:usize};fn consume(n:usize,x:Note){}fn main(){consume(Carrier{a:Note{tag:23},b:1}.b,Note{tag:24});}",
       "events": [
         24,
         23
@@ -734,7 +734,7 @@
     {
       "id": "C4116",
       "name": "selected-member-effects",
-      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{empty:void,item:Note}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.item)))pub match{Empty:empty,Item:item}}fn main(){let v=V{tag:1,payload:U{item:Note{tag:25}}};match v{Item(n)=>{},Empty=>{}};}",
+      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}type U = union {empty:void,item:Note};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.item)))pub match{Empty:empty,Item:item}}fn main(){let v=V{tag:1,payload:U{item:Note{tag:25}}};match v{Item(n)=>{},Empty=>{}};}",
       "events": [
         25
       ],
@@ -801,7 +801,7 @@
     {
       "id": "C4117",
       "name": "unbound-member-effects",
-      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{empty:void,item:Note}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.item)))pub match{Empty:empty,Item:item}}fn main(){let v=V{tag:1,payload:U{item:Note{tag:25}}};match v{_=>{}};}",
+      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}type U = union {empty:void,item:Note};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.item)))pub match{Empty:empty,Item:item}}fn main(){let v=V{tag:1,payload:U{item:Note{tag:25}}};match v{_=>{}};}",
       "events": [
         25
       ],
@@ -846,7 +846,7 @@
     {
       "id": "C4118",
       "name": "nested-result-keeps-outer-argument-temporary",
-      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}union U{empty:void,item:Note}class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.item)))pub match{Empty:empty,Item:item}}struct Carrier{a:Note,b:usize}fn consume(a:usize,b:Note){}fn main(){let v=V{tag:1,payload:U{item:Note{tag:25}}};consume(Carrier{a:Note{tag:23},b:1}.b,match v{Item(n)=>{observe(7);n},Empty=>{Note{tag:24}}});}",
+      "source": "extern fn observe(x:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}type U = union {empty:void,item:Note};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.empty))||(self.tag==1&&active(self.payload.item)))pub match{Empty:empty,Item:item}}type Carrier = {a:Note,b:usize};fn consume(a:usize,b:Note){}fn main(){let v=V{tag:1,payload:U{item:Note{tag:25}}};consume(Carrier{a:Note{tag:23},b:1}.b,match v{Item(n)=>{observe(7);n},Empty=>{Note{tag:24}}});}",
       "queries": [
         {
           "site": {

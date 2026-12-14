@@ -106,7 +106,7 @@
     {
       "id": "plan-06",
       "name": "field-store-and-source-initializer-order",
-      "source": "struct P{a:i32,b:i32}fn main()->i32{let mut p=P{b:2,a:1};p.a=3;return p.b;}",
+      "source": "type P = {a:i32,b:i32};fn main()->i32{let mut p=P{b:2,a:1};p.a=3;return p.b;}",
       "grants": [],
       "functions": [
         [
@@ -428,7 +428,7 @@
     {
       "id": "plan-18",
       "name": "noncopy-field-return-preserves-real-place",
-      "source": "class T{x:i32}struct Pair{left:T,right:T}fn main()->T{let p=Pair{left:T{x:1},right:T{x:2}};return p.left;}",
+      "source": "class T{x:i32}type Pair = {left:T,right:T};fn main()->T{let p=Pair{left:T{x:1},right:T{x:2}};return p.left;}",
       "grants": [],
       "functions": [
         [
@@ -579,7 +579,7 @@
     {
       "id": "plan-24",
       "name": "parameter-projection-root",
-      "source": "struct P{x:i32}fn read(p:P)->i32{return p.x;}fn main()->i32{return read(P{x:4});}",
+      "source": "type P = {x:i32};fn read(p:P)->i32{return p.x;}fn main()->i32{return read(P{x:4});}",
       "grants": [],
       "functions": [
         [
@@ -610,7 +610,7 @@
     {
       "id": "plan-25",
       "name": "owned-temporary-projection-root",
-      "source": "struct P{x:i32,y:i32}fn make()->P{return P{x:4,y:5};}fn main()->i32{return make().y;}",
+      "source": "type P = {x:i32,y:i32};fn make()->P{return P{x:4,y:5};}fn main()->i32{return make().y;}",
       "grants": [],
       "functions": [
         [
@@ -642,7 +642,7 @@
     {
       "id": "plan-26",
       "name": "nested-relative-projection-paths",
-      "source": "struct I{x:i32}struct O{i:I}fn main()->i32{let o=O{i:I{x:6}};return o.i.x;}",
+      "source": "type I = {x:i32};type O = {i:I};fn main()->i32{let o=O{i:I{x:6}};return o.i.x;}",
       "grants": [],
       "functions": [
         [
@@ -679,7 +679,7 @@
     {
       "id": "plan-27",
       "name": "promoted-and-explicit-path-alias",
-      "source": "struct P{x:i32}struct W{..P}fn read(w:W)->i32{return w.x+w.P.x;}fn main(){}",
+      "source": "type P = {x:i32};type W = {..P};fn read(w:W)->i32{return w.x+w.P.x;}fn main(){}",
       "grants": [],
       "functions": [
         [

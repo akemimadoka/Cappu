@@ -149,7 +149,7 @@
     {
       "id": "C578",
       "name": "partial-move-keeps-sibling-identity",
-      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Pair{count:usize,left:Ticket +Live,right:Ticket +Live}fn main()->Ticket +Live{let p=Pair{count:7,left:issue(),right:issue()};release(p.left);p.count;return p.right;}",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);type Pair = {count:usize,left:Ticket +Live,right:Ticket +Live};fn main()->Ticket +Live{let p=Pair{count:7,left:issue(),right:issue()};release(p.left);p.count;return p.right;}",
       "target_bits": 64,
       "bindings": {
         "issue": "issue",
@@ -192,7 +192,7 @@
     {
       "id": "C579",
       "name": "partial-member-cannot-be-reread",
-      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Pair{count:usize,left:Ticket +Live,right:Ticket +Live}fn main(){let p=Pair{count:7,left:issue(),right:issue()};release(p.left);release(p.left);release(p.right);}",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);type Pair = {count:usize,left:Ticket +Live,right:Ticket +Live};fn main(){let p=Pair{count:7,left:issue(),right:issue()};release(p.left);release(p.left);release(p.right);}",
       "target_bits": 64,
       "bindings": {
         "issue": "issue",
@@ -207,7 +207,7 @@
     {
       "id": "C580",
       "name": "partial-object-cannot-move-whole",
-      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Pair{count:usize,left:Ticket +Live,right:Ticket +Live}fn main(){let p=Pair{count:7,left:issue(),right:issue()};release(p.left);let moved=p;}",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);type Pair = {count:usize,left:Ticket +Live,right:Ticket +Live};fn main(){let p=Pair{count:7,left:issue(),right:issue()};release(p.left);let moved=p;}",
       "target_bits": 64,
       "bindings": {
         "issue": "issue",
@@ -222,7 +222,7 @@
     {
       "id": "C581",
       "name": "partial-object-cannot-hide-sibling",
-      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Pair{count:usize,left:Ticket +Live,right:Ticket +Live}fn main(){let p=Pair{count:7,left:issue(),right:issue()};release(p.left);p.count;}",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);type Pair = {count:usize,left:Ticket +Live,right:Ticket +Live};fn main(){let p=Pair{count:7,left:issue(),right:issue()};release(p.left);p.count;}",
       "target_bits": 64,
       "bindings": {
         "issue": "issue",
@@ -237,7 +237,7 @@
     {
       "id": "C582",
       "name": "promoted-and-explicit-path-share-state",
-      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Base{pending:Ticket +Live,count:usize}struct Outer{..Base,extra:Ticket +Live}fn main(){let o=Outer{Base:Base{pending:issue(),count:7},extra:issue()};release(o.pending);release(o.Base.pending);release(o.extra);}",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);type Base = {pending:Ticket +Live,count:usize};type Outer = {..Base,extra:Ticket +Live};fn main(){let o=Outer{Base:Base{pending:issue(),count:7},extra:issue()};release(o.pending);release(o.Base.pending);release(o.extra);}",
       "target_bits": 64,
       "bindings": {
         "issue": "issue",
@@ -252,7 +252,7 @@
     {
       "id": "C583",
       "name": "nested-partial-paths-preserve-copy-leaves",
-      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);struct Base{pending:Ticket +Live,count:usize}struct Outer{..Base,extra:Ticket +Live}fn main()->usize{let o=Outer{Base:Base{pending:issue(),count:7},extra:issue()};release(o.pending);release(o.extra);return o.Base.count+o.count;}",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);type Base = {pending:Ticket +Live,count:usize};type Outer = {..Base,extra:Ticket +Live};fn main()->usize{let o=Outer{Base:Base{pending:issue(),count:7},extra:issue()};release(o.pending);release(o.extra);return o.Base.count+o.count;}",
       "target_bits": 64,
       "bindings": {
         "issue": "issue",
@@ -435,7 +435,7 @@
     {
       "id": "C589",
       "name": "return-moves-result-before-cleaning-remainder",
-      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}struct Pair{left:Note,right:Note}fn choose()->Note{let p=Pair{left:note(1),right:note(2)};return p.right;}fn main(){let remaining=choose();}",
+      "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}type Pair = {left:Note,right:Note};fn choose()->Note{let p=Pair{left:note(1),right:note(2)};return p.right;}fn main(){let remaining=choose();}",
       "target_bits": 64,
       "bindings": {
         "observe": "observe"

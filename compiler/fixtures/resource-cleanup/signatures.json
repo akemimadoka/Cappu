@@ -216,7 +216,7 @@
     {
       "id": "C650",
       "name": "ordinary-field-and-resource-field",
-      "source": "linear concept Live{}class Ticket{}struct Pair{left:Ticket +Live,count:usize}fn main(){}",
+      "source": "linear concept Live{}class Ticket{}type Pair = {left:Ticket +Live,count:usize};fn main(){}",
       "expected": {
         "data": {
           "concepts": [
@@ -238,7 +238,7 @@
             {
               "name": "Pair",
               "kind": 1,
-              "byte_offset": 42,
+              "byte_offset": 40,
               "fields": {
                 "start": 0,
                 "count": 2
@@ -248,7 +248,7 @@
           "uses": [
             {
               "name": "Ticket",
-              "byte_offset": 52,
+              "byte_offset": 53,
               "kind": 2,
               "index": 0,
               "capabilities": [
@@ -256,14 +256,14 @@
                   "name": "Live",
                   "concept_id": 0,
                   "consumed": false,
-                  "operator_byte": 59,
-                  "name_byte": 60
+                  "operator_byte": 60,
+                  "name_byte": 61
                 }
               ]
             },
             {
               "name": "usize",
-              "byte_offset": 71,
+              "byte_offset": 72,
               "kind": 0,
               "index": 5,
               "capabilities": []
@@ -273,7 +273,7 @@
           "functions": [
             {
               "name": "main",
-              "byte_offset": 80,
+              "byte_offset": 82,
               "parameters": [],
               "result_use": null,
               "body": 0,
@@ -557,7 +557,7 @@
     {
       "id": "C654",
       "name": "primitive-and-transparent-signatures",
-      "source": "struct A{x:i32}fn id(x:A)->A{return x;}fn main()->i32{return id(A{x:7}).x;}",
+      "source": "type A = {x:i32};fn id(x:A)->A{return x;}fn main()->i32{return id(A{x:7}).x;}",
       "expected": {
         "data": {
           "concepts": [],
@@ -565,7 +565,7 @@
             {
               "name": "A",
               "kind": 1,
-              "byte_offset": 7,
+              "byte_offset": 5,
               "fields": {
                 "start": 0,
                 "count": 1
@@ -575,28 +575,28 @@
           "uses": [
             {
               "name": "i32",
-              "byte_offset": 11,
+              "byte_offset": 12,
               "kind": 0,
               "index": 1,
               "capabilities": []
             },
             {
               "name": "A",
-              "byte_offset": 23,
+              "byte_offset": 25,
               "kind": 1,
               "index": 0,
               "capabilities": []
             },
             {
               "name": "A",
-              "byte_offset": 27,
+              "byte_offset": 29,
               "kind": 1,
               "index": 0,
               "capabilities": []
             },
             {
               "name": "i32",
-              "byte_offset": 50,
+              "byte_offset": 52,
               "kind": 0,
               "index": 1,
               "capabilities": []
@@ -605,14 +605,14 @@
           "parameters": [
             {
               "name": "x",
-              "byte_offset": 21,
+              "byte_offset": 23,
               "type_use": 1
             }
           ],
           "functions": [
             {
               "name": "id",
-              "byte_offset": 18,
+              "byte_offset": 20,
               "parameters": [
                 0
               ],
@@ -622,7 +622,7 @@
             },
             {
               "name": "main",
-              "byte_offset": 42,
+              "byte_offset": 44,
               "parameters": [],
               "result_use": 3,
               "body": 1,
@@ -663,12 +663,12 @@
     {
       "id": "C657",
       "name": "concept-and-struct-conflict",
-      "source": "linear concept Live{}struct Live{x:i32}fn main(){}",
+      "source": "linear concept Live{}type Live = {x:i32};fn main(){}",
       "expected": {
         "error": {
           "phase": 1,
           "code": 1,
-          "byte_offset": 28
+          "byte_offset": 26
         }
       }
     },
@@ -783,12 +783,12 @@
     {
       "id": "C667",
       "name": "consumed-field",
-      "source": "linear concept Live{}class Ticket{}struct P{x:Ticket ~Live}fn main(){}",
+      "source": "linear concept Live{}class Ticket{}type P = {x:Ticket ~Live};fn main(){}",
       "expected": {
         "error": {
           "phase": 2,
           "code": 6,
-          "byte_offset": 53
+          "byte_offset": 54
         }
       }
     },
@@ -819,12 +819,12 @@
     {
       "id": "C670",
       "name": "struct-capabilities-outside-current-range",
-      "source": "linear concept Live{}struct T{x:i32}extern fn f()->T +Live;fn main(){}",
+      "source": "linear concept Live{}type T = {x:i32};extern fn f()->T +Live;fn main(){}",
       "expected": {
         "error": {
           "phase": 2,
           "code": 10,
-          "byte_offset": 53
+          "byte_offset": 55
         }
       }
     },
@@ -891,24 +891,24 @@
     {
       "id": "C676",
       "name": "duplicate-field",
-      "source": "struct P{x:i32,x:i32}fn main(){}",
+      "source": "type P = {x:i32,x:i32};fn main(){}",
       "expected": {
         "error": {
           "phase": 1,
           "code": 1,
-          "byte_offset": 15
+          "byte_offset": 16
         }
       }
     },
     {
       "id": "C677",
       "name": "reserved-field",
-      "source": "struct P{true:i32}fn main(){}",
+      "source": "type P = {true:i32};fn main(){}",
       "expected": {
         "error": {
           "phase": 1,
           "code": 4,
-          "byte_offset": 9
+          "byte_offset": 10
         }
       }
     }

@@ -10,16 +10,18 @@ are reported and left unchanged. The new expectations are never taken from a
 compiler: the specialised F0 gate of each fixture is the check that the
 listed fields are complete and correct.
 
-Path syntax: dot-separated keys; `[]` matches every list element and `[n]`
-one index. `[field=v1|v2]` keeps the list elements whose `field` is one of
+Path syntax: dot-separated keys; `*` matches every object key, `[]` every
+list element and `[n]` one index. `[field=v1|v2]` keeps the list elements whose `field` is one of
 the values; `[@a/b/field=v1|v2]` keeps index i when element i of the
 parallel list at `a/b` (from the case root) has such a `field`, for output
 rows whose meaning depends on the query kind. A pattern ending in `:end`
 maps an exclusive end, which an insertion exactly at that offset does not
-move. `@sha256` recomputes a source
-hash (UTF-8 bytes of the new source) at the given path.
+move. `@sha256` recomputes a source hash (UTF-8 bytes of the new source) at
+the given path; `@place` maps the offset in a cleanup place string
+(`$<offset>...` / `#<offset>...`).
 """
 import argparse
+import copy
 import hashlib
 import json
 import re
@@ -93,6 +95,120 @@ SPECS = {
     'typed.json': [
         'expected.byte_offset',
     ],
+    'resource-cleanup/binding.json': [
+        'expected.error.byte_offset',
+        'expected.data.functions.[].byte_offset',
+        'expected.data.functions.[].name_end:end',
+        'expected.data.parameters.[].[1]',
+        'expected.data.parameters.[].[2]:end',
+        # [kind, tkind, tstart, tend, left, right, astart, acount, okind, ostart, oend]
+        'expected.data.expressions.[].[2]',
+        'expected.data.expressions.[].[3]:end',
+        'expected.data.expressions.[].[9]',
+        'expected.data.expressions.[].[10]:end',
+        'expected.data.bindings.[].byte_offset',
+        'expected.data.bindings.[].function_byte',
+        'expected.data.bindings.[].declared_at',
+        'expected.data.order.[]',
+        'expected.data.targets.[].byte_offset',
+        'expected.data.targets.[].declared_at',
+        'expected.data.constructors.[].byte_offset',
+        'expected.data.constructors.[].declaration_byte',
+        'expected.data.constructors.[].initializers.[].name_byte',
+        'expected.data.constructors.[].initializers.[].field_byte',
+        'expected.data.constructors.[].initializers.[].value_byte',
+    ],
+    'resource-cleanup/cases.json': [],
+    'resource-cleanup/cell-effects.json': [],
+    'resource-cleanup/checked-flow.json': [
+        'expected.error.byte_offset',
+    ],
+    # resource_flow queries: output c is the primitive (kind 1) or exit
+    # (kind 4) position.
+    'resource-cleanup/checked-flow.json#probes': [
+        'expected.error.byte_offset',
+        'expected.queries.[@queries/kind=1|4].c',
+    ],
+    # Items are [place, guard, action]; temporary roots and match inputs are
+    # written `$<offset>` / `#<offset>` with a field path.
+    'resource-cleanup/cleanup-ir.json': [
+        'functions.*.[].[1].[].[0]@place',
+        'functions.*.[].[1].[].[1]@place',
+        'flags.*.[]@place',
+    ],
+    'resource-cleanup/cleanup-ir.json#rejected': [],
+    'resource-cleanup/contracts.json': [
+        'expected.error.byte_offset',
+        'expected.data.functions.[].at',
+        'expected.data.leaves.[].at',
+    ],
+    'resource-cleanup/contracts.json#probes': [
+        'expected.data.first.at',
+        'expected.data.last.at',
+        'expected.data.consume_first.at',
+        'expected.data.consume_last.at',
+        'expected.error.byte_offset',
+    ],
+    'resource-cleanup/destructor-frontend.json': [
+        'expected.at',
+    ],
+    'resource-cleanup/evaluation-plan.json': [],
+    'resource-cleanup/execution.json': [
+        'expected.byte_offset',
+    ],
+    'resource-cleanup/flow.json': [],
+    'resource-cleanup/handoff.json': [
+        # Kind 7 / 8 find projections by their end byte; 9 / 10 / 17 find a
+        # boundary anchor by its start byte (aux is the anchor kind).
+        'queries.[kind=7|8].index:end',
+        'queries.[kind=8].aux:end',
+        'queries.[kind=9|10|17].index',
+    ],
+    'resource-cleanup/model.json': [
+        'expected.error.byte_offset',
+        'expected.data.fields.[].name.start',
+        'expected.data.fields.[].name.end:end',
+        'expected.data.projections.[].name.start',
+        'expected.data.projections.[].name.end:end',
+    ],
+    'resource-cleanup/moves.json': [
+        'expected.error.byte_offset',
+        'queries.[].at',
+    ],
+    'resource-cleanup/parser.json': [
+        'expected.diagnostic.byte_offset',
+        'expected.type_uses.[].byte_offset',
+        'expected.type_uses.[].capabilities.[].byte_offset',
+        'expected.type_uses.[].capabilities.[].name_byte_offset',
+    ],
+    'resource-cleanup/signatures.json': [
+        'expected.error.byte_offset',
+        'expected.data.declarations.[].byte_offset',
+        'expected.data.functions.[].byte_offset',
+        'expected.data.parameters.[].byte_offset',
+        'expected.data.uses.[].byte_offset',
+        'expected.data.uses.[].capabilities.[].name_byte',
+        'expected.data.uses.[].capabilities.[].operator_byte',
+    ],
+    'resource-cleanup/storage.json': [
+        'expected.error.byte_offset',
+        'expected.data.boundaries.[].at',
+        'expected.data.scopes.[].item.at',
+        'expected.data.values.[].origin',
+    ],
+    'resource-cleanup/typing.json': [
+        'expected.error.byte_offset',
+        'expected.data.nodes.[].start',
+        'expected.data.nodes.[].end:end',
+        'expected.data.origins.[]',
+    ],
+    # Expectations are resource-cleanup/model.json cases plus `changes`
+    # (see DERIVED); these are the fields outside the composed expectation.
+    'variants/model.json': [
+        'union_name_offset',
+        'signature_error.byte_offset',
+        'checked_error.byte_offset',
+    ],
 }
 
 # Negative cases whose declaration body Stage 0 rejects on purpose. Their
@@ -101,6 +217,11 @@ SPECS = {
 LEXICAL = {
     'aggregate-layout/parser.json': {'C373', 'C433', 'C434'},
     'aggregate-layout/types.json': {'C416', 'C417', 'C1250'},
+    'resource-cleanup/destructor-frontend.json': {'D021'},
+    'resource-cleanup/model.json': {'C749'},
+    'resource-cleanup/parser.json': {'C615'},
+    'resource-cleanup/signatures.json': {'C667', 'C677'},
+    'resource-cleanup/storage.json': {'C821'},
 }
 
 # Tables outside `cases` keyed by the id of a case in another fixture file,
@@ -111,18 +232,31 @@ SIDE_TABLES = {
     'aggregate-layout/ir.json': {'rejections': ('aggregate-layout/cases.json', ['byte_offset'])},
 }
 
+# Files whose case expectation is an owner case's `expected` (by `reference`)
+# with `changes` ([{path, value}] applied in order) and which pin the owner
+# file's hash: file -> (owner file, hash key). The old composed expectation is
+# mapped with the variant's own offset map using the owner's `expected.*`
+# patterns; the changes are then rebuilt against the migrated owner case.
+DERIVED = {
+    'variants/model.json': ('resource-cleanup/model.json', 'reference_sha256'),
+}
+
 
 def parse_pattern(text):
     kind = 'start'
     if text.endswith('@sha256'):
         kind, text = 'sha256', text[:-len('@sha256')]
+    elif text.endswith('@place'):
+        kind, text = 'place', text[:-len('@place')]
     elif text.endswith(':end'):
         kind, text = 'end', text[:-len(':end')]
     parts = []
     for part in text.split('.'):
         m = re.fullmatch(r'\[(\d*)\]', part)
         f = re.fullmatch(r'\[(@?)([\w/]+)=(\w+(?:\|\w+)*)\]', part)
-        if m:
+        if part == '*':
+            parts.append(('anykey', None))
+        elif m:
             parts.append(('index', int(m.group(1))) if m.group(1) else ('any', None))
         elif f:
             values = {int(v) if v.isdigit() else v for v in f.group(3).split('|')}
@@ -151,6 +285,10 @@ def visit(node, parts, apply, root=None):
         if not isinstance(node, dict) or key not in node:
             return 0
         targets = [key]
+    elif mode == 'anykey':
+        if not isinstance(node, dict):
+            return 0
+        targets = list(node)
     elif not isinstance(node, list):
         return 0
     elif mode == 'any':
@@ -191,11 +329,12 @@ def int_leaves(node, path=()):
 
 
 def dump_style(text, data):
-    for ascii_only in (True, False):
-        out = json.dumps(data, indent=2, ensure_ascii=ascii_only)
-        for tail in ('\n', ''):
-            if out + tail == text:
-                return ascii_only, tail
+    for indent in (2, 1):
+        for ascii_only in (True, False):
+            out = json.dumps(data, indent=indent, ensure_ascii=ascii_only)
+            for tail in ('\n', ''):
+                if out + tail == text:
+                    return indent, ascii_only, tail
     return None
 
 
@@ -223,6 +362,17 @@ def migrate_case(cappu, case, patterns, report, where, lexical=False):
     for parts, kind in patterns:
         def apply(container, key, kind=kind):
             value = container[key]
+            if kind == 'place':
+                # Cleanup places: `$<offset>` / `#<offset>` (temporary root /
+                # match keyword) with a field path; named places stay.
+                if value is None:
+                    return 0
+                if not isinstance(value, str):
+                    raise ValueError(f'{where}: place field holds {value!r}')
+                m = re.fullmatch(r'([$#])(\d+)(.*)', value, re.S)
+                if m:
+                    container[key] = f'{m.group(1)}{omap(int(m.group(2)))}{m.group(3)}'
+                return 1
             if kind == 'sha256':
                 if not isinstance(value, str):
                     raise ValueError(f'{where}: hash field is not a string')
@@ -274,36 +424,119 @@ def map_entry(entry, patterns, omap, where):
         visit(entry, parts, apply_kind)
 
 
+def apply_changes(expected, changes):
+    """The verifier's composition: each change replaces the value at its path."""
+    expected = copy.deepcopy(expected)
+    for change in changes:
+        path = change['path']
+        if not path:
+            expected = copy.deepcopy(change['value'])
+            continue
+        target = expected
+        for key in path[:-1]:
+            target = target[key]
+        target[path[-1]] = copy.deepcopy(change['value'])
+    return expected
+
+
+def lookup_path(node, path):
+    for key in path:
+        node = node[key]
+    return node
+
+
+def leaf_changes(base, target, path=()):
+    """Changes turning `base` into `target`, as deep as both agree on shape."""
+    if type(base) is type(target) and isinstance(base, dict) and base.keys() == target.keys():
+        return [c for k in base for c in leaf_changes(base[k], target[k], path + (k,))]
+    if type(base) is type(target) and isinstance(base, list) and len(base) == len(target):
+        return [c for i in range(len(base)) for c in leaf_changes(base[i], target[i], path + (i,))]
+    return [] if base == target else [{'path': list(path), 'value': copy.deepcopy(target)}]
+
+
+def rebuild_changes(case, before, after, omap, patterns, where):
+    """New `changes` for one derived case: map its old composed expectation
+    with its own offset map, keep each old change path (value re-read from the
+    mapped expectation) and add leaf changes for what the migrated reference
+    still differs in."""
+    composed = {'expected': apply_changes(before, case['changes'])}
+    for parts, kind in patterns:
+        if parts[0] != ('key', 'expected'):
+            continue
+        def apply(container, key, kind=kind):
+            if container[key] is None:
+                return 0
+            container[key] = omap(container[key], inclusive=(kind == 'start'))
+            return 1
+        visit(composed, parts, apply)
+    goal = composed['expected']
+    changes = [{'path': c['path'], 'value': copy.deepcopy(lookup_path(goal, c['path']))} for c in case['changes']]
+    changes += leaf_changes(apply_changes(after, changes), goal)
+    if apply_changes(after, changes) != goal:
+        raise ValueError(f'{where}: rebuilt changes do not reproduce the mapped expectation')
+    return changes
+
+
 def migrate_file(cappu, rel, write, report, state):
     path = FIXTURES / rel
     # Every file this run looks at, including owners with nothing left to
-    # rewrite (an already-migrated owner makes its side tables a no-op).
+    # rewrite (an already-migrated owner makes its side tables a no-op), and
+    # its current bytes (derived files pin their owner's hash).
     state.setdefault('seen', set()).add(rel)
-    omaps = state.setdefault('omaps', {})
-    text = path.read_bytes().decode('utf-8')
+    raw = path.read_bytes()
+    state.setdefault('text', {})[rel] = raw
+    text = raw.decode('utf-8')
     data = json.loads(text)
     style = dump_style(text, data)
     cases = data.get('cases') if isinstance(data, dict) else None
     if not isinstance(cases, list):
         return 0
-    candidates = [c for c in cases if isinstance(c, dict) and isinstance(c.get('source'), str)
-                  and any(shapes.scan(c['source']))]
-    if not candidates and rel not in SIDE_TABLES:
+    # `cases` uses the spec of `rel`; another top-level list of cases with
+    # sources (probes, rejected, ...) uses the spec of `rel#list`.
+    lists = {}
+    for key, value in data.items():
+        if isinstance(value, list) and (key == 'cases' or any(
+                isinstance(c, dict) and isinstance(c.get('source'), str) for c in value)):
+            found = [c for c in value if isinstance(c, dict) and isinstance(c.get('source'), str)
+                     and any(shapes.scan(c['source']))]
+            if found:
+                lists[rel if key == 'cases' else f'{rel}#{key}'] = found
+    candidates = lists.get(rel, [])
+    if not lists and rel not in SIDE_TABLES and rel not in {owner for owner, _ in DERIVED.values()}:
         return 0
-    entry = report['files'].setdefault(rel, {'cases': len(candidates), 'migrated': 0, 'sensitive': {}, 'unparsed': []})
-    if rel not in SPECS:
-        entry['status'] = 'no spec'
+    entry = report['files'].setdefault(rel, {'cases': sum(map(len, lists.values())), 'migrated': 0,
+                                             'sensitive': {}, 'unparsed': []})
+    missing = [name for name in [rel, *lists] if name not in SPECS]
+    if missing:
+        entry['status'] = 'no spec: ' + ', '.join(missing)
         return 0
     if style is None:
         entry['status'] = 'unknown formatting'
         return 0
-    patterns = [parse_pattern(p) for p in SPECS[rel]]
-    for case in candidates:
-        lexical = case.get('id') in LEXICAL.get(rel, ())
-        omap = migrate_case(cappu, case, patterns, entry, f"{rel}:{case.get('id')}", lexical)
-        if omap is not None:
-            omaps[rel, case.get('id')] = omap
-            entry['migrated'] += 1
+    omaps = state.setdefault('omaps', {})
+    before = {c.get('id'): copy.deepcopy(c.get('expected')) for c in cases if isinstance(c, dict)}
+    for name, found in lists.items():
+        patterns = [parse_pattern(p) for p in SPECS[name]]
+        for case in found:
+            lexical = case.get('id') in LEXICAL.get(name, ())
+            omap = migrate_case(cappu, case, patterns, entry, f"{name}:{case.get('id')}", lexical)
+            if omap is not None:
+                omaps[name, case.get('id')] = omap
+                entry['migrated'] += 1
+    state.setdefault('expected', {})[rel] = (before, {c.get('id'): c.get('expected') for c in cases if isinstance(c, dict)})
+    if rel in DERIVED:
+        owner, hash_key = DERIVED[rel]
+        if owner not in state['seen']:
+            raise ValueError(f'{rel}: derived from {owner}, which must be migrated in the same run, before it')
+        if candidates and owner not in state.get('expected', {}):
+            raise ValueError(f'{rel}: {owner} is already migrated; migrate both from their old forms together')
+        old, new = state.get('expected', {}).get(owner, ({}, {}))
+        owner_patterns = [parse_pattern(p) for p in SPECS[owner]]
+        for case in candidates:
+            if (rel, case.get('id')) in omaps:
+                case['changes'] = rebuild_changes(case, old[case['reference']], new[case['reference']],
+                                                  omaps[rel, case['id']], owner_patterns, f"{rel}:{case['id']}")
+        data[hash_key] = hashlib.sha256(state['text'][owner]).hexdigest()
     side = 0
     for table, (owner, owner_patterns) in SIDE_TABLES.get(rel, {}).items():
         if owner not in state['seen']:
@@ -316,9 +549,11 @@ def migrate_file(cappu, rel, write, report, state):
     if side:
         entry['side'] = side
     entry['status'] = 'migrated' if not entry['unparsed'] else 'partial'
+    indent, ascii_only, tail = style
+    out = (json.dumps(data, indent=indent, ensure_ascii=ascii_only) + tail).encode('utf-8')
+    state.setdefault('text', {})[rel] = out
     if write and (entry['migrated'] or side):
-        ascii_only, tail = style
-        path.write_bytes((json.dumps(data, indent=2, ensure_ascii=ascii_only) + tail).encode('utf-8'))
+        path.write_bytes(out)
     return entry['migrated']
 
 
@@ -331,8 +566,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     report = {'files': {}}
     names = args.only or sorted(str(p.relative_to(FIXTURES)).replace('\\', '/') for p in FIXTURES.rglob('*.json'))
-    # Owners of side tables first.
+    # Owners of side tables and derived files first.
     owners = {owner for tables in SIDE_TABLES.values() for owner, _ in tables.values()}
+    owners |= {owner for owner, _ in DERIVED.values()}
     names = sorted(names, key=lambda rel: rel not in owners)
     total, state = 0, {}
     for rel in names:

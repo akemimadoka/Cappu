@@ -387,7 +387,7 @@
     {
       "id": "C756",
       "name": "alias-constructor-initializers-use-canonical-fields",
-      "source": "struct P{x:i32}struct Q{x:i32}fn main()->P{return Q{x:7};}",
+      "source": "type P = {x:i32};type Q = {x:i32};fn main()->P{return Q{x:7};}",
       "bits": 64,
       "expected": {
         "data": {
@@ -405,8 +405,8 @@
                 "start": 0,
                 "count": 0
               },
-              "start": 54,
-              "end": 55
+              "start": 58,
+              "end": 59
             },
             {
               "kind": 8,
@@ -420,8 +420,8 @@
                 "start": 0,
                 "count": 1
               },
-              "start": 50,
-              "end": 51
+              "start": 54,
+              "end": 55
             }
           ],
           "locals": [],
@@ -448,8 +448,8 @@
           ],
           "bits": 64,
           "origins": [
-            54,
-            50
+            58,
+            54
           ]
         }
       }
@@ -457,7 +457,7 @@
     {
       "id": "C757",
       "name": "field-projection-retains-complete-resource-type",
-      "source": "linear concept Live{}class Ticket{}struct Holder{t:Ticket +Live}extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){let h=Holder{t:issue()};release(h.t);}",
+      "source": "linear concept Live{}class Ticket{}type Holder = {t:Ticket +Live};extern fn issue()->Ticket +Live;extern fn release(t:Ticket ~Live);fn main(){let h=Holder{t:issue()};release(h.t);}",
       "bits": 64,
       "expected": {
         "data": {
@@ -475,8 +475,8 @@
                 "start": 0,
                 "count": 0
               },
-              "start": 155,
-              "end": 160
+              "start": 157,
+              "end": 162
             },
             {
               "kind": 4,
@@ -490,8 +490,8 @@
                 "start": 0,
                 "count": 0
               },
-              "start": 160,
-              "end": 161
+              "start": 162,
+              "end": 163
             },
             {
               "kind": 8,
@@ -505,8 +505,8 @@
                 "start": 0,
                 "count": 1
               },
-              "start": 146,
-              "end": 152
+              "start": 148,
+              "end": 154
             },
             {
               "kind": 6,
@@ -520,8 +520,8 @@
                 "start": 0,
                 "count": 0
               },
-              "start": 164,
-              "end": 171
+              "start": 166,
+              "end": 173
             },
             {
               "kind": 7,
@@ -535,8 +535,8 @@
                 "start": 0,
                 "count": 0
               },
-              "start": 172,
-              "end": 173
+              "start": 174,
+              "end": 175
             },
             {
               "kind": 9,
@@ -550,8 +550,8 @@
                 "start": 0,
                 "count": 0
               },
-              "start": 174,
-              "end": 175
+              "start": 176,
+              "end": 177
             },
             {
               "kind": 4,
@@ -565,8 +565,8 @@
                 "start": 0,
                 "count": 1
               },
-              "start": 171,
-              "end": 172
+              "start": 173,
+              "end": 174
             }
           ],
           "locals": [
@@ -609,13 +609,13 @@
           ],
           "bits": 64,
           "origins": [
-            155,
-            155,
-            146,
-            164,
-            172,
-            172,
-            164
+            157,
+            157,
+            148,
+            166,
+            174,
+            174,
+            166
           ]
         }
       }
@@ -623,7 +623,7 @@
     {
       "id": "C758",
       "name": "promoted-projection-retains-real-field-path",
-      "source": "struct Base{x:i32}struct Outer{..Base}fn main()->i32{return Outer{Base:Base{x:7}}.x;}",
+      "source": "type Base = {x:i32};type Outer = {..Base};fn main()->i32{return Outer{Base:Base{x:7}}.x;}",
       "bits": 64,
       "expected": {
         "data": {
@@ -641,8 +641,8 @@
                 "start": 0,
                 "count": 0
               },
-              "start": 78,
-              "end": 79
+              "start": 82,
+              "end": 83
             },
             {
               "kind": 8,
@@ -656,8 +656,8 @@
                 "start": 1,
                 "count": 1
               },
-              "start": 71,
-              "end": 75
+              "start": 75,
+              "end": 79
             },
             {
               "kind": 8,
@@ -671,8 +671,8 @@
                 "start": 0,
                 "count": 1
               },
-              "start": 60,
-              "end": 65
+              "start": 64,
+              "end": 69
             },
             {
               "kind": 9,
@@ -686,8 +686,8 @@
                 "start": 0,
                 "count": 0
               },
-              "start": 82,
-              "end": 83
+              "start": 86,
+              "end": 87
             }
           ],
           "locals": [],
@@ -740,10 +740,10 @@
           ],
           "bits": 64,
           "origins": [
-            78,
-            71,
-            60,
-            60
+            82,
+            75,
+            64,
+            64
           ]
         }
       }
@@ -1260,26 +1260,26 @@
     {
       "id": "C770",
       "name": "unknown-projection-member",
-      "source": "struct P{x:i32}fn main()->i32{return P{x:1}.y;}",
+      "source": "type P = {x:i32};fn main()->i32{return P{x:1}.y;}",
       "bits": 64,
       "expected": {
         "error": {
           "phase": 5,
           "code": 13,
-          "byte_offset": 44
+          "byte_offset": 46
         }
       }
     },
     {
       "id": "C771",
       "name": "constructor-field-has-complete-type",
-      "source": "class Ticket{}struct Wrap{t:Ticket}fn main(){Wrap{t:7};}",
+      "source": "class Ticket{}type Wrap = {t:Ticket};fn main(){Wrap{t:7};}",
       "bits": 64,
       "expected": {
         "error": {
           "phase": 5,
           "code": 14,
-          "byte_offset": 50
+          "byte_offset": 52
         }
       }
     },
@@ -1416,13 +1416,13 @@
     {
       "id": "C782",
       "name": "field-assignment-preserves-complete-type",
-      "source": "linear concept Live{}class Ticket{}struct Holder{t:Ticket +Live}extern fn issue()->Ticket +Live;fn main(){let mut h=Holder{t:issue()};h.t=Ticket{};}",
+      "source": "linear concept Live{}class Ticket{}type Holder = {t:Ticket +Live};extern fn issue()->Ticket +Live;fn main(){let mut h=Holder{t:issue()};h.t=Ticket{};}",
       "bits": 64,
       "expected": {
         "error": {
           "phase": 5,
           "code": 13,
-          "byte_offset": 136
+          "byte_offset": 138
         }
       }
     },
