@@ -17,6 +17,8 @@ from compiler import verify_variant_parser as union
 from compiler import verify_match_result_types as results
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
+from compiler.verify_query_batch import vm_queries
+
 FIXTURES = ROOT / 'compiler/fixtures/variants/named-match-types.json'
 TABLES = dict(matches=5, arms=4, payloads=3, reads=3, locals=2, projections=3)
 
@@ -155,11 +157,18 @@ def accept(recorder, compiler, cc, result):
         return manifest, copied
     manifest, binary = build('types', driver()); rows = fixtures()
     for c in rows:
-        folder = root / c['id']; folder.mkdir(); source = folder / 'source.cappu'; source.write_bytes(c['source'].encode()); seen = []
+        folder = root / c['id']; folder.mkdir(); (folder / 'source.cappu').write_bytes(c['source'].encode())
+    vm = vm_queries(recorder, compiler, manifest, isolated, [
+        ['--input', root / c['id'] / 'source.cappu', '--output', root / c['id'] / 'vm.json', '--fuel', str(c['fuel'])]
+        for c in rows
+    ])
+    for c, vm_output in zip(rows, vm):
+        folder = root / c['id']; source = folder / 'source.cappu'; seen = []
         for mode, cmd in [('vm', [compiler, 'run', manifest]), ('native', [binary])]:
             target = folder / (mode + '.json')
-            out = recorder.run([*cmd, '--input', source, '--output', target, '--fuel', str(c['fuel'])], cwd=isolated,
-                               env={**os.environ, 'PATH': ''} if mode == 'native' else None)
+            out = vm_output if mode == 'vm' else recorder.run(
+                [*cmd, '--input', source, '--output', target, '--fuel', str(c['fuel'])], cwd=isolated,
+                env={**os.environ, 'PATH': ''})
             raw = check(c, out, target); seen.append((protocol.decode(out), raw))
             if raw and c['id'] == 'C2900' and mode == 'native':
                 result['controls'].extend(controls(c, raw))
@@ -173,7 +182,11 @@ def accept(recorder, compiler, cc, result):
             Err(e)=>{return Diagnostic{phase:e.phase,code:e.code,at:e.position.byte_offset};},
             Ok(_)=>{return Diagnostic{phase:0,code:0,at:0};}};},None=>{return Diagnostic{phase:255,code:255,at:0};}};}'''
     guard_manifest, guard = build('guard', guard_code)
-    for c in (c for c in rows if 'data' in c['expected']):
+    guard_cases = [c for c in rows if 'data' in c['expected']]
+    guard_vm = vm_queries(recorder, compiler, guard_manifest, isolated, [
+        ['--input', root / c['id'] / 'source.cappu', '--fuel', str(c['fuel'])] for c in guard_cases
+    ])
+    for c, vm_output in zip(guard_cases, guard_vm):
         source = root / c['id'] / 'source.cappu'; b = c['source'].encode()
         expected = dict(ordinary=dict(phase=1, code=10, at=c.get('ordinary_guard_at', b.index(b'invariant'))),
                         signature=c.get('signature_guard', dict(phase=0, code=0, at=0)),
@@ -184,8 +197,8 @@ def accept(recorder, compiler, cc, result):
         # The first token after "pub match" is a brace, so this is the first
         # executable match rather than the table declaration.
         for mode, cmd in [('vm', [compiler, 'run', guard_manifest]), ('native', [guard])]:
-            out = recorder.run([*cmd, '--input', source, '--fuel', str(c['fuel'])], cwd=isolated,
-                              env={**os.environ, 'PATH': ''} if mode == 'native' else None)
+            out = vm_output if mode == 'vm' else recorder.run(
+                [*cmd, '--input', source, '--fuel', str(c['fuel'])], cwd=isolated, env={**os.environ, 'PATH': ''})
             require(protocol.exact(protocol.decode(out), protocol.returned(expected)), c['id'] + ' escaped the ownership boundary')
         result['guards'].append(c['id'])
     result['result_types'] = {}
