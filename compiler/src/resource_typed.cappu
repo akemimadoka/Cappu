@@ -411,15 +411,26 @@ fn assignment_uses(c: &mut Context, program: &bind::Types) -> bool {
         vec_set_copy(&mut c.target_map, t.statement, local);
         match s.item {
             Some(value) => {
-                if s.kind == 9 {
-                    match s.then_block {
-                        Some(target) => { if !edge(&mut *c, target, value, s.byte_offset) { return false; } },
-                        None => { return fail(c, 9, s.byte_offset); },
-                    };
-                } else if !local_use(&mut *c, local - 1, value, s.byte_offset) { return false; }
+                if s.kind != 9 && !local_use(&mut *c, local - 1, value, s.byte_offset) { return false; }
             },
             None => { return fail(c, 9, s.byte_offset); },
         };
+        i = i + 1;
+    }
+    // A place write constrains the target expression and the RHS, even when
+    // its root is a reference parameter rather than a mutable local binding.
+    i = 0;
+    while i < bind::statement_count(program) {
+        let s = bind::statement(program, i);
+        if s.kind == 9 {
+            match s.item {
+                Some(value) => { match s.then_block {
+                    Some(target) => { if !edge(&mut *c, target, value, s.byte_offset) { return false; } },
+                    None => { return fail(c, 9, s.byte_offset); },
+                }; },
+                None => { return fail(c, 9, s.byte_offset); },
+            };
+        }
         i = i + 1;
     }
     return true;

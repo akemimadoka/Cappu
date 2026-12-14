@@ -1,0 +1,294 @@
+{
+  "schema": 1,
+  "scope": "reference-write-types-only",
+  "cases": [
+    {
+      "id": "C5040",
+      "source": "fn f(p:&mut usize){*p=1;}",
+      "source_sha256": "6e804ee0f2ffaad48abd2774e91b303760346314bf8f70bf6cee28a93b068462",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "writes": 1,
+        "targets": 0,
+        "target_kind": 16,
+        "target_type": 5,
+        "value_type": 5
+      },
+      "stage0_error": null
+    },
+    {
+      "id": "C5041",
+      "source": "type Pair={x:usize,y:usize}; fn f(p:&mut Pair){p.x=1;}",
+      "source_sha256": "482d43f0576a4490e05be6c5a4bfe2d64057a9e035aba2dde5f196b7aa4ebe55",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "writes": 1,
+        "targets": 0,
+        "target_kind": 9,
+        "target_type": 5,
+        "value_type": 5
+      },
+      "stage0_error": null
+    },
+    {
+      "id": "C5042",
+      "source": "type Pair={x:usize,y:usize}; fn f(p:&mut Pair){(*p).y=2;}",
+      "source_sha256": "0a24e46659fd8556401dbee8de8a6f064f03830b51e9d3f4f6a47cd117f0e757",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "writes": 1,
+        "targets": 0,
+        "target_kind": 9,
+        "target_type": 5,
+        "value_type": 5
+      },
+      "stage0_error": null
+    },
+    {
+      "id": "C5043",
+      "source": "type Inner={x:usize}; type Outer={inner:Inner}; fn f(p:&mut Outer){p.inner.x=3;}",
+      "source_sha256": "39a1e0534fece6bf3eb13ed9193ee6336aac74b89f55ddc41ffa0364a0ab3c06",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "writes": 1,
+        "targets": 0,
+        "target_kind": 9,
+        "target_type": 5,
+        "value_type": 5
+      },
+      "stage0_error": null
+    },
+    {
+      "id": "C5044",
+      "source": "fn unused(p:&mut usize){*p=4;} fn main()->usize{return 0;}",
+      "source_sha256": "dc33570a126d046ceb8b3677b83da082f7236a36349ffd926d07cb87ab998cd1",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "writes": 1,
+        "targets": 0,
+        "target_kind": 16,
+        "target_type": 5,
+        "value_type": 5
+      },
+      "stage0_error": null
+    },
+    {
+      "id": "C5045",
+      "source": "fn f(p:&mut usize,flag:bool){if flag{*p=1;}else{*p=2;}}",
+      "source_sha256": "ce2d7a3554eb917ee49e06789d9c8dacd183ffe14b48f2c21de7e96a6fc3dd37",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "writes": 2,
+        "targets": 0,
+        "target_kind": 16,
+        "target_type": 5,
+        "value_type": 5
+      },
+      "stage0_error": null
+    },
+    {
+      "id": "C5046",
+      "source": "fn f(p:&usize){*p=1;}",
+      "source_sha256": "19da340ffcb0b67ad84cb736c99579709ce26e77a07eee05c91448d89d1f5e23",
+      "expected": {
+        "phase": 3,
+        "code": 9,
+        "at": 16,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": "E2007"
+    },
+    {
+      "id": "C5047",
+      "source": "type Pair={x:usize,y:usize}; fn f(p:&Pair){p.x=1;}",
+      "source_sha256": "fceba610d32922db070924533c0a968ce5bf67047de4fb1fb5b5f68dd5b0912a",
+      "expected": {
+        "phase": 3,
+        "code": 9,
+        "at": 43,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": "E2007"
+    },
+    {
+      "id": "C5048",
+      "source": "type Pair={x:usize,y:usize}; fn f(p:Pair){p.x=1;}",
+      "source_sha256": "711b84fe1caa19f4c184e033abf32904b4fc7b7563c90613017cf12bacd9a012",
+      "expected": {
+        "phase": 3,
+        "code": 9,
+        "at": 42,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": "E2007"
+    },
+    {
+      "id": "C5049",
+      "source": "fn f(p:&mut usize,q:&mut usize){p=q;}",
+      "source_sha256": "c49dccec64ee1eb99038d35931a1411ac6c1419fdf0e5eb384b27bb869998757",
+      "expected": {
+        "phase": 3,
+        "code": 9,
+        "at": 32,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": "E2007"
+    },
+    {
+      "id": "C5050",
+      "source": "fn f(p:&mut usize){*p=true;}",
+      "source_sha256": "599e2d0a02ec774efe12060318296600b49623100603f0d2ea01a744fc5d8f3a",
+      "expected": {
+        "phase": 5,
+        "code": 1,
+        "at": 19,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": "E2001"
+    },
+    {
+      "id": "C5051",
+      "source": "type Pair={x:usize,y:usize}; fn f(p:&mut Pair){p.x=true;}",
+      "source_sha256": "3d02020480170b5325cda427dc6b6540dfadcf0d91ee9364f26991c3e735271f",
+      "expected": {
+        "phase": 5,
+        "code": 13,
+        "at": 49,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": "E2001"
+    },
+    {
+      "id": "C5052",
+      "source": "type Pair={x:usize,y:usize}; fn f(){let p=Pair{x:0,y:0};p.x=1;}",
+      "source_sha256": "8278419fcb7d492a27089ea495b12c38c24b47bb97b35f1465a050f7709715be",
+      "expected": {
+        "phase": 3,
+        "code": 9,
+        "at": 56,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": "E2007"
+    },
+    {
+      "id": "C5053",
+      "source": "type Pair={x:usize,y:usize}; fn f(){let mut p=Pair{x:0,y:0};p.x=1;}",
+      "source_sha256": "3ccfae4212572b3efb2836b2a8be5ce7f1eeb0e550fb947ff2a26dc693c2377c",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "writes": 1,
+        "targets": 1,
+        "target_kind": 9,
+        "target_type": 5,
+        "value_type": 5
+      },
+      "stage0_error": null
+    },
+    {
+      "id": "C5054",
+      "source": "type Pair={x:usize,y:usize}; fn f(p:&mut Pair){let p=Pair{x:0,y:0};p.x=1;}",
+      "source_sha256": "1f70443a24d4cf2a5d0da351730c9376cf3aa8e15783aab1448b189b6beaee46",
+      "expected": {
+        "phase": 3,
+        "code": 9,
+        "at": 67,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": "E2007"
+    },
+    {
+      "id": "C5055",
+      "source": "fn f(p:&mut usize){let q=p;*q=1;}",
+      "source_sha256": "802820e188fc25312c6e7aa20422e024d4290ac2a051fe85c8d5dd07c7f463f9",
+      "expected": {
+        "phase": 3,
+        "code": 9,
+        "at": 27,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": null
+    },
+    {
+      "id": "C5056",
+      "source": "fn f(p:&usize){if false{*p=1;}}",
+      "source_sha256": "6d7447c44ee2178b222f7c5ce22afd6f0afcfe283a9dfcca1014e836b0c0ab0e",
+      "expected": {
+        "phase": 3,
+        "code": 9,
+        "at": 25,
+        "writes": 0,
+        "targets": 0,
+        "target_kind": 0,
+        "target_type": 0,
+        "value_type": 0
+      },
+      "stage0_error": "E2007"
+    },
+    {
+      "id": "C5057",
+      "source": "fn f(p:&mut usize){*p=1;} fn g(p:&mut usize){*p=2;}",
+      "source_sha256": "9b1ea49a80ec6d754645329a89023c4f20de23bd34117445b25d4070ce0c207e",
+      "expected": {
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "writes": 2,
+        "targets": 0,
+        "target_kind": 16,
+        "target_type": 5,
+        "value_type": 5
+      },
+      "stage0_error": null
+    }
+  ]
+}

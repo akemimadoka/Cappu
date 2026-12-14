@@ -110,6 +110,9 @@ def accept(recorder, compiler, cc, result):
                 else:
                     check(case, output)
         row['status'] = 'passed'
+    from compiler import verify_reference_writes as writes
+    result['write_types'] = {}
+    writes.accept(recorder, compiler, cc, result['write_types'])
     result.update(status='passed', reference_body_types_verified=True)
 
 
