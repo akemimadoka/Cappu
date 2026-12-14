@@ -8,6 +8,7 @@ import shutil
 
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST, QUERY_BUILD, digest
+from compiler.verify_query_batch import vm_queries
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/paths.json'
@@ -120,13 +121,20 @@ def accept(recorder, compiler, cc, result):
         recorder.run([compiler, 'build', path, '-o', binary, '--cc', cc, *QUERY_BUILD], kind='native_build_failure')
         copied = standalone / (name + binary.suffix); shutil.copy2(binary, copied)
         programs[name] = (path, copied)
+    prepared = []
     for case in fixtures():
         source = root / (case['id'] + '.cappu'); source.write_bytes(case['source'].encode())
+        prepared.append((case, source))
+    queries = [['--input', source, '--fuel', '50000000'] for _, source in prepared]
+    vm_outputs = {name: vm_queries(recorder, compiler, path, standalone, queries)
+                  for name, (path, _) in programs.items()}
+    for i, (case, source) in enumerate(prepared):
         for name, (path, binary) in programs.items():
             for mode in ('vm', 'native'):
                 command = [compiler, 'run', path] if mode == 'vm' else [binary]
-                output = recorder.run([*command, '--input', source, '--fuel', '50000000'], cwd=standalone,
-                                      env={**os.environ, 'PATH': ''} if mode == 'native' else None)
+                output = vm_outputs[name][i] if mode == 'vm' else recorder.run(
+                    [*command, '--input', source, '--fuel', '50000000'], cwd=standalone,
+                    env={**os.environ, 'PATH': ''})
                 check(case, output)
         result['cases'].append(dict(id=case['id'], status='passed', source_sha256=digest(source)))
     for name, body, code in [('private-data', 'fn bad(p:&r::Paths){let _=p.data;}', 'E1012'),

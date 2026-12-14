@@ -8,6 +8,7 @@ import shutil
 
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST, QUERY_BUILD, digest, position
+from compiler.verify_query_batch import vm_queries
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/calls.json'
@@ -74,6 +75,7 @@ def accept(recorder, compiler, cc, result):
         copied = standalone / (name + binary.suffix)
         shutil.copy2(binary, copied)
         programs[name] = (manifest, copied)
+    prepared = []
     for case in fixtures():
         source = root / (case['id'] + '.cappu')
         source.write_bytes(case['source'].encode())
@@ -83,11 +85,17 @@ def accept(recorder, compiler, cc, result):
         prior = recorder.run([compiler, 'check', source], expected=1 if diagnostic else 0, kind='decision_mismatch')
         if diagnostic:
             require(f'error[{diagnostic}]' in prior, f"{case['id']}: missing Stage 0 {diagnostic}")
+        prepared.append((case, source, row))
+    queries = [['--input', source, '--fuel', '50000000'] for _, source, _ in prepared]
+    vm_outputs = {name: vm_queries(recorder, compiler, manifest, standalone, queries)
+                  for name, (manifest, _) in programs.items()}
+    for i, (case, source, row) in enumerate(prepared):
         for mode in ('vm', 'native'):
             for name, (manifest, binary) in programs.items():
                 command = [compiler, 'run', manifest] if mode == 'vm' else [binary]
-                output = recorder.run([*command, '--input', source, '--fuel', '50000000'], cwd=standalone,
-                                      env={**os.environ, 'PATH': ''} if mode == 'native' else None)
+                output = vm_outputs[name][i] if mode == 'vm' else recorder.run(
+                    [*command, '--input', source, '--fuel', '50000000'], cwd=standalone,
+                    env={**os.environ, 'PATH': ''})
                 check(case, output)
         row['status'] = 'passed'
     result.update(status='passed', reference_call_accesses_verified=True)

@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
+from compiler.verify_query_batch import vm_queries
 from compiler.verify_aggregate_typing import NODE, LOCAL, PROJECTION, CONSTRUCTOR, INITIALIZER
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/typing.json'
@@ -171,14 +172,25 @@ def accept(recorder, compiler, cc, result):
         shutil.copy2(target, copied); programs[bits] = (manifest, copied)
         result[f'query{bits}'] = dict(c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied))
     own = fixtures(); own_ids = {c['id'] for c in own}
+    prepared = []
     for case in [*own, *protocol.decode(OVERLAP.read_text(encoding='utf-8'))['cases']]:
         is_new = case['id'] in own_ids; folder = root / case['id']; folder.mkdir()
         source = folder / 'input.cappu'; source.write_bytes(case['source'].encode())
+        prepared.append((case, is_new, folder, source))
+    vm_outputs = {}
+    for bits, (manifest, _) in programs.items():
+        group = [entry for entry in prepared if entry[0]['bits'] == bits]
+        outputs = vm_queries(recorder, compiler, manifest, standalone,
+                              [['--input', source, '--fuel', '50000000'] for _, _, _, source in group])
+        for (case, _, _, _), output in zip(group, outputs):
+            vm_outputs[case['id']] = output
+    for case, is_new, folder, source in prepared:
         manifest, copied = programs[case['bits']]; outputs = []
         for mode in ('vm', 'native'):
             cmd = [compiler, 'run', manifest] if mode == 'vm' else [copied]
-            out = recorder.run([*cmd, '--input', source, '--fuel', '50000000'], cwd=standalone,
-                               env={**os.environ, 'PATH': ''} if mode == 'native' else None)
+            out = vm_outputs[case['id']] if mode == 'vm' else recorder.run(
+                [*cmd, '--input', source, '--fuel', '50000000'], cwd=standalone,
+                env={**os.environ, 'PATH': ''})
             data = check(case, out) if is_new else check_overlap(case, out)
             outputs.append(protocol.decode(out))
             if mode == 'native' and case['id'] in {'C754', 'C757', 'C758'}:
