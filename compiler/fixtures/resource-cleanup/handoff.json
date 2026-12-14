@@ -232,7 +232,7 @@
     {
       "id": "C1702",
       "name": "promoted-and-explicit-real-path-alias",
-      "source": "struct P{x:i32}struct W{..P}fn read(w:W)->i32{return w.x+w.P.x;}fn main(){}",
+      "source": "type P = {x:i32};type W = {..P};fn read(w:W)->i32{return w.x+w.P.x;}fn main(){}",
       "bits": 64,
       "grants": [],
       "queries": [
@@ -253,23 +253,23 @@
         },
         {
           "kind": 7,
-          "index": 56,
+          "index": 60,
           "aux": 0
         },
         {
           "kind": 7,
-          "index": 56,
+          "index": 60,
           "aux": 1
         },
         {
           "kind": 7,
-          "index": 56,
+          "index": 60,
           "aux": 2
         },
         {
           "kind": 8,
-          "index": 56,
-          "aux": 62
+          "index": 60,
+          "aux": 66
         },
         {
           "kind": 5,
@@ -349,24 +349,24 @@
     {
       "id": "C1703",
       "name": "equal-fields-of-different-roots-do-not-alias",
-      "source": "struct P{x:i32}fn add(a:P,b:P)->i32{return a.x+b.x;}fn main(){}",
+      "source": "type P = {x:i32};fn add(a:P,b:P)->i32{return a.x+b.x;}fn main(){}",
       "bits": 64,
       "grants": [],
       "queries": [
         {
           "kind": 7,
-          "index": 46,
+          "index": 48,
           "aux": 0
         },
         {
           "kind": 7,
-          "index": 50,
+          "index": 52,
           "aux": 0
         },
         {
           "kind": 8,
-          "index": 46,
-          "aux": 50
+          "index": 48,
+          "aux": 52
         },
         {
           "kind": 4,
@@ -648,7 +648,7 @@
     {
       "id": "C1706",
       "name": "partial-old-target-before-overwrite-and-complete-after-store",
-      "source": "class A{x:i32}struct Pair{a:A,b:A}fn main(){let mut p=Pair{a:A{x:1},b:A{x:2}};p.a;p=Pair{a:A{x:3},b:A{x:4}};}",
+      "source": "class A{x:i32}type Pair = {a:A,b:A};fn main(){let mut p=Pair{a:A{x:1},b:A{x:2}};p.a;p=Pair{a:A{x:3},b:A{x:4}};}",
       "bits": 64,
       "grants": [],
       "queries": [
@@ -669,22 +669,22 @@
         },
         {
           "kind": 9,
-          "index": 82,
+          "index": 84,
           "aux": 4
         },
         {
           "kind": 10,
-          "index": 82,
+          "index": 84,
           "aux": 4
         },
         {
           "kind": 10,
-          "index": 82,
+          "index": 84,
           "aux": 5
         },
         {
           "kind": 10,
-          "index": 82,
+          "index": 84,
           "aux": 1
         },
         {
@@ -1324,29 +1324,29 @@
     {
       "id": "C1714",
       "name": "remapped-parameters-locals-and-direct-siblings",
-      "source": "class T{x:i32}struct Pair{a:T,b:T}fn main()->i32{let p=Pair{a:T{x:1},b:T{x:2}};let b=p.b;return b.x;}fn f(p:Pair)->i32{let a=p.a;return a.x;}",
+      "source": "class T{x:i32}type Pair = {a:T,b:T};fn main()->i32{let p=Pair{a:T{x:1},b:T{x:2}};let b=p.b;return b.x;}fn f(p:Pair)->i32{let a=p.a;return a.x;}",
       "bits": 64,
       "grants": [],
       "queries": [
         {
           "kind": 10,
-          "index": 89,
+          "index": 91,
           "aux": 3
         },
         {
           "kind": 7,
-          "index": 88,
+          "index": 90,
           "aux": 0
         },
         {
           "kind": 7,
-          "index": 128,
+          "index": 130,
           "aux": 0
         },
         {
           "kind": 8,
-          "index": 88,
-          "aux": 128
+          "index": 90,
+          "aux": 130
         }
       ],
       "expected": {

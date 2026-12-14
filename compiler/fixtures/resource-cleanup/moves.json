@@ -92,19 +92,19 @@
     {
       "id": "C872",
       "name": "partial-moves-preserve-siblings",
-      "source": "class T{}struct Pair{a:T,b:T}fn f(p:Pair){let x=p.a;let y=p.b;}",
+      "source": "class T{}type Pair = {a:T,b:T};fn f(p:Pair){let x=p.a;let y=p.b;}",
       "bits": 64,
       "queries": [
         {
           "kind": 1,
-          "at": 42,
+          "at": 44,
           "root_kind": 1,
           "root": 0,
           "path": []
         },
         {
           "kind": 1,
-          "at": 42,
+          "at": 44,
           "root_kind": 1,
           "root": 0,
           "path": [
@@ -113,7 +113,7 @@
         },
         {
           "kind": 1,
-          "at": 42,
+          "at": 44,
           "root_kind": 1,
           "root": 0,
           "path": [
@@ -122,7 +122,7 @@
         },
         {
           "kind": 1,
-          "at": 52,
+          "at": 54,
           "root_kind": 1,
           "root": 0,
           "path": []
@@ -156,33 +156,33 @@
     {
       "id": "C873",
       "name": "whole-read-after-partial-move",
-      "source": "class T{}struct Pair{a:T,b:T}fn f(p:Pair)->Pair{let x=p.a;return p;}",
+      "source": "class T{}type Pair = {a:T,b:T};fn f(p:Pair)->Pair{let x=p.a;return p;}",
       "bits": 64,
       "queries": [],
       "expected": {
         "error": {
           "phase": 8,
           "code": 1,
-          "byte_offset": 65
+          "byte_offset": 67
         }
       }
     },
     {
       "id": "C874",
       "name": "copy-field-survives-sibling-move",
-      "source": "class T{}struct Pair{a:T,x:i32}fn f(p:Pair)->i32{let a=p.a;return p.x;}",
+      "source": "class T{}type Pair = {a:T,x:i32};fn f(p:Pair)->i32{let a=p.a;return p.x;}",
       "bits": 64,
       "queries": [
         {
           "kind": 3,
-          "at": 59,
+          "at": 61,
           "root_kind": 1,
           "root": 0,
           "path": []
         },
         {
           "kind": 3,
-          "at": 59,
+          "at": 61,
           "root_kind": 1,
           "root": 0,
           "path": [
@@ -208,26 +208,26 @@
     {
       "id": "C875",
       "name": "field-refill-restores-owner",
-      "source": "class T{}struct Pair{a:T,b:T}fn f()->Pair{let mut p=Pair{a:T{},b:T{}};let a=p.a;p.a=T{};return p;}",
+      "source": "class T{}type Pair = {a:T,b:T};fn f()->Pair{let mut p=Pair{a:T{},b:T{}};let a=p.a;p.a=T{};return p;}",
       "bits": 64,
       "queries": [
         {
           "kind": 4,
-          "at": 80,
+          "at": 82,
           "root_kind": 2,
           "root": 0,
           "path": []
         },
         {
           "kind": 5,
-          "at": 80,
+          "at": 82,
           "root_kind": 2,
           "root": 0,
           "path": []
         },
         {
           "kind": 3,
-          "at": 88,
+          "at": 90,
           "root_kind": 2,
           "root": 0,
           "path": []
@@ -256,26 +256,26 @@
     {
       "id": "C876",
       "name": "all-fields-refill-moved-owner",
-      "source": "class T{}struct Pair{a:T,b:T}fn f()->Pair{let mut p=Pair{a:T{},b:T{}};let old=p;p.a=T{};p.b=T{};return p;}",
+      "source": "class T{}type Pair = {a:T,b:T};fn f()->Pair{let mut p=Pair{a:T{},b:T{}};let old=p;p.a=T{};p.b=T{};return p;}",
       "bits": 64,
       "queries": [
         {
           "kind": 4,
-          "at": 80,
+          "at": 82,
           "root_kind": 2,
           "root": 0,
           "path": []
         },
         {
           "kind": 5,
-          "at": 80,
+          "at": 82,
           "root_kind": 2,
           "root": 0,
           "path": []
         },
         {
           "kind": 5,
-          "at": 88,
+          "at": 90,
           "root_kind": 2,
           "root": 0,
           "path": []
@@ -600,14 +600,14 @@
     {
       "id": "C889",
       "name": "constructor-arguments-move-left-to-right",
-      "source": "class T{}struct Pair{a:T,b:T}fn f(t:T)->Pair{return Pair{a:t,b:t};}",
+      "source": "class T{}type Pair = {a:T,b:T};fn f(t:T)->Pair{return Pair{a:t,b:t};}",
       "bits": 64,
       "queries": [],
       "expected": {
         "error": {
           "phase": 8,
           "code": 1,
-          "byte_offset": 63
+          "byte_offset": 65
         }
       }
     },
@@ -650,19 +650,19 @@
     {
       "id": "C891",
       "name": "temporary-projection-leaves-residual-owner",
-      "source": "class T{}struct Pair{a:T,b:T}fn f()->T{return Pair{a:T{},b:T{}}.a;}",
+      "source": "class T{}type Pair = {a:T,b:T};fn f()->T{return Pair{a:T{},b:T{}}.a;}",
       "bits": 64,
       "queries": [
         {
           "kind": 3,
-          "at": 39,
+          "at": 41,
           "root_kind": 3,
           "root": 2,
           "path": []
         },
         {
           "kind": 3,
-          "at": 39,
+          "at": 41,
           "root_kind": 3,
           "root": 2,
           "path": [
@@ -671,7 +671,7 @@
         },
         {
           "kind": 3,
-          "at": 39,
+          "at": 41,
           "root_kind": 3,
           "root": 2,
           "path": [
@@ -702,19 +702,19 @@
     {
       "id": "C892",
       "name": "whole-assignment-evaluates-rhs-first",
-      "source": "class T{}struct Pair{a:T,b:T}fn f()->Pair{let mut p=Pair{a:T{},b:T{}};p=Pair{a:p.a,b:p.b};return p;}",
+      "source": "class T{}type Pair = {a:T,b:T};fn f()->Pair{let mut p=Pair{a:T{},b:T{}};p=Pair{a:p.a,b:p.b};return p;}",
       "bits": 64,
       "queries": [
         {
           "kind": 4,
-          "at": 70,
+          "at": 72,
           "root_kind": 2,
           "root": 0,
           "path": []
         },
         {
           "kind": 5,
-          "at": 70,
+          "at": 72,
           "root_kind": 2,
           "root": 0,
           "path": []
@@ -738,12 +738,12 @@
     {
       "id": "C893",
       "name": "unprojected-copy-dag-stays-atomic",
-      "source": "struct D0{x:i32}struct D1{a:D0,b:D0}struct D2{a:D1,b:D1}struct D3{a:D2,b:D2}struct D4{a:D3,b:D3}struct D5{a:D4,b:D4}struct D6{a:D5,b:D5}struct D7{a:D6,b:D6}struct D8{a:D7,b:D7}struct D9{a:D8,b:D8}struct D10{a:D9,b:D9}struct D11{a:D10,b:D10}struct D12{a:D11,b:D11}struct D13{a:D12,b:D12}struct D14{a:D13,b:D13}struct D15{a:D14,b:D14}struct D16{a:D15,b:D15}struct D17{a:D16,b:D16}struct D18{a:D17,b:D17}struct D19{a:D18,b:D18}struct D20{a:D19,b:D19}struct D21{a:D20,b:D20}struct D22{a:D21,b:D21}struct D23{a:D22,b:D22}struct D24{a:D23,b:D23}struct D25{a:D24,b:D24}struct D26{a:D25,b:D25}struct D27{a:D26,b:D26}struct D28{a:D27,b:D27}struct D29{a:D28,b:D28}struct D30{a:D29,b:D29}struct D31{a:D30,b:D30}struct D32{a:D31,b:D31}struct D33{a:D32,b:D32}struct D34{a:D33,b:D33}struct D35{a:D34,b:D34}struct D36{a:D35,b:D35}struct D37{a:D36,b:D36}struct D38{a:D37,b:D37}struct D39{a:D38,b:D38}struct D40{a:D39,b:D39}struct D41{a:D40,b:D40}struct D42{a:D41,b:D41}struct D43{a:D42,b:D42}struct D44{a:D43,b:D43}struct D45{a:D44,b:D44}struct D46{a:D45,b:D45}struct D47{a:D46,b:D46}struct D48{a:D47,b:D47}struct D49{a:D48,b:D48}struct D50{a:D49,b:D49}struct D51{a:D50,b:D50}struct D52{a:D51,b:D51}struct D53{a:D52,b:D52}struct D54{a:D53,b:D53}struct D55{a:D54,b:D54}struct D56{a:D55,b:D55}struct D57{a:D56,b:D56}struct D58{a:D57,b:D57}struct D59{a:D58,b:D58}struct D60{a:D59,b:D59}struct D61{a:D60,b:D60}struct D62{a:D61,b:D61}struct D63{a:D62,b:D62}struct D64{a:D63,b:D63}struct D65{a:D64,b:D64}struct D66{a:D65,b:D65}struct D67{a:D66,b:D66}struct D68{a:D67,b:D67}struct D69{a:D68,b:D68}struct D70{a:D69,b:D69}struct D71{a:D70,b:D70}struct D72{a:D71,b:D71}struct D73{a:D72,b:D72}struct D74{a:D73,b:D73}struct D75{a:D74,b:D74}struct D76{a:D75,b:D75}struct D77{a:D76,b:D76}struct D78{a:D77,b:D77}struct D79{a:D78,b:D78}struct D80{a:D79,b:D79}struct D81{a:D80,b:D80}struct D82{a:D81,b:D81}struct D83{a:D82,b:D82}struct D84{a:D83,b:D83}struct D85{a:D84,b:D84}struct D86{a:D85,b:D85}struct D87{a:D86,b:D86}struct D88{a:D87,b:D87}struct D89{a:D88,b:D88}struct D90{a:D89,b:D89}struct D91{a:D90,b:D90}struct D92{a:D91,b:D91}struct D93{a:D92,b:D92}struct D94{a:D93,b:D93}struct D95{a:D94,b:D94}struct D96{a:D95,b:D95}struct D97{a:D96,b:D96}struct D98{a:D97,b:D97}struct D99{a:D98,b:D98}struct D100{a:D99,b:D99}fn f(x:D100)->D100{return x;}",
+      "source": "type D0 = {x:i32};type D1 = {a:D0,b:D0};type D2 = {a:D1,b:D1};type D3 = {a:D2,b:D2};type D4 = {a:D3,b:D3};type D5 = {a:D4,b:D4};type D6 = {a:D5,b:D5};type D7 = {a:D6,b:D6};type D8 = {a:D7,b:D7};type D9 = {a:D8,b:D8};type D10 = {a:D9,b:D9};type D11 = {a:D10,b:D10};type D12 = {a:D11,b:D11};type D13 = {a:D12,b:D12};type D14 = {a:D13,b:D13};type D15 = {a:D14,b:D14};type D16 = {a:D15,b:D15};type D17 = {a:D16,b:D16};type D18 = {a:D17,b:D17};type D19 = {a:D18,b:D18};type D20 = {a:D19,b:D19};type D21 = {a:D20,b:D20};type D22 = {a:D21,b:D21};type D23 = {a:D22,b:D22};type D24 = {a:D23,b:D23};type D25 = {a:D24,b:D24};type D26 = {a:D25,b:D25};type D27 = {a:D26,b:D26};type D28 = {a:D27,b:D27};type D29 = {a:D28,b:D28};type D30 = {a:D29,b:D29};type D31 = {a:D30,b:D30};type D32 = {a:D31,b:D31};type D33 = {a:D32,b:D32};type D34 = {a:D33,b:D33};type D35 = {a:D34,b:D34};type D36 = {a:D35,b:D35};type D37 = {a:D36,b:D36};type D38 = {a:D37,b:D37};type D39 = {a:D38,b:D38};type D40 = {a:D39,b:D39};type D41 = {a:D40,b:D40};type D42 = {a:D41,b:D41};type D43 = {a:D42,b:D42};type D44 = {a:D43,b:D43};type D45 = {a:D44,b:D44};type D46 = {a:D45,b:D45};type D47 = {a:D46,b:D46};type D48 = {a:D47,b:D47};type D49 = {a:D48,b:D48};type D50 = {a:D49,b:D49};type D51 = {a:D50,b:D50};type D52 = {a:D51,b:D51};type D53 = {a:D52,b:D52};type D54 = {a:D53,b:D53};type D55 = {a:D54,b:D54};type D56 = {a:D55,b:D55};type D57 = {a:D56,b:D56};type D58 = {a:D57,b:D57};type D59 = {a:D58,b:D58};type D60 = {a:D59,b:D59};type D61 = {a:D60,b:D60};type D62 = {a:D61,b:D61};type D63 = {a:D62,b:D62};type D64 = {a:D63,b:D63};type D65 = {a:D64,b:D64};type D66 = {a:D65,b:D65};type D67 = {a:D66,b:D66};type D68 = {a:D67,b:D67};type D69 = {a:D68,b:D68};type D70 = {a:D69,b:D69};type D71 = {a:D70,b:D70};type D72 = {a:D71,b:D71};type D73 = {a:D72,b:D72};type D74 = {a:D73,b:D73};type D75 = {a:D74,b:D74};type D76 = {a:D75,b:D75};type D77 = {a:D76,b:D76};type D78 = {a:D77,b:D77};type D79 = {a:D78,b:D78};type D80 = {a:D79,b:D79};type D81 = {a:D80,b:D80};type D82 = {a:D81,b:D81};type D83 = {a:D82,b:D82};type D84 = {a:D83,b:D83};type D85 = {a:D84,b:D84};type D86 = {a:D85,b:D85};type D87 = {a:D86,b:D86};type D88 = {a:D87,b:D87};type D89 = {a:D88,b:D88};type D90 = {a:D89,b:D89};type D91 = {a:D90,b:D90};type D92 = {a:D91,b:D91};type D93 = {a:D92,b:D92};type D94 = {a:D93,b:D93};type D95 = {a:D94,b:D94};type D96 = {a:D95,b:D95};type D97 = {a:D96,b:D96};type D98 = {a:D97,b:D97};type D99 = {a:D98,b:D98};type D100 = {a:D99,b:D99};fn f(x:D100)->D100{return x;}",
       "bits": 64,
       "queries": [
         {
           "kind": 3,
-          "at": 2307,
+          "at": 2509,
           "root_kind": 1,
           "root": 0,
           "path": []
@@ -762,14 +762,14 @@
     {
       "id": "C894",
       "name": "promoted-and-explicit-fields-alias",
-      "source": "class T{}struct Base{a:T,b:T}struct Outer{..Base}fn f(p:Outer){let x=p.a;let y=p.Base.a;}",
+      "source": "class T{}type Base = {a:T,b:T};type Outer = {..Base};fn f(p:Outer){let x=p.a;let y=p.Base.a;}",
       "bits": 64,
       "queries": [],
       "expected": {
         "error": {
           "phase": 8,
           "code": 1,
-          "byte_offset": 79
+          "byte_offset": 83
         }
       }
     },
@@ -800,19 +800,19 @@
     {
       "id": "C896",
       "name": "different-branch-fields-have-conditional-flags",
-      "source": "class T{}struct Pair{a:T,b:T}fn f(flag:bool,p:Pair){if flag{let x=p.a;}else{let y=p.b;}}",
+      "source": "class T{}type Pair = {a:T,b:T};fn f(flag:bool,p:Pair){if flag{let x=p.a;}else{let y=p.b;}}",
       "bits": 64,
       "queries": [
         {
           "kind": 6,
-          "at": 52,
+          "at": 54,
           "root_kind": 1,
           "root": 1,
           "path": []
         },
         {
           "kind": 6,
-          "at": 52,
+          "at": 54,
           "root_kind": 1,
           "root": 1,
           "path": [
@@ -821,7 +821,7 @@
         },
         {
           "kind": 6,
-          "at": 52,
+          "at": 54,
           "root_kind": 1,
           "root": 1,
           "path": [

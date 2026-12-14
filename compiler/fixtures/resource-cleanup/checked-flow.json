@@ -455,7 +455,7 @@
     {
       "id": "C1210",
       "name": "rigid-input-origins-cannot-be-generalized-at-join",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn f(flag:bool,t:T ~A ~B,u:T ~A ~B){let mut p=Pair{a:t,b:u};if flag{p=Pair{a:p.b,b:p.a};}clear(p.a);clear(p.b);}",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;type Pair = {a:T +A +B,b:T +A +B};fn f(flag:bool,t:T ~A ~B,u:T ~A ~B){let mut p=Pair{a:t,b:u};if flag{p=Pair{a:p.b,b:p.a};}clear(p.a);clear(p.b);}",
       "bits": 64,
       "grants": [
         {
@@ -488,14 +488,14 @@
         "error": {
           "phase": 9,
           "code": 6,
-          "byte_offset": 306
+          "byte_offset": 308
         }
       }
     },
     {
       "id": "C1211",
       "name": "explicit-two-leaf-preservation",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn f(p:Pair)->Pair ensures ownership{return.a <- p.a;return.b <- p.b;}{return Pair{a:p.a,b:p.b};}",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;type Pair = {a:T +A +B,b:T +A +B};fn f(p:Pair)->Pair ensures ownership{return.a <- p.a;return.b <- p.b;}{return Pair{a:p.a,b:p.b};}",
       "bits": 64,
       "grants": [
         {
@@ -531,7 +531,7 @@
     {
       "id": "C1212",
       "name": "swapped-explicit-return-origins-rejected",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn f(p:Pair)->Pair ensures ownership{return.a <- p.a;return.b <- p.b;}{return Pair{a:p.b,b:p.a};}",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;type Pair = {a:T +A +B,b:T +A +B};fn f(p:Pair)->Pair ensures ownership{return.a <- p.a;return.b <- p.b;}{return Pair{a:p.b,b:p.a};}",
       "bits": 64,
       "grants": [
         {
@@ -564,14 +564,14 @@
         "error": {
           "phase": 9,
           "code": 4,
-          "byte_offset": 317
+          "byte_offset": 319
         }
       }
     },
     {
       "id": "C1213",
       "name": "aggregate-partial-discharge-preserves-each-input",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Before{a:T +A +B,b:T +A +B}struct After{a:T +B,b:T +B}fn f(p:Before)->After ensures ownership{consume p.a ~A;consume p.b ~A;return.a <- p.a;return.b <- p.b;}{return After{a:strip(p.a),b:strip(p.b)};}",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;type Before = {a:T +A +B,b:T +A +B};type After = {a:T +B,b:T +B};fn f(p:Before)->After ensures ownership{consume p.a ~A;consume p.b ~A;return.a <- p.a;return.b <- p.b;}{return After{a:strip(p.a),b:strip(p.b)};}",
       "bits": 64,
       "grants": [
         {
@@ -635,7 +635,7 @@
     {
       "id": "C1214",
       "name": "aggregate-all-input-leaves-are-consumed",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn f(p:Pair) ensures ownership{consume p.a ~A ~B;consume p.b ~A ~B;}{clear(p.a);clear(p.b);}",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;type Pair = {a:T +A +B,b:T +A +B};fn f(p:Pair) ensures ownership{consume p.a ~A ~B;consume p.b ~A ~B;}{clear(p.a);clear(p.b);}",
       "bits": 64,
       "grants": [
         {
@@ -671,7 +671,7 @@
     {
       "id": "C1215",
       "name": "residual-linear-temporary-on-return-is-rejected",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn f()->T +A +B{return Pair{a:issue(),b:issue()}.a;}",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;type Pair = {a:T +A +B,b:T +A +B};fn f()->T +A +B{return Pair{a:issue(),b:issue()}.a;}",
       "bits": 64,
       "grants": [
         {
@@ -704,7 +704,7 @@
         "error": {
           "phase": 9,
           "code": 2,
-          "byte_offset": 262
+          "byte_offset": 264
         }
       }
     },
@@ -751,7 +751,7 @@
     {
       "id": "C1217",
       "name": "self-reassembly-moves-before-overwrite",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn main(){let mut p=Pair{a:issue(),b:issue()};p=Pair{a:p.b,b:p.a};clear(p.a);clear(p.b);}",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;type Pair = {a:T +A +B,b:T +A +B};fn main(){let mut p=Pair{a:issue(),b:issue()};p=Pair{a:p.b,b:p.a};clear(p.a);clear(p.b);}",
       "bits": 64,
       "grants": [
         {
@@ -787,7 +787,7 @@
     {
       "id": "C1218",
       "name": "field-refill-after-consumption",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn main(){let mut p=Pair{a:issue(),b:issue()};clear(p.a);p.a=issue();clear(p.a);clear(p.b);}",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;type Pair = {a:T +A +B,b:T +A +B};fn main(){let mut p=Pair{a:issue(),b:issue()};clear(p.a);p.a=issue();clear(p.a);clear(p.b);}",
       "bits": 64,
       "grants": [
         {
@@ -1128,7 +1128,7 @@
     {
       "id": "C1226",
       "name": "promoted-and-explicit-paths-share-origin",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Base{t:T +A +B}struct Outer{..Base}fn f(p:Outer) ensures ownership{consume p.t ~A ~B;}{clear(p.Base.t);}",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;type Base = {t:T +A +B};type Outer = {..Base};fn f(p:Outer) ensures ownership{consume p.t ~A ~B;}{clear(p.Base.t);}",
       "bits": 64,
       "grants": [
         {
@@ -1164,7 +1164,7 @@
     {
       "id": "C1227",
       "name": "promoted-alias-cannot-consume-twice",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Base{t:T +A +B}struct Outer{..Base}fn f(p:Outer) ensures ownership{consume p.t ~A ~B;}{clear(p.t);clear(p.Base.t);}",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;type Base = {t:T +A +B};type Outer = {..Base};fn f(p:Outer) ensures ownership{consume p.t ~A ~B;}{clear(p.t);clear(p.Base.t);}",
       "bits": 64,
       "grants": [
         {
@@ -1197,7 +1197,7 @@
         "error": {
           "phase": 9,
           "code": 1,
-          "byte_offset": 325
+          "byte_offset": 329
         }
       }
     },
@@ -1884,7 +1884,7 @@
     {
       "id": "two-input-passthrough-arguments",
       "name": "two-input-passthrough-arguments",
-      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;struct Pair{a:T +A +B,b:T +A +B}fn pair(t:T +A +B,u:T +A +B)->Pair ensures ownership{return.a <- t;return.b <- u;}{return Pair{a:t,b:u};}fn f(t:T +A +B,u:T +A +B)->Pair ensures ownership{return.a <- t;return.b <- u;}{return pair(t,u);}",
+      "source": "linear concept A{}linear concept B{}class T{}extern fn issue()->T +A +B;extern fn issue_b()->T +B;extern fn strip(t:T ~A +B)->T +B;extern fn clear(t:T ~A ~B);extern fn release(t:T ~B);extern fn shell(t:T ~A ~B)->T;type Pair = {a:T +A +B,b:T +A +B};fn pair(t:T +A +B,u:T +A +B)->Pair ensures ownership{return.a <- t;return.b <- u;}{return Pair{a:t,b:u};}fn f(t:T +A +B,u:T +A +B)->Pair ensures ownership{return.a <- t;return.b <- u;}{return pair(t,u);}",
       "bits": 64,
       "grants": [
         {

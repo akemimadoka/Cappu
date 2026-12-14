@@ -96,7 +96,7 @@
   {
    "id": "D006",
    "name": "nested-copy-projection",
-   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct In{v:usize}class Outer{pub i:In,drop(&mut self){observe(self.i.v);}}fn main(){}",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}type In = {v:usize};class Outer{pub i:In,drop(&mut self){observe(self.i.v);}}fn main(){}",
    "note": "self.i.v: the complete read is Copy",
    "expected": {
     "status": "checked",
@@ -150,7 +150,7 @@
   {
    "id": "D009",
    "name": "struct-partial-move-control",
-   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}struct S{n:Note,k:usize}fn main(){let h=S{n:note(1),k:2};sink(h.n);}",
+   "source": "extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}fn note(tag:usize)->Note{return Note{tag:tag};}fn sink(n:Note){}type S = {n:Note,k:usize};fn main(){let h=S{n:note(1),k:2};sink(h.n);}",
    "note": "a struct without destructor may move a Note field out",
    "expected": {
     "status": "checked",
@@ -270,13 +270,13 @@
   {
    "id": "D021",
    "name": "struct-destructor",
-   "source": "extern fn observe(tag:usize);struct S{a:usize,drop(&mut self){}}fn main(){}",
+   "source": "extern fn observe(tag:usize);type S = {a:usize,drop(&mut self){}};fn main(){}",
    "note": "only nominal classes declare destructors",
    "expected": {
     "status": "rejected",
     "phase": 0,
     "code": 3,
-    "at": 50
+    "at": 51
    }
   },
   {
@@ -366,25 +366,25 @@
   {
    "id": "D029",
    "name": "public-match-on-destructor-class",
-   "source": "extern fn observe(tag:usize);union Payload{ok:usize,err:usize} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err},drop(&mut self){observe(9);}}fn main(){}",
+   "source": "extern fn observe(tag:usize);type Payload = union {ok:usize,err:usize}; class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err))) pub match{Ok:ok,Err:err},drop(&mut self){observe(9);}}fn main(){}",
    "note": "by-value public match would take fields apart",
    "expected": {
     "status": "rejected",
     "phase": 4,
     "code": 12,
-    "at": 231
+    "at": 240
    }
   },
   {
    "id": "D030",
    "name": "invariant-class-destructor-unsupported",
-   "source": "extern fn observe(tag:usize);union Payload{ok:usize,err:usize} class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err)))drop(&mut self){observe(9);}}fn main(){}",
+   "source": "extern fn observe(tag:usize);type Payload = union {ok:usize,err:usize}; class Choice{priv tag:u8,priv payload:Payload,invariant((self.tag==0 && active(self.payload.ok)) || (self.tag==1 && active(self.payload.err)))drop(&mut self){observe(9);}}fn main(){}",
    "note": "invariant finalization is outside the first subset",
    "expected": {
     "status": "rejected",
     "phase": 4,
     "code": 12,
-    "at": 205
+    "at": 214
    }
   },
   {
