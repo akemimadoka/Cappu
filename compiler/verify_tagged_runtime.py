@@ -74,8 +74,8 @@ def driver():
         for i in range(cap):
             fields.append(f'{prefix}{i}:{ty}'); values.append(f'{prefix}{i}:q_{prefix}(p,{i})')
     return ('import compiler::resource_types as r;import compiler::parser as parser;import compiler::lexer as lex;import compiler::source as text;'
-            'struct Expression{syntax:usize,node:parser::Expression}struct Function{name:lex::Token,body:usize}'
-            'struct Data{'+','.join(fields)+'}struct Output{data:Option<Data>,error:Option<r::Diagnostic>}'
+            'type Expression = {syntax:usize,node:parser::Expression};type Function = {name:lex::Token,body:usize};'
+            'type Data = {'+','.join(fields)+'};type Output = {data:Option<Data>,error:Option<r::Diagnostic>};'
             + ''.join(helpers)+'fn collect(p:&r::Signatures)->Data{return Data{'+','.join(values)+'};}'
             'fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             'fn main()->Output{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(status);}'
@@ -85,7 +85,7 @@ def driver():
 
 def guard_driver():
     return '''import compiler::source as text;import compiler::resource_flow as flow;
-struct Diagnostic{phase:u8,code:u8,at:usize}
+type Diagnostic = {phase:u8,code:u8,at:usize};
 fn main()->Diagnostic{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);
  if status!=0{return Diagnostic{phase:255,code:status,at:0};}
  match text::from_bytes(bytes){Err(_)=>{return Diagnostic{phase:255,code:254,at:0};},Ok(s)=>{

@@ -6,7 +6,7 @@ from compiler import verify_variant_parser as v
 
 
 def sample():
-    source = b"union U{x:i32,y:u8}fn main(){}"
+    source = b"type U = union {x:i32,y:u8};fn main(){}"
     def tok(word, kind=1):
         start = source.index(word)
         return [kind, start, start + len(word)]

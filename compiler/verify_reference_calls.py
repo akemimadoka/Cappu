@@ -38,7 +38,7 @@ def driver(explicit=False):
     return ('import compiler::reference_calls as calls;import compiler::reference_paths as paths;'
             'import compiler::source as text;import std::result as result;'
             'fn read(s:text::Source)->result::Result<calls::Counts,paths::Diagnostic>{' + read + '}'
-            'struct Output{data:Option<calls::Counts>,error:Option<paths::Diagnostic>}'
+            'type Output = {data:Option<calls::Counts>,error:Option<paths::Diagnostic>};'
             'fn main()->Output{let mut b=vec_new::<u8>();if io_read_input(&mut b)==0{'
             'match text::from_bytes(b){Err(_)=>{},Ok(s)=>{match read(s){'
             'Err(e)=>{return Output{data:None,error:Some(e)};},Ok(c)=>{return Output{data:Some(c),error:None};},'

@@ -51,7 +51,7 @@ def driver(explicit=False):
         read = ('match t::analyze_reference_types(s,64){Err(e)=>{return result::err::<r::Paths,r::Diagnostic>(r::Diagnostic{phase:e.phase,code:e.code,position:e.position});},'
                 'Ok(body)=>{return r::resolve(body);},};')
     return ('import compiler::reference_paths as r;import compiler::resource_typed as t;import compiler::source as text;import compiler::parser as parser;import std::result as result;'
-            'struct Data{' + ','.join(fields) + '}struct Output{data:Option<Data>,error:Option<r::Diagnostic>}'
+            'type Data = {' + ','.join(fields) + '};type Output = {data:Option<Data>,error:Option<r::Diagnostic>};'
             + ''.join(helpers) + 'fn collect(p:&r::Paths)->Data{return Data{' + ','.join(values) + '};}'
             'fn read(s:text::Source)->result::Result<r::Paths,r::Diagnostic>{' + read + '}'
             'fn failure()->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:255,position:text::Position{byte_offset:0,line:1,column:1}})};}'

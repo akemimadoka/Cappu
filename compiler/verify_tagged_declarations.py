@@ -46,8 +46,8 @@ def driver():
     fields='tagged:usize,cases:usize,'+','.join([f't{i}:r::Tagged'for i in range(TAGS)]+[f'c{i}:Case'for i in range(CASES)])
     values='tagged:r::tagged_count(p),cases:r::tag_case_count(p),'+','.join([f't{i}:q_t(p,{i})'for i in range(TAGS)]+[f'c{i}:q_c(p,{i})'for i in range(CASES)])
     return '''import compiler::resource_types as r;import compiler::parser as parser;import compiler::source as text;
-struct Case{item:r::TagCase,type_kind:u8,type_index:usize,capabilities:usize,first_capability:usize,last_capability:usize}
-struct Data{'''+fields+'''}struct Output{data:Option<Data>,error:Option<r::Diagnostic>}
+type Case = {item:r::TagCase,type_kind:u8,type_index:usize,capabilities:usize,first_capability:usize,last_capability:usize};
+type Data = {'''+fields+'''};type Output = {data:Option<Data>,error:Option<r::Diagnostic>};
 fn q_t(p:&r::Signatures,i:usize)->r::Tagged{if i<r::tagged_count(p){return r::tagged(p,i);}return '''+tag+''';}
 fn q_c(p:&r::Signatures,i:usize)->Case{if i>=r::tag_case_count(p){return '''+case+''';}
  let item=r::tag_case(p,i);let ty=r::type_use(p,r::field_type_use(p,item.member));let mut first=0usize;let mut last=0usize;

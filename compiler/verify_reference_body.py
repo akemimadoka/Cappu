@@ -43,7 +43,7 @@ def driver(explicit=False):
 
 def guard_driver():
     return ('import compiler::resource_typed as t;import compiler::resource_storage as s;import compiler::source as text;'
-            'struct Output{phase:u8,code:u8,at:usize}'
+            'type Output = {phase:u8,code:u8,at:usize};'
             'fn main()->Output{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);'
             'match text::from_bytes(b){Err(_)=>{return Output{phase:255,code:255,at:0};},Ok(source)=>{'
             'match t::analyze_reference_types(source,64){Err(e)=>{return Output{phase:e.phase,code:e.code,at:e.position.byte_offset};},'
