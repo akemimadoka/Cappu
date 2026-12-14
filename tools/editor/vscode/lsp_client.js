@@ -344,6 +344,27 @@ class CappuLspClient {
     return this.sendRequest("textDocument/signatureHelp", params);
   }
 
+  async prepareRename(uri, line, character) {
+    if (!this._initialized) {
+      return null;
+    }
+    return this.sendRequest("textDocument/prepareRename", {
+      textDocument: { uri },
+      position: { line, character },
+    });
+  }
+
+  async rename(uri, line, character, newName) {
+    if (!this._initialized) {
+      return null;
+    }
+    return this.sendRequest("textDocument/rename", {
+      textDocument: { uri },
+      position: { line, character },
+      newName: String(newName),
+    });
+  }
+
   async stop() {
     this._stopping = true;
     const proc = this._proc;
