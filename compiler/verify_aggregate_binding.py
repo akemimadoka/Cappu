@@ -32,7 +32,7 @@ SYNTAX_INIT = {"name": TOKEN, "value": 0}
 ZERO = {"f": SIGNATURE, "p": PARAM, "b": {"binding": BINDING, "expression": EXPR,
         "position": {"byte_offset": 0, "line": 0, "column": 0}, "declared_at": 0},
         "t": {"target": TARGET, "at": 0, "declared_at": 0}, "o": 0,
-        "c": {"binding": CT, "expression": EXPR, "type": TYPE},
+        "c": {"binding": CT, "expression": EXPR, "ty": TYPE},
         "i": {"binding": INIT, "syntax": SYNTAX_INIT, "field": FIELD, "expression": EXPR}}
 CAPS = {"f": 8, "p": 16, "b": 64, "t": 16, "o": 8, "c": 8, "i": 16}
 COUNTS = {"f": "functions", "p": "parameters", "b": "bindings", "t": "targets", "o": "functions", "c": "constructors", "i": "initializers"}
@@ -62,7 +62,7 @@ def driver(aggregates):
              "p": "bind::Parameter{name:" + token + ",type_id:0}", "o": "0",
              "b": "Observation{binding:bind::Binding{expression:0,function:0,token:" + token + ",kind:0,index:0},expression:" + expr + ",position:text::Position{byte_offset:0,line:0,column:0},declared_at:0}",
              "t": "TargetObservation{target:bind::Target{statement:0,kind:0,index:0},at:0,declared_at:0}",
-             "c": "ConstructorObservation{binding:" + ct + ",expression:" + expr + ",type:" + ty + "}",
+             "c": "ConstructorObservation{binding:" + ct + ",expression:" + expr + ",ty:" + ty + "}",
              "i": "InitializerObservation{binding:" + init + ",syntax:parser::Initializer{name:" + token + ",value:0},field:" + field + ",expression:" + expr + "}"}
     rows = [("f", "bind::Signature", "function", "function_count", "bind::function(p,i)"),
             ("p", "bind::Parameter", "parameter", "parameter_count", "bind::parameter(p,i)"),
@@ -86,11 +86,11 @@ def driver(aggregates):
             "import compiler::parser as parser;import compiler::lexer as lex;import compiler::source as text;"
             "type Observation = {binding:bind::Binding,expression:parser::Expression,position:text::Position,declared_at:usize};"
             "type TargetObservation = {target:bind::Target,at:usize,declared_at:usize};"
-            "type ConstructorObservation = {binding:bind::Constructor,expression:parser::Expression,type:types::Type};"
+            "type ConstructorObservation = {binding:bind::Constructor,expression:parser::Expression,ty:types::Type};"
             "type InitializerObservation = {binding:bind::Initializer,syntax:parser::Initializer,field:types::Field,expression:parser::Expression};"
             "fn inspect(p:&bind::Program,i:usize)->Observation{let item=bind::binding(p,i);let mut declared=0usize;if item.kind==4{declared=bind::statement(p,item.index).byte_offset;}return Observation{binding:item,expression:bind::expression_at(p,item.expression),position:bind::position(p,item.token.start),declared_at:declared};}"
             "fn inspect_target(p:&bind::Program,i:usize)->TargetObservation{let item=bind::target(p,i);return TargetObservation{target:item,at:bind::statement(p,item.statement).byte_offset,declared_at:bind::statement(p,item.index).byte_offset};}"
-            "fn inspect_constructor(p:&bind::Program,i:usize)->ConstructorObservation{let item=bind::constructor(p,i);return ConstructorObservation{binding:item,expression:bind::expression_at(p,item.expression),type:bind::type_info(p,item.type_id)};}"
+            "fn inspect_constructor(p:&bind::Program,i:usize)->ConstructorObservation{let item=bind::constructor(p,i);return ConstructorObservation{binding:item,expression:bind::expression_at(p,item.expression),ty:bind::type_info(p,item.type_id)};}"
             "fn inspect_initializer(p:&bind::Program,i:usize)->InitializerObservation{let item=bind::initializer(p,i);return InitializerObservation{binding:item,syntax:bind::initializer_syntax(p,item.syntax),field:bind::field(p,item.field),expression:bind::expression_at(p,item.value)};}"
             + "".join(helpers) + "type Data = {" + ",".join(fields) + "};"
             "type Failure = {phase:u8,code:u8,position:text::Position};type Output = {data:Option<Data>,failure:Option<Failure>,blocked:bool};"
@@ -153,7 +153,7 @@ def validate(case, source, value):
     for i, wanted in enumerate(wanted):
         row = data[f"c{i}"]
         require(set(row) == set(ZERO["c"]), "bad constructor row")
-        c, expr, ty = row["binding"], row["expression"], row["type"]
+        c, expr, ty = row["binding"], row["expression"], row["ty"]
         require(set(c) == set(CT) and set(expr) == set(EXPR) and set(ty) == set(TYPE), "bad constructor schema")
         require(c["expression"] not in seen_expressions and c["type_id"] == wanted["type_id"]
                 and expr["kind"] == 5 and expr["left"] == expr["right"] == 0 and ty["kind"] in {1, 2}, "wrong constructor identity")

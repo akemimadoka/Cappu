@@ -70,7 +70,7 @@
 | [D062](#d062) | 原生运行时与 C11 后端的实现边界 | 建议，尚未冻结 | [F0 代码生成](compiler/f0-codegen.md)、[聚合布局](compiler/f0-aggregate-layout.md)、[清理 IR](compiler/f0-cleanup-ir.md) |
 | [D063](#d063) | Stage 0 语言面增长与 F0 欠账 | 建议，尚未冻结 | [路线图](roadmap.md)、[D058](#d058) |
 | [D064](#d064) | 验收、合入与编号的工程基础设施 | 建议，尚未冻结 | [并行计划](workplan.md)、[GitHub CI](ci.md)、[统一验收](verification.md) |
-| [D065](#d065) | 以 `type` 别名取代 `struct` / `union` 声明透明形状 | 已采纳 v0.4.35（Stage 0 与 F0 单态声明已接通，Stage 0 源码迁移已合入；Python / JSON 迁移及旧声明拒绝待做） | §2.1、§2.5、L99、[D002](#d002)、[D052](#d052) |
+| [D065](#d065) | 以 `type` 别名取代 `struct` / `union` 声明透明形状 | 已采纳 v0.4.35（Stage 0 与 F0 单态声明已接通，源码迁移已完成；Stage 0 已拒绝旧声明，F0 与编辑器待跟进） | §2.1、§2.5、L99、[D002](#d002)、[D052](#d052) |
 | [D066](#d066) | 文本字符串方向与 C 互操作的推进次序 | 文本首版方向已确认（2026-12-13）：库实现分三阶段，阶段 1 `stdlib/utf8.cappu` 已实现；不改规范 | [D042](#d042)、[D058](#d058)、[D063](#d063)、[互操作路线](compiler/c-interop-llvm.md) |
 | [D067](#d067) | `ValueRepresentation` 更名为 `ValueRepr` | 已采纳：仅命名，语义不变 | §2.8、§10、[路线图](roadmap.md) |
 | [D068](#d068) | 封闭世界：检查裁决保持模块化，优化可用全程序信息 | 方向已确认，暂不实现；不改规范 | §1.1、§4.1、[D042](#d042)、[互操作路线](compiler/c-interop-llvm.md) |
@@ -1165,6 +1165,8 @@ Rust 用户对 `struct` 的预期，在 Cappu 中对应名义 `class`：字段�
    JSON 夹具由 `tools/migrate_type_shape_fixtures.py` 按上述原则迁移。每个夹具文件显式列出位置字段，以用例 ID 为键的旁表（如 `aggregate-layout/ir.json` 的 `rejections`）按所属用例的映射处理；映射会改变但未列入的整数字段报告给人工确认。各夹具的 F0 专项门槛判定列表是否完整。references、aggregate-layout、`typed.json`、resource-cleanup 与 variants 均已迁移；`variants/model.json` 以 `resource-cleanup/model.json` 为基准打补丁，工具按变体自身的映射重算补丁。验证器源码中硬编码的夹具位置（如 `verify_resource_c11.py` 的 in-flight 静态先验）随夹具同步更新。
 
    Python 验证器与生成器中的内嵌源码按门槛分批迁移：前端与代码生成一批（lexer、parser、binding、types、typed、IR、控制流、origins、规模、类型域、聚合绑定 / 定型 / C11、Stage 0 接口探针、标量参考驱动与 `tools/f0_diff.py`）已完成；资源前端一批（资源绑定 / 签名 / 模型、引用模型 / 签名 / 路径 / 调用 / 函数体、所有权语法、命名 match 语法、标签声明 / 运行期与裸 union 专项）已完成；资源分析一批（资源定型 / 存储 / 契约 / 移动 / 析构 / 字节 / C11、清理 IR、Copy 析构、match 结果类型、变体状态与规模，以及前端批遗漏的移动检查）已完成；资源流一批（资源流及其子套件：交接 / 目标、求值计划、在途值、叶路由、标签能力 / 构造 / 精化、变体计划、union 清理见证、条件新建输出、match 结果能力）已完成。`compiler/` 下的 Python 源码至此全部迁移；迁移工具自身的测试按设计保留旧写法作为输入，`tools/tests/test_lsp.py` 的旧声明随第 3 步处理。工具无法解析的字面量多为由片段拼接的驱动模板，按相同形状手工改写；测试中手写的观察位置与冻结的源码哈希随源码重算。
+
+   步骤三在 Stage 0 已完成：旧的 `struct` / `union` 声明以 E0001 拒绝，提示透明形状用 `type`、名义类型用 `class`；`type` 列入保留字。隐藏命令 `__shape-declarations` 仍按旧语法定位，迁移工具可继续用于在途分支。`verify_aggregate_binding` 驱动中名为 `type` 的观察字段随之改名为 `ty`。F0 解析器与 LSP / VS Code、`module_graph` 关键字表尚待跟进。
 
    车道分工：车道 B 负责 Stage 0、迁移工具与 bootstrap 测试，车道 A 负责 F0 解析器，车道 C 负责 LSP / VS Code 与 `module_graph` 关键字表。步骤二、三改动面大，安排在 F0 引用栈收尾之后，避免与在途 PR 反复冲突。
 3. **一般类型别名的边界（首版收窄）。** 首版 `type` 只接受形状右侧，右侧为一般类型时报告不支持。原因：

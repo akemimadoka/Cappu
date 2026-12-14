@@ -1,6 +1,6 @@
-//! D065 / L99 step one: `type A = { ... };` and `type U = union { ... };`
-//! name the same transparent shapes as the old `struct` / `union`
-//! declarations, which stay accepted until the source migration.
+//! D065 / L99: `type A = { ... };` and `type U = union { ... };` are the
+//! transparent shape declarations; the old `struct` / `union` declarations
+//! are rejected with a pointer to the new forms, and `type` is reserved.
 mod common;
 
 use cappu_bootstrap::{
@@ -8,7 +8,7 @@ use cappu_bootstrap::{
     native::BuildConfig,
     project::compile_project,
     runtime::{Config, Value},
-    Category, IntTy,
+    shape_declarations, Category, IntTy,
 };
 use std::{fs, process::Command};
 
@@ -26,21 +26,7 @@ fn returns(source: &str) -> Value {
         .value
 }
 
-/// Both spellings below line up byte for byte before every field, so the
-/// checked programs must agree exactly, spans included.
-const OLD: &str = "struct XY {x:i32,y:i32};
-union W        {n:u32,f:bool};
-struct Cell<T> {value:T};
-struct Outer {tag:usize,..XY};
-fn sum(p:&XY)->i32{return p.x+p.y;}
-fn main()->i32{
-    let o=Outer{tag:1,XY:XY{x:2,y:3}};
-    let c=Cell::<i32>{value:4};
-    let w=W{n:5};
-    if w.n==5u32 { return sum(&o.XY)+c.value; }
-    return 0;
-}";
-const NEW: &str = "type XY = {x:i32,y:i32};
+const SHAPES: &str = "type XY = {x:i32,y:i32};
 type W = union {n:u32,f:bool};
 type Cell<T> = {value:T};
 type Outer = {tag:usize,..XY};
@@ -54,26 +40,96 @@ fn main()->i32{
 }";
 
 #[test]
-fn type_shapes_check_exactly_like_struct_and_union_declarations() {
-    assert_eq!(OLD.len(), NEW.len());
-    let old = compile(OLD).unwrap();
-    let new = compile(NEW).unwrap();
-    assert_eq!(old.emit_ir().unwrap(), new.emit_ir().unwrap());
-    let expected = old.run("main", Config::default()).unwrap().to_json();
-    assert_eq!(
-        new.run("main", Config::default()).unwrap().to_json(),
-        expected
-    );
+fn type_shapes_run_in_the_vm_and_natively() {
+    let program = compile(SHAPES).unwrap();
+    let expected = program.run("main", Config::default()).unwrap().to_json();
     assert!(expected.contains("\"value\":9"), "{expected}");
 
     let path =
         common::directory("type shapes").join(format!("program{}", std::env::consts::EXE_SUFFIX));
-    let out = new
+    let out = program
         .build_native("type_shapes.cappu", &path, &BuildConfig::default())
         .unwrap();
     let native = Command::new(&out.executable).output().unwrap();
     assert!(native.status.success(), "{native:?}");
     assert_eq!(String::from_utf8(native.stdout).unwrap().trim(), expected);
+}
+
+#[test]
+fn old_struct_and_union_declarations_point_to_the_new_forms() {
+    for (source, keyword, column) in [
+        ("struct A {x:i32}\nfn main(){}", "`struct`", 1),
+        ("struct Cell<T> {value:T};\nfn main(){}", "`struct`", 1),
+        (
+            "type B = {y:i32};\nunion U {n:u32,f:bool}\nfn main(){}",
+            "`union`",
+            1,
+        ),
+    ] {
+        let error = compile(source).unwrap_err();
+        assert_eq!(
+            (error.category, error.code),
+            (Category::InvalidProgram, "E0001"),
+            "{error:?}"
+        );
+        assert_eq!(error.span.column, column, "{error:?}");
+        assert!(error.message.starts_with(keyword), "{}", error.message);
+        assert!(error.message.contains("type "), "{}", error.message);
+    }
+    let message = rejects(
+        "struct A {x:i32}\nfn main(){}",
+        Category::InvalidProgram,
+        "E0001",
+    );
+    assert!(message.contains("class"), "{message}");
+}
+
+#[test]
+fn old_public_declarations_are_rejected_in_projects() {
+    let directory = common::directory("type shapes old pub");
+    fs::write(
+        directory.join("main.cappu"),
+        "pub struct A {x:i32}\nfn main(){}\n",
+    )
+    .unwrap();
+    fs::write(
+        directory.join("cappu.toml"),
+        "[modules]\n\"main\" = \"main.cappu\"\n",
+    )
+    .unwrap();
+    let Err(error) = compile_project(&directory.join("cappu.toml")) else {
+        panic!("old pub struct accepted");
+    };
+    assert_eq!(error.diagnostic.code, "E0001", "{error:?}");
+    assert!(
+        error.diagnostic.message.starts_with("`struct`"),
+        "{}",
+        error.diagnostic.message
+    );
+}
+
+#[test]
+fn type_is_reserved() {
+    for source in [
+        "fn main(){let type=1;}",
+        "type A = {type:i32}; fn main(){}",
+        "fn type(){} fn main(){}",
+    ] {
+        rejects(source, Category::InvalidProgram, "E0001");
+    }
+}
+
+#[test]
+fn the_migration_locator_still_reads_old_declarations() {
+    let source = "struct A {x:i32}\nunion U {n:u32};\ntype B = {y:i32};\nfn main(){}";
+    let decls = shape_declarations(source, false).unwrap();
+    assert_eq!(
+        decls
+            .iter()
+            .map(|d| (d.union, d.keyword, d.terminated))
+            .collect::<Vec<_>>(),
+        vec![(false, 0, false), (true, 17, true)]
+    );
 }
 
 #[test]
