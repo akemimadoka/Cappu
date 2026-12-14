@@ -36,8 +36,8 @@ def driver():
     fields = ','.join(k + ':' + ('bool' if k == 'consumed' else 'u8' if k in ('kind', 'reference') else 'usize') for k in ZERO)
     zero = ','.join(k + ':' + ('false' if type(v) is bool else '0') for k, v in ZERO.items())
     return ('import compiler::resource_types as r;import compiler::source as text;'
-            'struct Use{' + fields + '}struct Data{count:usize,u0:Use,u1:Use,u2:Use,u3:Use}'
-            'struct Output{data:Option<Data>,error:Option<r::Diagnostic>}'
+            'type Use = {' + fields + '};type Data = {count:usize,u0:Use,u1:Use,u2:Use,u3:Use};'
+            'type Output = {data:Option<Data>,error:Option<r::Diagnostic>};'
             'fn get(p:&r::Signatures,i:usize)->Use{if i>=r::use_count(p){return Use{' + zero + '};}'
             'let u=r::type_use(p,i);let mut mode=0u8;let mut borrow=0usize;let mut mutable=0usize;'
             'match r::type_reference(p,i){None=>{},Some(t)=>{mode=1;borrow=t.borrow.start;'
@@ -56,7 +56,7 @@ def driver():
 
 def guard_driver():
     return ('import compiler::resource_model as m;import compiler::source as text;'
-            'struct Output{phase:u8,code:u8,at:usize}'
+            'type Output = {phase:u8,code:u8,at:usize};'
             'fn main()->Output{let mut b=vec_new::<u8>();if io_read_input(&mut b)!=0{return Output{phase:255,code:255,at:0};}'
             'match text::from_bytes(b){Err(_)=>{return Output{phase:255,code:254,at:0};},Ok(s)=>{match m::analyze(s){'
             'Err(e)=>{return Output{phase:e.phase,code:e.code,at:e.position.byte_offset};},'

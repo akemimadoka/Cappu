@@ -42,7 +42,7 @@ def check_tokens(raw, expected):
 
 def boundary_driver():
     return '''import compiler::parser as p;import compiler::source as text;
-struct Out{statement:u8,kind:u8,token_start:usize,token_end:usize,origin_start:usize,origin_end:usize}
+type Out = {statement:u8,kind:u8,token_start:usize,token_end:usize,origin_start:usize,origin_end:usize};
 fn empty()->Out{return Out{statement:0,kind:0,token_start:0,token_end:0,origin_start:0,origin_end:0};}
 fn main()->Out{
     let mut bytes=vec_new::<u8>();let _=io_read_input(&mut bytes);
@@ -85,7 +85,7 @@ fn main()->Out{
 
 def prefix_driver():
     return '''import compiler::source as text;import compiler::typed as ordinary;import compiler::resource_flow as flow;
-struct Diagnostic{phase:u8,code:u8,at:usize}struct Out{ordinary:Diagnostic,resource:Diagnostic}
+type Diagnostic = {phase:u8,code:u8,at:usize};type Out = {ordinary:Diagnostic,resource:Diagnostic};
 fn copy(bytes:&Vec<u8>)->Option<text::Source>{let mut out=vec_new::<u8>();let mut i=0usize;while i<vec_len(bytes){
 match vec_try_push(&mut out,vec_get_copy(bytes,i)){Some(_)=>{return None;},None=>{}};i=i+1;}
 match text::from_bytes(out){Ok(s)=>{return Some(s);},Err(_)=>{return None;}};}

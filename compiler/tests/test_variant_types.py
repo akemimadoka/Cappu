@@ -9,7 +9,7 @@ from compiler.tests.test_types import sample, pair_sample
 
 def single():
     data, _, _ = sample()
-    source = b"union U{x:i32,y:u8}"
+    source = b"type U = union {x:i32,y:u8};"
     def token(word):
         start = source.index(word)
         return {"kind": 1, "start": start, "end": start + len(word)}

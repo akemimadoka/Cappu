@@ -68,8 +68,8 @@ def guard_driver():
 import compiler::types as types;
 import compiler::resource_types as signatures;
 import compiler::resource_flow as flow;
-struct Diagnostic { phase:u8,code:u8,at:usize }
-struct Output { ordinary:Diagnostic,signature:Diagnostic,checked:Diagnostic }
+type Diagnostic = { phase:u8,code:u8,at:usize };
+type Output = { ordinary:Diagnostic,signature:Diagnostic,checked:Diagnostic };
 fn source(bytes:&Vec<u8>)->Option<text::Source>{
     let mut copy=vec_new::<u8>();let mut i:usize=0;
     while i<vec_len(bytes){match vec_try_push(&mut copy,vec_get_copy(bytes,i)){Some(_)=>{return None;},None=>{}};i=i+1;}

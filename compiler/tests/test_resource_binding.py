@@ -29,7 +29,7 @@ def call_sample():
 
 
 def constructor_sample():
-    source='struct P{x:i32}fn main(){P{x:1};}';s=source.encode()
+    source='type P = {x:i32};fn main(){P{x:1};}';s=source.encode()
     decl=token(s,b'P');ctor=token(s,b'P',decl['end']);field=token(s,b'x');name=token(s,b'x',field['end']);ty=token(s,b'i32');num=token(s,b'1',kind=2)
     value=expression(1,num);member=dict(name=field,type_name=ty,embedded=False,visibility=0)
     data=dict(functions=[dict(name=token(s,b'main'),parameters=dict(start=0,count=0),result_use={'None':True},body=0,external=False)],parameters=[],

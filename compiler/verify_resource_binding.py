@@ -54,9 +54,9 @@ def driver():
         helpers.append('fn q_'+prefix+'(p:&r::Bound,i:usize)->'+ty+'{if i<r::'+count+'(p){return '+call+';}return '+zeros[n]+';}')
         for i in range(cap):fields.append(prefix+str(i)+':'+ty);values.append(prefix+str(i)+':q_'+prefix+'(p,'+str(i)+')')
     return ('import compiler::resource_bind as r;import compiler::resource_types as resource;import compiler::bind as common;import compiler::parser as parser;import compiler::lexer as lex;import compiler::source as text;'
-            'struct Init{syntax:parser::Initializer,field:parser::Field,value:parser::Expression,field_index:usize}'
+            'type Init = {syntax:parser::Initializer,field:parser::Field,value:parser::Expression,field_index:usize};'
             'fn q_initializer(p:&r::Bound,i:usize)->Init{let init=r::initializer(p,i);return Init{syntax:r::initializer_syntax(p,init.syntax),field:r::field_syntax(p,init.field),value:r::expression_at(p,init.value),field_index:init.field};}'
-            + 'struct Data{'+','.join(fields)+'}struct Output{data:Option<Data>,error:Option<r::Diagnostic>}'
+            + 'type Data = {'+','.join(fields)+'};type Output = {data:Option<Data>,error:Option<r::Diagnostic>};'
             + ''.join(helpers)+'fn collect(p:&r::Bound)->Data{return Data{'+','.join(values)+'};}'
             + 'fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if '
@@ -250,7 +250,7 @@ def accept(recorder,compiler,cc,result):
     source=folder/'input.cappu'
     chain='linear concept Live{}class Ticket{}'+''.join(f'fn f{i}()->i32{{return '+(f'f{i+1}();' if i<99 else '7;')+'}' for i in range(100))+'fn main()->i32{return f0();}'
     source.write_bytes(chain.encode())
-    compact=('import compiler::resource_bind as r;import compiler::source as text;struct Data{functions:usize,bindings:usize,order_ok:bool}'
+    compact=('import compiler::resource_bind as r;import compiler::source as text;type Data = {functions:usize,bindings:usize,order_ok:bool};'
              'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return Data{functions:0,bindings:0,order_ok:false};},Ok(s)=>{match r::analyze(s){Err(_)=>{return Data{functions:0,bindings:0,order_ok:false};},Ok(p)=>{let mut i=0usize;let mut ok=true;while i<r::function_count(&p){let mut want=100usize;if i<100{want=99-i;}if r::dependency(&p,i)!=want{ok=false;}i=i+1;}return Data{functions:r::function_count(&p),bindings:r::binding_count(&p),order_ok:ok};},};},};}')
     (folder/'main.cappu').write_bytes(compact.encode());manifest=folder/'cappu.toml';manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler='+json.dumps(COMPILER_MANIFEST.as_posix())+'\n',encoding='utf-8')
     target=folder/('scale.exe' if os.name=='nt' else 'scale');recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]);copied_scale=standalone/target.name;shutil.copy2(target,copied_scale)

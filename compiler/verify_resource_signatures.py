@@ -54,7 +54,7 @@ def driver():
         for i in range(cap):
             fields.append(prefix+str(i)+':'+ty); values.append(prefix+str(i)+':q_'+prefix+'(p,'+str(i)+')')
     return ('import compiler::resource_types as r;import compiler::parser as parser;import compiler::lexer as lex;import compiler::source as text;'
-            + 'struct Data{'+','.join(fields)+'}struct Output{data:Option<Data>,error:Option<r::Diagnostic>}'
+            + 'type Data = {'+','.join(fields)+'};type Output = {data:Option<Data>,error:Option<r::Diagnostic>};'
             + ''.join(helpers)+'fn collect(p:&r::Signatures)->Data{return Data{'+','.join(values)+'};}'
             + 'fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s){Err(e)=>{return Output{data:None,error:Some(e)};},Ok(p)=>{if '
@@ -246,7 +246,7 @@ def accept(recorder, compiler, cc, result):
     wide += ''.join(f' +C{i}' for i in range(1, 70)) + ')->Ticket' + ''.join(f' +C{i}' for i in range(1, 70)) + ';fn main(){}'
     source = folder / 'input.cappu'; source.write_bytes(wide.encode())
     compact = ('import compiler::resource_types as r;import compiler::source as text;'
-               'struct Data{concepts:usize,uses:usize,caps:usize,first:usize,last:usize,consumed:usize}'
+               'type Data = {concepts:usize,uses:usize,caps:usize,first:usize,last:usize,consumed:usize};'
                'fn main()->Data{let mut b=vec_new::<u8>();let _=io_read_input(&mut b);match text::from_bytes(b){Err(_)=>{return Data{concepts:0,uses:0,caps:0,first:0,last:0,consumed:0};},Ok(s)=>{match r::analyze(s){Err(_)=>{return Data{concepts:0,uses:0,caps:0,first:0,last:0,consumed:0};},Ok(p)=>{let mut n=0usize;let mut i=0usize;while i<r::capability_count(&p){if r::capability(&p,i).consumed{n=n+1;}i=i+1;}return Data{concepts:r::concept_count(&p),uses:r::use_count(&p),caps:r::capability_count(&p),first:r::capability(&p,0).concept_id,last:r::capability(&p,138).concept_id,consumed:n};},};},};}')
     (folder / 'main.cappu').write_bytes(compact.encode())
     manifest = folder / 'cappu.toml'

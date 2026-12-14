@@ -37,9 +37,9 @@ def driver(explicit=False):
         read = ('match b::analyze(s){Err(e)=>{return result::err::<m::Types,m::Diagnostic>(m::Diagnostic{phase:e.phase,code:e.code,position:e.position});},'
                 'Ok(p)=>{return m::resolve_reference_types(p);},};')
     return ('import compiler::resource_model as m;import compiler::resource_bind as b;import compiler::source as text;import std::result as result;'
-            'struct Use{id:usize,ty:m::Type,referent_base:usize,referent_kind:u8,required:usize,c0:usize,c1:usize}'
-            'struct Data{types:usize,count:usize,u0:Use,u1:Use,u2:Use,u3:Use}'
-            'struct Output{data:Option<Data>,error:Option<m::Diagnostic>}'
+            'type Use = {id:usize,ty:m::Type,referent_base:usize,referent_kind:u8,required:usize,c0:usize,c1:usize};'
+            'type Data = {types:usize,count:usize,u0:Use,u1:Use,u2:Use,u3:Use};'
+            'type Output = {data:Option<Data>,error:Option<m::Diagnostic>};'
             'fn read(s:text::Source)->result::Result<m::Types,m::Diagnostic>{' + read + '}'
             'fn get(p:&m::Types,i:usize)->Use{if i>=m::parameter_count(p){return Use{id:0,ty:m::Type{kind:0,declaration:0,base:0,'
             'fields:parser::Range{start:0,count:0},projections:parser::Range{start:0,count:0},capabilities:parser::Range{start:0,count:0},'
@@ -60,7 +60,7 @@ def driver(explicit=False):
 
 def guard_driver():
     return ('import compiler::resource_model as m;import compiler::resource_typed as t;import compiler::resource_contracts as c;import compiler::source as text;'
-            'struct Marker{phase:u8,code:u8,at:usize}struct Output{ordinary:Marker,body:Marker,contracts:Marker}'
+            'type Marker = {phase:u8,code:u8,at:usize};type Output = {ordinary:Marker,body:Marker,contracts:Marker};'
             'fn marker(phase:u8,code:u8,at:usize)->Marker{return Marker{phase:phase,code:code,at:at};}'
             'fn guard(v:&Vec<u8>,which:u8)->Marker{let mut b=vec_new::<u8>();let mut i=0usize;while i<vec_len(v){'
             'match vec_try_push(&mut b,vec_get_copy(v,i)){None=>{},Some(_)=>{return marker(255,255,0);},};i=i+1;}'

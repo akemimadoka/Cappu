@@ -78,7 +78,7 @@ def negative_controls(raw, source, expected):
 
 
 GUARD = '''import compiler::resource_typed as r;import compiler::source as text;
-struct Output{accepted:bool,error:Option<r::Diagnostic>}
+type Output = {accepted:bool,error:Option<r::Diagnostic>};
 fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);
 if status!=0{return Output{accepted:false,error:None};}
 match text::from_bytes(b){Err(_)=>{return Output{accepted:false,error:None};},Ok(s)=>{
