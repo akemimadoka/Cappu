@@ -213,3 +213,24 @@ Paths 允许借用 `let mut` 的自有存储或沿独占引用重借用。不可
 
 [C5000–C5011](../../compiler/fixtures/references/calls.json) 固定常量分支、未知分支、循环、
 嵌套块与提前返回的行为，并逐项核对 Stage 0。
+
+
+## 直接独占参数的所指值写入类型
+
+显式引用 BodyTypes 接受直接独占参数的 `*p = value`、`p.field = value` 和
+`(*p).field = value`，包括嵌套真实字段。绑定层检查根参数具有独占引用修饰，
+普通类型求解把目标表达式与右值联系起来，保留字段 / 解引用的既有诊断顺序。
+对引用所指值写入不产生表示“重绑定参数”的 `Target`：该表继续只记录可变局部。
+共享参数、按值参数的字段写入、不可变局部及参数变量重绑定继续拒绝。
+经局部引用描述符写入尚未开放，不能由初始化来源推导独占存活权限。
+
+此处只证明所选写入的绑定和普通类型约束，不证明借用存活、初始化 / 移动、
+写入后的能力或原身份效果，也不提供引用执行。普通 Model / BodyTypes 入口及
+显式 BodyTypes 到 Prepared 的中央守门保持不变。
+
+[写入专项](../../compiler/verify_reference_writes.py) 使用
+[独立先验](../../compiler/fixtures/references/write-types.json)，分别核对直接和分层工厂的
+写入数、目标 / 右值类型、局部 Target 数及拒绝位置；Stage 0 裁决、VM 与空 PATH
+实际 C11 本机查询各自核对，并尝试将成功的引用写入升级为 Prepared。
+该专项由 reference-body 接入资源 typing 门槛，报告仍保留
+`reference_borrowing_verified=false` 与 `user_codegen_verified=false`。

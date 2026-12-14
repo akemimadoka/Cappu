@@ -217,16 +217,40 @@ fn assignment_target(b: &mut Binder, source: &resource::Signatures, function: us
     };
 }
 
+fn dereference(source: &resource::Signatures, entry: parser::Expression) -> bool {
+    if entry.kind != 7 { return false; }
+    match entry.token {
+        Some(token) => { return resource::source_byte(source, token.start) == 42; },
+        None => { return false; },
+    };
+}
+
 fn place_target(b: &mut Binder, source: &resource::Signatures, function: usize, index: usize) -> bool {
     let statement = resource::statement(source, index); let mut root = 0usize;
     match statement.then_block { Some(value) => { root = value; }, None => { return fail(b, 12, statement.byte_offset); }, };
-    let mut entry = raw(&b.program, root);
-    while entry.kind == 6 { root = entry.left; entry = raw(&b.program, root); }
+    let mut entry = raw(&b.program, root); let mut indirect = false; let mut indirect_at = 0usize;
+    while entry.kind == 6 || dereference(source, entry) {
+        if entry.kind == 7 && !indirect { indirect = true; indirect_at = entry.origin.start; }
+        root = entry.left; entry = raw(&b.program, root);
+    }
     if entry.kind != 2 { return fail(b, 9, entry.origin.start); }
     match entry.token {
         Some(token) => {
             match lookup(&*b, source, function, root, token) {
                 Some(found) => {
+                    if found.kind == 1 {
+                        let signature = vec_get_copy(&b.program.signatures, function);
+                        let parameter = vec_get_copy(&b.program.parameters, signature.parameters.start + found.index);
+                        match resource::type_reference(source, parameter.type_use) {
+                            Some(reference) => { match reference.mutable {
+                                // This writes the referent, not the parameter binding.
+                                // Common Target rows continue to identify mutable locals.
+                                Some(_) => { return true; }, None => {},
+                            }; }, None => {},
+                        };
+                        return fail(b, 9, token.start);
+                    }
+                    if indirect { return fail(b, 9, indirect_at); }
                     if found.kind != 4 { return fail(b, 9, token.start); }
                     if resource::statement(source, found.index).kind != 5 { return fail(b, 9, token.start); }
                     return push(&mut b.program.targets, common::Target { statement: index, kind: 4, index: found.index })
