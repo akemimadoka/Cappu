@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:
 from compiler import verify_resource_flow as flow
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
+from compiler.verify_query_batch import vm_queries
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/handoff.json'
 
@@ -132,6 +133,7 @@ def accept(recorder, compiler, cc, result):
     copied = standalone / target.name
     shutil.copy2(target, copied)
     result['consumer'] = dict(c_sha256=digest(target.with_suffix('.c')), binary_sha256=digest(copied))
+    prepared = []
     for case in fixtures():
         folder = root / case['id']
         folder.mkdir()
@@ -141,11 +143,17 @@ def accept(recorder, compiler, cc, result):
             source = folder / 'source.cappu'
             source.write_text(case['source'], encoding='utf-8', newline='\n')
             recorder.run([compiler, 'check', source], kind='decision_mismatch')
+        prepared.append((case, folder, path))
+    vm_outputs = vm_queries(recorder, compiler, manifest, standalone,
+                            [['--input', path, '--fuel', str(case.get('fuel', 50000000))]
+                             for case, _, path in prepared])
+    for (case, folder, path), vm_raw in zip(prepared, vm_outputs):
         outputs = []
         for mode in ('vm', 'native'):
             command = [compiler, 'run', manifest] if mode == 'vm' else [copied]
-            raw = recorder.run([*command, '--input', path, '--fuel', str(case.get('fuel', 50000000))], cwd=standalone,
-                               env={**os.environ, 'PATH': ''} if mode == 'native' else None)
+            raw = vm_raw if mode == 'vm' else recorder.run(
+                [*command, '--input', path, '--fuel', str(case.get('fuel', 50000000))],
+                cwd=standalone, env={**os.environ, 'PATH': ''})
             value = flow.check(case, raw)
             outputs.append(protocol.decode(raw))
             (folder / (mode + '.json')).write_text(raw, encoding='utf-8', newline='\n')

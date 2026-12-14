@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
+from compiler.verify_query_batch import vm_queries
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/evaluation-plan.json'
 MATCH_FIXTURES = ROOT / 'compiler/fixtures/variants/match-plan.json'
@@ -343,26 +344,6 @@ def owner_controls(recorder, compiler, cc, root, manifest):
     return [name for name,_,_ in cases]
 
 
-def vm_queries(recorder, compiler, manifest, standalone, queries):
-    """Run independent, immutable query inputs against one checked program.
-
-    The query protocol has no stderr output. Reject it explicitly now that the
-    transport separates streams, so a valid stdout result cannot hide errors.
-    Native queries and their PATH isolation remain separate observations.
-    """
-    start = len(recorder.commands)
-    outputs = recorder.run_batch(compiler, manifest, [
-        (['--input', path, '--fuel', str(fuel)], {'separate_stderr': True})
-        for path, fuel in queries
-    ], cwd=standalone)
-    records = [r for r in recorder.commands[start:] if not r.get('batch_transport')]
-    require(len(outputs) == len(queries) == len(records), 'missing VM query observation')
-    for record in records:
-        stderr = recorder.directory / record['stderr_log']
-        require(not stderr.read_bytes(), 'unexpected VM query stderr: ' + str(stderr))
-    return outputs
-
-
 def accept(recorder, compiler, cc, result):
     result.update(status='incomplete',plan_consumer_verified=False,cleanup_verified=False,
                   user_resource_codegen_verified=False,compiler_sha256=digest(compiler),
@@ -380,7 +361,8 @@ def accept(recorder, compiler, cc, result):
         source=folder/'source.cappu';source.write_bytes(case['source'].encode('utf-8'))
         recorder.run([compiler,'check',source],kind='decision_mismatch')
         prepared.append((case, folder, path))
-    vm_outputs = vm_queries(recorder, compiler, manifest, standalone, [(path, 50000000) for _, _, path in prepared])
+    vm_outputs = vm_queries(recorder, compiler, manifest, standalone,
+                            [['--input', path, '--fuel', '50000000'] for _, _, path in prepared])
     for (case, folder, path), vm_raw in zip(prepared, vm_outputs):
         outputs=[]
         for mode,command in [('vm',[compiler,'run',manifest]),('native',[copied])]:
@@ -419,7 +401,8 @@ def accept(recorder, compiler, cc, result):
     for case in upstream_rejections():
         folder=root/('rejected-'+case['id']);folder.mkdir();path=folder/'input.bin';path.write_bytes(encode(case))
         prepared.append((case, folder, path))
-    vm_outputs = vm_queries(recorder, compiler, manifest, standalone, [(path, 50000000) for _, _, path in prepared])
+    vm_outputs = vm_queries(recorder, compiler, manifest, standalone,
+                            [['--input', path, '--fuel', '50000000'] for _, _, path in prepared])
     for (case, folder, path), vm_raw in zip(prepared, vm_outputs):
         e=case['expected']['error'];expected=protocol.returned(empty_value({'Some':dict(phase=e['phase'],code=e['code'],position=position(case['source'].encode(),e['byte_offset']))}))
         for mode,command in [('vm',[compiler,'run',manifest]),('native',[copied])]:
@@ -435,7 +418,8 @@ def accept(recorder, compiler, cc, result):
         # Reserved transport value 65 asks for a bounded summary without grants.
         encoded=bytearray(encode(case));encoded[0]=65;path.write_bytes(encoded)
         prepared.append((case, count, folder, path))
-    vm_outputs = vm_queries(recorder, compiler, manifest, standalone, [(path, case['fuel']) for case, _, _, path in prepared])
+    vm_outputs = vm_queries(recorder, compiler, manifest, standalone,
+                            [['--input', path, '--fuel', str(case['fuel'])] for case, _, _, path in prepared])
     for (case, count, folder, path), vm_raw in zip(prepared, vm_outputs):
         expected=protocol.returned(empty_value({'None':True},dict(zip(KEYS,(24*count,14*count,10*count,0,count,4*count,0,130*count,13*count,1)))))
         for mode,command in [('vm',[compiler,'run',manifest]),('native',[copied])]:
