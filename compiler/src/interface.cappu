@@ -1930,7 +1930,7 @@ fn reduce_chk_op(st: &mut State, ops: &mut Vec<ChkOp>, vals: &mut Vec<ChkVal>, l
 
     if top.op == 3 || top.op == 4 {
         // ==, !=
-        if ty == 6 { return fail_sem(st, 21, line, col); }
+        if ty == 6 || ty == 8 { return fail_sem(st, 21, line, col); }
         return push_chk_val(vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 0 });
     }
     if !is_int_type(ty) { return fail_sem(st, 21, line, col); }
@@ -1966,7 +1966,7 @@ fn check_expr_until(
             if expect_atom { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
             while vec_len(&ops) > 0 {
                 let top = vec_get_copy(&ops, vec_len(&ops) - 1);
-                if top.kind == 3 || top.kind == 4 { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
+                if top.kind >= 3 { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
                 if !reduce_chk_op(&mut *st, &mut ops, &mut vals, pos.line, pos.column) { return fail_e; }
             }
             if vec_len(&vals) != 1 { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
@@ -1995,6 +1995,33 @@ fn check_expr_until(
                 };
                 expect_atom = false;
                 i = i + 1;
+            } else if t.kind == 4 {
+                // Byte literal `b'c'` (L92 / D049): fixed scalar type u8 (ty = 3).
+                let _ = lex::byte_value(src, t);
+                if !push_chk_val(&mut vals, ChkVal { ty: 3, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                expect_atom = false;
+                i = i + 1;
+            } else if t.kind == 5 {
+                // Byte string literal `b"..."` (D058 / L97): shared byte slice &[u8] (ty = 8).
+                if !push_chk_val(&mut vals, ChkVal { ty: 8, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                expect_atom = false;
+                i = i + 1;
+            } else if tok_is_byte(src, t, 42)
+                && i + 2 < limit
+                && lex::get(tokens, i + 1).kind == 1
+                && (lex::get(tokens, i + 1).end - lex::get(tokens, i + 1).start == 9)
+                && tok_is_byte(src, lex::get(tokens, i + 2), 40) {
+                // *slice_get(slice_expr, idx_usize) -> u8 (non-recursive op kind 6)
+                let mut sg_name = empty_slice();
+                match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i + 1)) { Some(sl) => { sg_name = sl; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; } };
+                if !pool_eq_lit(&st.pool, sg_name, b"slice_get") {
+                    let _ = fail_fmt(st, 22, pos.line, pos.column);
+                    return fail_e;
+                }
+                if !push_chk_op(&mut ops, ChkOp { kind: 6, op: 0, prec: 0, fn_idx: 0, arg_count: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                paren_depth = paren_depth + 1;
+                expect_atom = true;
+                i = i + 3;
             } else if t.kind == 1 && tok_eq_4(src, t, 116, 114, 117, 101) {
                 if !push_chk_val(&mut vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 2 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 expect_atom = false;
@@ -2019,6 +2046,16 @@ fn check_expr_until(
                         let _ = fail_sem(st, 24, pos.line, pos.column);
                     }
                     return fail_e;
+                } else if i + 1 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 40) && pool_eq_lit(&st.pool, name_s, b"slice_len") {
+                    // Builtin slice_len(expr: &[u8]) -> usize (D058, non-recursive op kind 5).
+                    match resolve_local_slot(&st.pool, locals, name_s) {
+                        Some(_) => { let _ = fail_sem(st, 24, pos.line, pos.column); return fail_e; },
+                        None => {},
+                    };
+                    if !push_chk_op(&mut ops, ChkOp { kind: 5, op: 0, prec: 0, fn_idx: 0, arg_count: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                    paren_depth = paren_depth + 1;
+                    expect_atom = true;
+                    i = i + 2;
                 } else if i + 1 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 40) {
                     // Lexical shadowing: a local/parameter of the same name shadows any module function and is not callable!
                     match resolve_local_slot(&st.pool, locals, name_s) {
@@ -2072,32 +2109,43 @@ fn check_expr_until(
                 let mut found_call = false;
                 while vec_len(&ops) > 0 && !found_call {
                     let top = vec_get_copy(&ops, vec_len(&ops) - 1);
-                    if top.kind == 4 { found_call = true; }
-                    else if top.kind == 3 { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
+                    if top.kind == 4 || top.kind == 6 { found_call = true; }
+                    else if top.kind == 3 || top.kind == 5 { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
                     else { if !reduce_chk_op(&mut *st, &mut ops, &mut vals, pos.line, pos.column) { return fail_e; } }
                 }
                 if !found_call { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
                 let cidx = vec_len(&ops) - 1;
                 let mut ce = vec_get_copy(&ops, cidx);
-                let cf = vec_get_copy(mod_fns, ce.fn_idx);
-                if ce.arg_count >= cf.param_count { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
-                let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
-                match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
-                let exp_p = vec_get_copy(mod_params, cf.param_start + ce.arg_count).ty;
-                match unify_chk_val(av, exp_p) {
-                    Some(_) => {},
-                    None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
-                };
-                ce.arg_count = ce.arg_count + 1;
-                vec_set_copy(&mut ops, cidx, ce);
-                expect_atom = true;
-                i = i + 1;
+                if ce.kind == 6 {
+                    if ce.arg_count != 0 { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
+                    let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+                    match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
+                    if av.ty != 8 { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; }
+                    ce.arg_count = 1;
+                    vec_set_copy(&mut ops, cidx, ce);
+                    expect_atom = true;
+                    i = i + 1;
+                } else {
+                    let cf = vec_get_copy(mod_fns, ce.fn_idx);
+                    if ce.arg_count >= cf.param_count { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
+                    let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+                    match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
+                    let exp_p = vec_get_copy(mod_params, cf.param_start + ce.arg_count).ty;
+                    match unify_chk_val(av, exp_p) {
+                        Some(_) => {},
+                        None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
+                    };
+                    ce.arg_count = ce.arg_count + 1;
+                    vec_set_copy(&mut ops, cidx, ce);
+                    expect_atom = true;
+                    i = i + 1;
+                }
             } else if tok_is_byte(src, t, 41) {
                 if paren_depth == 0 { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
                 let mut found_open = false;
                 while vec_len(&ops) > 0 && !found_open {
                     let top = vec_get_copy(&ops, vec_len(&ops) - 1);
-                    if top.kind == 3 || top.kind == 4 { found_open = true; }
+                    if top.kind >= 3 { found_open = true; }
                     else { if !reduce_chk_op(&mut *st, &mut ops, &mut vals, pos.line, pos.column) { return fail_e; } }
                 }
                 if !found_open { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
@@ -2115,6 +2163,20 @@ fn check_expr_until(
                         None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
                     };
                     if !push_chk_val(&mut vals, ChkVal { ty: cf.ret_ty, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                } else if open_op.kind == 5 {
+                    let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+                    match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
+                    if av.ty != 8 { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; }
+                    if !push_chk_val(&mut vals, ChkVal { ty: 5, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                } else if open_op.kind == 6 {
+                    if open_op.arg_count != 1 { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
+                    let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+                    match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
+                    match unify_chk_val(av, 5) {
+                        Some(_) => {},
+                        None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
+                    };
+                    if !push_chk_val(&mut vals, ChkVal { ty: 3, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 }
                 expect_atom = false;
                 i = i + 1;
@@ -2244,12 +2306,22 @@ fn check_fn_body(
             let mut ann_ty = 0u8;
             if i < limit && tok_is_byte(src, lex::get(tokens, i), 58) {
                 i = i + 1;
-                if i >= limit || lex::get(tokens, i).kind != 1 { return fail_unsup(st, 7, pos.line, pos.column); }
-                let mut ty_s = empty_slice();
-                match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { ty_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
-                ann_ty = scalar_type_tag(&st.pool, ty_s, false);
-                if ann_ty == 0 { return fail_unsup(st, 7, pos.line, pos.column); }
-                i = i + 1;
+                if i + 3 < limit
+                    && tok_is_byte(src, lex::get(tokens, i), 38)
+                    && tok_is_byte(src, lex::get(tokens, i + 1), 91)
+                    && lex::get(tokens, i + 2).kind == 1
+                    && tok_eq_2(src, lex::get(tokens, i + 2), 117, 56)
+                    && tok_is_byte(src, lex::get(tokens, i + 3), 93) {
+                    ann_ty = 8u8;
+                    i = i + 4;
+                } else {
+                    if i >= limit || lex::get(tokens, i).kind != 1 { return fail_unsup(st, 7, pos.line, pos.column); }
+                    let mut ty_s = empty_slice();
+                    match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { ty_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                    ann_ty = scalar_type_tag(&st.pool, ty_s, false);
+                    if ann_ty == 0 { return fail_unsup(st, 7, pos.line, pos.column); }
+                    i = i + 1;
+                }
             }
             if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 61) { return fail_fmt(st, 22, pos.line, pos.column); }
             i = i + 1;
