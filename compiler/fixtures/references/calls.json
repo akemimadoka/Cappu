@@ -119,11 +119,11 @@
     },
     {
       "id": "C4931",
-      "source": "struct Pair{x:usize,y:usize} fn h(a:&mut Pair,b:usize)->usize{return b;} fn test(p:&mut Pair)->usize{return h(p,p.x);}",
-      "source_sha256": "3d1267f0bfda2ad560be897b18fef652d4d6acd1717623bd99f8d7f1dbabc8c2",
+      "source": "type Pair = {x:usize,y:usize}; fn h(a:&mut Pair,b:usize)->usize{return b;} fn test(p:&mut Pair)->usize{return h(p,p.x);}",
+      "source_sha256": "43ac4bed8a80a584b3927173bb58e9835bc5d7ce2a7abc20113775e2f86489f5",
       "expected": {
         "code": 11,
-        "at": 114
+        "at": 116
       }
     },
     {
@@ -198,20 +198,20 @@
     },
     {
       "id": "C4938",
-      "source": "struct Point{x:usize} struct Outer{tag:usize,..Point} fn h(a:&mut Outer,b:&usize)->usize{return *b;} fn test(p:&mut Outer)->usize{return h(p,&p.x);}",
-      "source_sha256": "33119e4f40ebe2b234160c63c1cbfbb6bbb65d75a15d7be9a5b80206b4eedcdd",
+      "source": "type Point = {x:usize}; type Outer = {tag:usize,..Point}; fn h(a:&mut Outer,b:&usize)->usize{return *b;} fn test(p:&mut Outer)->usize{return h(p,&p.x);}",
+      "source_sha256": "2fbba609b1591e18ba444ab8b06d791f07ec01446a11161fc05295b920b3f6dd",
       "expected": {
         "code": 11,
-        "at": 141
+        "at": 145
       }
     },
     {
       "id": "C4939",
-      "source": "struct Boxed{value:usize} fn h(a:&mut usize,b:Boxed)->usize{return b.value;} fn test(p:&mut usize)->usize{return h(p,Boxed{value:*p});}",
-      "source_sha256": "61e3f75a64d502daa90d74976e0f9e7ee6b6e01b47843120be0b0331d3f05b0f",
+      "source": "type Boxed = {value:usize}; fn h(a:&mut usize,b:Boxed)->usize{return b.value;} fn test(p:&mut usize)->usize{return h(p,Boxed{value:*p});}",
+      "source_sha256": "6d9ee2901d621a9e48a98110044c5184e8f50513f6084a1aff09bde53263ace0",
       "expected": {
         "code": 11,
-        "at": 129
+        "at": 131
       }
     },
     {
@@ -305,8 +305,8 @@
     },
     {
       "id": "C4949",
-      "source": "struct Pair{x:usize,y:usize} fn both(a:&mut usize,b:&mut usize){} fn main(){let mut v=Pair{x:1,y:2};both(&mut v.x,&mut v.y);}",
-      "source_sha256": "f48ec1fc868f963a38614559391748281c7d2101a94e05b66d913dabb9d32ff8",
+      "source": "type Pair = {x:usize,y:usize}; fn both(a:&mut usize,b:&mut usize){} fn main(){let mut v=Pair{x:1,y:2};both(&mut v.x,&mut v.y);}",
+      "source_sha256": "04744f0cd6b99aebf2a1880c7df0415006fd3bc7ca9b79587909a18d296681b6",
       "expected": {
         "counts": {
           "calls": 1,
@@ -318,8 +318,8 @@
     },
     {
       "id": "C4950",
-      "source": "struct Pair{x:usize,y:usize} fn mixed(a:&mut usize,b:&usize){} fn main(){let mut v=Pair{x:1,y:2};mixed(&mut v.x,&v.y);}",
-      "source_sha256": "0718ef83b8ac2637e982615baddfde3724053b93f83b83f82f1980323ff3d71a",
+      "source": "type Pair = {x:usize,y:usize}; fn mixed(a:&mut usize,b:&usize){} fn main(){let mut v=Pair{x:1,y:2};mixed(&mut v.x,&v.y);}",
+      "source_sha256": "7bca1fd31195eddf7971cbaa6baf8109e01005f8d27bdaa4de424b80564274d3",
       "expected": {
         "counts": {
           "calls": 1,
@@ -331,8 +331,8 @@
     },
     {
       "id": "C4951",
-      "source": "struct Pair{x:usize,y:usize} fn take(a:&mut usize,b:usize){} fn main(){let mut v=Pair{x:1,y:2};take(&mut v.x,v.y);}",
-      "source_sha256": "f245950844877e3761b942a371e96152e6e9c912e14fadd339876238a08c394a",
+      "source": "type Pair = {x:usize,y:usize}; fn take(a:&mut usize,b:usize){} fn main(){let mut v=Pair{x:1,y:2};take(&mut v.x,v.y);}",
+      "source_sha256": "4ceb1d773144c5d13df70025027e092e6423e1a045773f27eb2cfa8da1c89ac6",
       "expected": {
         "counts": {
           "calls": 1,
@@ -344,17 +344,17 @@
     },
     {
       "id": "C4952",
-      "source": "struct Pair{x:usize,y:usize} fn take(a:&mut usize,b:usize){} fn main(){let mut v=Pair{x:1,y:2};take(&mut v.x,v.x);}",
-      "source_sha256": "b3b06fb7fc903840204d716c40d3346ff08d0d6839f7cc5a12b61b17572765a9",
+      "source": "type Pair = {x:usize,y:usize}; fn take(a:&mut usize,b:usize){} fn main(){let mut v=Pair{x:1,y:2};take(&mut v.x,v.x);}",
+      "source_sha256": "2febc70526c3f3119f1d3384cd8b47c08bf8cebbf855b253f20289dbf36087b5",
       "expected": {
         "code": 11,
-        "at": 111
+        "at": 113
       }
     },
     {
       "id": "C4953",
-      "source": "struct Pair{x:usize,y:usize} fn mixed(a:&mut usize,b:&usize){} fn test(v:&mut Pair){mixed(&mut v.x,&(*v).y);}",
-      "source_sha256": "7312616dc35c6843082fd717c43dbd2c3a664c01067caed1954300abccf1284f",
+      "source": "type Pair = {x:usize,y:usize}; fn mixed(a:&mut usize,b:&usize){} fn test(v:&mut Pair){mixed(&mut v.x,&(*v).y);}",
+      "source_sha256": "7d1f750d706eeefafe07479ae2f5d38d2bec21c6d0070cebfa4ba107f2036542",
       "expected": {
         "counts": {
           "calls": 1,
@@ -366,29 +366,29 @@
     },
     {
       "id": "C4954",
-      "source": "struct Pair{x:usize,y:usize} fn both(a:&mut usize,b:&mut usize){} fn test(v:&mut Pair){both(&mut v.x,&mut (*v).x);}",
-      "source_sha256": "15264769419748ad073cf7ec60d4877a12bab183cac2c915d8c02fdbe4090098",
+      "source": "type Pair = {x:usize,y:usize}; fn both(a:&mut usize,b:&mut usize){} fn test(v:&mut Pair){both(&mut v.x,&mut (*v).x);}",
+      "source_sha256": "d0d94e77bdd12b49e52d9f79487c1c38689aab252329e64f97595d74a62ebe80",
       "expected": {
         "code": 11,
-        "at": 101
+        "at": 103
       }
     },
     {
       "id": "C4955",
-      "source": "struct Pair{x:usize,y:usize} struct Outer{tag:usize,..Pair} fn mixed(a:&mut usize,b:&usize){} fn test(v:&mut Outer){mixed(&mut v.x,&v.Pair.x);}",
-      "source_sha256": "b20d73c20d4c92e2d92b4d4c7e86a39ce159674e89fa7de897be72162980bf82",
+      "source": "type Pair = {x:usize,y:usize}; type Outer = {tag:usize,..Pair}; fn mixed(a:&mut usize,b:&usize){} fn test(v:&mut Outer){mixed(&mut v.x,&v.Pair.x);}",
+      "source_sha256": "3ebefd799b71c32d74d73815f6d08ac9aec1d2eb89b3480b8ca934d4d9918bfe",
       "expected": {
         "code": 11,
-        "at": 131
+        "at": 135
       }
     },
     {
       "id": "C4956",
-      "source": "struct Pair{x:usize,y:usize} fn f(p:&mut usize){} fn test(v:&Pair){f(&mut v.x);}",
-      "source_sha256": "7791db6578a3fa1e987fec6beccdfc89740e386b127d2566749b46f7c5e90662",
+      "source": "type Pair = {x:usize,y:usize}; fn f(p:&mut usize){} fn test(v:&Pair){f(&mut v.x);}",
+      "source_sha256": "f2bc2064d0040c1253ac923bad8d5bcde1bb51ce6cad816ac80e79973972ab0d",
       "expected": {
         "code": 12,
-        "at": 69
+        "at": 71
       }
     },
     {
@@ -543,8 +543,8 @@
     },
     {
       "id": "C4980",
-      "source": "struct Boxed{value:usize} fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,false && (*p==1));}",
-      "source_sha256": "d7c2017e0f50192fe68dbe227a5fa1cc474079dcb7deec7809ba86e83012bc63",
+      "source": "type Boxed = {value:usize}; fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,false && (*p==1));}",
+      "source_sha256": "d7e2fe157152a6dddc60a6aaa0b3252709f017ae973fa90d3ee006dfa4a66a48",
       "expected": {
         "counts": {
           "calls": 1,
@@ -556,8 +556,8 @@
     },
     {
       "id": "C4981",
-      "source": "struct Boxed{value:usize} fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,true || (*p==1));}",
-      "source_sha256": "8083b23289b6d7878500fa9ec46ff471064ec45986d72f32a4f9c165cc514a68",
+      "source": "type Boxed = {value:usize}; fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,true || (*p==1));}",
+      "source_sha256": "2dbacfc3dfeba62371f076e4e3530317abd8fe3ee79e1520319ab978e1a4dd2d",
       "expected": {
         "counts": {
           "calls": 1,
@@ -569,26 +569,26 @@
     },
     {
       "id": "C4982",
-      "source": "struct Boxed{value:usize} fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,true && (*p==1));}",
-      "source_sha256": "32a623fb6b0b28e315686b6544afc1852e8b147cf2d45d7aaf0c2eeaeb850f70",
+      "source": "type Boxed = {value:usize}; fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,true && (*p==1));}",
+      "source_sha256": "9cc11c297c5eaf0a544d564c765c2135fb117f6bbda93ff068260eed1017f885",
       "expected": {
         "code": 11,
-        "at": 174
+        "at": 176
       }
     },
     {
       "id": "C4983",
-      "source": "struct Boxed{value:usize} fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,false || (*p==1));}",
-      "source_sha256": "5fd13f68c1868cb81113ad84f057e6cc3edc8306bc54c59f08fba5a681037b8b",
+      "source": "type Boxed = {value:usize}; fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,false || (*p==1));}",
+      "source_sha256": "7429d18abad542ea9f25d3e135a71267f79f16e3a14fce6306cc856943232f05",
       "expected": {
         "code": 11,
-        "at": 175
+        "at": 177
       }
     },
     {
       "id": "C4984",
-      "source": "struct Boxed{value:usize} fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,!true && (*p==1));}",
-      "source_sha256": "ae09b3d78ee1b9e3a46bde1590acfe510da1206c904008368ea5556b6f9e0092",
+      "source": "type Boxed = {value:usize}; fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,!true && (*p==1));}",
+      "source_sha256": "13581861370701e1862e069619027f3fb3b43066a81806b2157f627cdd2bc800",
       "expected": {
         "counts": {
           "calls": 1,
@@ -600,8 +600,8 @@
     },
     {
       "id": "C4985",
-      "source": "struct Boxed{value:usize} fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,!false || (*p==1));}",
-      "source_sha256": "2d56f2827148e722a15c8c99ddf58652544f29f20d2f99acb9c7c401e38864d7",
+      "source": "type Boxed = {value:usize}; fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,!false || (*p==1));}",
+      "source_sha256": "6d9469d389bb09a561bc5fe986c42e36ce7f31640b43a400f35909fb019a8562",
       "expected": {
         "counts": {
           "calls": 1,
@@ -613,8 +613,8 @@
     },
     {
       "id": "C4986",
-      "source": "struct Boxed{value:usize} fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,false && read(p));}",
-      "source_sha256": "510011807a64e14b1ad3db5173c6d17cda903fc99a4ffa7b3e1650927d3ccdf9",
+      "source": "type Boxed = {value:usize}; fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,false && read(p));}",
+      "source_sha256": "e51599fc257b7cddeb7bef5ec58fc2edaa27bebab0cd9d7a5766247ad05098f4",
       "expected": {
         "counts": {
           "calls": 1,
@@ -626,8 +626,8 @@
     },
     {
       "id": "C4987",
-      "source": "struct Boxed{value:usize} fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,true || read(p));}",
-      "source_sha256": "91492e8ad9cb00c58a545d6e9ccbf637be3fa97cd63498737347a90a403851f1",
+      "source": "type Boxed = {value:usize}; fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,true || read(p));}",
+      "source_sha256": "71c7bd2278cbef593949ecca2366ae2fb1a9f10078be9c71167f5a162ffc15bd",
       "expected": {
         "counts": {
           "calls": 1,
@@ -639,8 +639,8 @@
     },
     {
       "id": "C4988",
-      "source": "struct Boxed{value:usize} fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,false && (read(p) || read(p)));}",
-      "source_sha256": "3477f28f3b4beb3a1a9337d3bb654878a7293451d07c57fed271428e9d604e38",
+      "source": "type Boxed = {value:usize}; fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,false && (read(p) || read(p)));}",
+      "source_sha256": "9b5b9dd9fcc08fdaa425b920e7c1b29390b99f520fd7e8ba1ec92b1a41dcdb2f",
       "expected": {
         "counts": {
           "calls": 1,
@@ -652,8 +652,8 @@
     },
     {
       "id": "C4989",
-      "source": "struct Boxed{value:usize} fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,false && see(Boxed{value:*p}));}",
-      "source_sha256": "404eed8ec68bd6f8591b3471ea04cb36262d0e15883d83948d13a13a80ea6307",
+      "source": "type Boxed = {value:usize}; fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,false && see(Boxed{value:*p}));}",
+      "source_sha256": "8466152627c41d0f30bd951d6b69c6c538de55cde33f7904afe077b490b827ad",
       "expected": {
         "counts": {
           "calls": 1,
@@ -665,11 +665,11 @@
     },
     {
       "id": "C4990",
-      "source": "struct Boxed{value:usize} fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,flag && (*p==1));}",
-      "source_sha256": "a71f3cd8692c609bd382187b07687bd05ffa629d63a55b72799608b5ff1a15a6",
+      "source": "type Boxed = {value:usize}; fn see(b:Boxed)->bool{return true;} fn read(p:&usize)->bool{return *p==1;} fn f(a:&mut usize,b:bool){} fn test(p:&mut usize,flag:bool){f(p,flag && (*p==1));}",
+      "source_sha256": "3e185675cad66d3e7fd9033ea43de104d4fc15a75c082204db32801bf3cb03a7",
       "expected": {
         "code": 11,
-        "at": 174
+        "at": 176
       }
     },
     {

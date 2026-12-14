@@ -6,7 +6,7 @@
     {
       "id": "C321",
       "name": "scalar-fields",
-      "source": "struct Pair{x:i32,y:u32}fn main()->i32{let p=Pair{x:4,y:7};return p.x;}",
+      "source": "type Pair = {x:i32,y:u32};fn main()->i32{let p=Pair{x:4,y:7};return p.x;}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -16,7 +16,7 @@
     {
       "id": "C322",
       "name": "constructor-order-is-not-layout",
-      "source": "struct Pair{x:i32,y:u32}fn main()->Pair{return Pair{y:7,x:4};}",
+      "source": "type Pair = {x:i32,y:u32};fn main()->Pair{return Pair{y:7,x:4};}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -46,7 +46,7 @@
     {
       "id": "C323",
       "name": "transparent-alias",
-      "source": "struct A{x:i32,y:u32}struct B{x:i32,y:u32}fn get(p:A)->u32{return p.y;}fn main()->u32{return get(B{y:9,x:-1});}",
+      "source": "type A = {x:i32,y:u32};type B = {x:i32,y:u32};fn get(p:A)->u32{return p.y;}fn main()->u32{return get(B{y:9,x:-1});}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -56,7 +56,7 @@
     {
       "id": "C324",
       "name": "nested-projection",
-      "source": "struct Inner{x:i32}struct Outer{inner:Inner,y:i32}fn main()->i32{let p=Outer{inner:Inner{x:6},y:3};return p.inner.x+p.y;}",
+      "source": "type Inner = {x:i32};type Outer = {inner:Inner,y:i32};fn main()->i32{let p=Outer{inner:Inner{x:6},y:3};return p.inner.x+p.y;}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -66,7 +66,7 @@
     {
       "id": "C325",
       "name": "aggregate-result",
-      "source": "struct P{x:i32}fn make()->P{return P{x:8};}fn main()->i32{return make().x;}",
+      "source": "type P = {x:i32};fn make()->P{return P{x:8};}fn main()->i32{return make().x;}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -76,7 +76,7 @@
     {
       "id": "C326",
       "name": "aggregate-parameter-result",
-      "source": "struct P{x:i32,y:i32}fn pass(p:P)->P{return p;}fn main()->P{return pass(P{x:3,y:5});}",
+      "source": "type P = {x:i32,y:i32};fn pass(p:P)->P{return p;}fn main()->P{return pass(P{x:3,y:5});}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -89,7 +89,7 @@
     {
       "id": "C327",
       "name": "copy-struct-keeps-original",
-      "source": "struct P{x:i32}fn main()->i32{let p=P{x:4};let q=p;return p.x+q.x;}",
+      "source": "type P = {x:i32};fn main()->i32{let p=P{x:4};let q=p;return p.x+q.x;}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -119,7 +119,7 @@
     {
       "id": "C330",
       "name": "mutable-field",
-      "source": "struct P{x:i32,y:i32}fn main()->i32{let mut p=P{x:1,y:2};p.x=p.y+5;return p.x+p.y;}",
+      "source": "type P = {x:i32,y:i32};fn main()->i32{let mut p=P{x:1,y:2};p.x=p.y+5;return p.x+p.y;}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -129,7 +129,7 @@
     {
       "id": "C331",
       "name": "mutable-nested-field",
-      "source": "struct I{x:i32}struct O{inner:I}fn main()->i32{let mut p=O{inner:I{x:2}};p.inner.x=p.inner.x+3;return p.inner.x;}",
+      "source": "type I = {x:i32};type O = {inner:I};fn main()->i32{let mut p=O{inner:I{x:2}};p.inner.x=p.inner.x+3;return p.inner.x;}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -139,7 +139,7 @@
     {
       "id": "C332",
       "name": "whole-struct-assignment",
-      "source": "struct P{x:i32}fn main()->i32{let mut p=P{x:1};p=P{x:9};return p.x;}",
+      "source": "type P = {x:i32};fn main()->i32{let mut p=P{x:1};p=P{x:9};return p.x;}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -149,7 +149,7 @@
     {
       "id": "C333",
       "name": "branch-aggregate-assignment",
-      "source": "struct P{x:i32}fn choose(flag:bool)->i32{let mut p=P{x:1};if flag{p=P{x:7};}else{p=P{x:9};}return p.x;}fn main()->i32{return choose(true)+choose(false);}",
+      "source": "type P = {x:i32};fn choose(flag:bool)->i32{let mut p=P{x:1};if flag{p=P{x:7};}else{p=P{x:9};}return p.x;}fn main()->i32{return choose(true)+choose(false);}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -159,7 +159,7 @@
     {
       "id": "C334",
       "name": "loop-field-reloads",
-      "source": "struct S{i:i32,sum:i32}fn main()->i32{let mut s=S{i:0,sum:0};while s.i<10{s.sum=s.sum+s.i;s.i=s.i+1;}return s.sum;}",
+      "source": "type S = {i:i32,sum:i32};fn main()->i32{let mut s=S{i:0,sum:0};while s.i<10{s.sum=s.sum+s.i;s.i=s.i+1;}return s.sum;}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -169,7 +169,7 @@
     {
       "id": "C335",
       "name": "void-field",
-      "source": "struct Unit{item:void,count:i32}fn unit()->void{return;}fn main()->Unit{return Unit{item:unit(),count:7};}",
+      "source": "type Unit = {item:void,count:i32};fn unit()->void{return;}fn main()->Unit{return Unit{item:unit(),count:7};}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -199,7 +199,7 @@
     {
       "id": "C336",
       "name": "empty-struct",
-      "source": "struct Empty{}fn main()->Empty{return Empty{};}",
+      "source": "type Empty = {};fn main()->Empty{return Empty{};}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -217,7 +217,7 @@
     {
       "id": "C337",
       "name": "nested-zero-storage",
-      "source": "struct Empty{}struct Data{marker:Empty,count:usize}fn main()->Data{return Data{marker:Empty{},count:5};}",
+      "source": "type Empty = {};type Data = {marker:Empty,count:usize};fn main()->Data{return Data{marker:Empty{},count:5};}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -247,29 +247,29 @@
     {
       "id": "C338",
       "name": "unused-field-still-traps",
-      "source": "struct P{x:i32,y:i32}fn main()->i32{return P{x:7,y:1/0}.x;}",
+      "source": "type P = {x:i32,y:i32};fn main()->i32{return P{x:7,y:1/0}.x;}",
       "target_bits": 64,
       "expected": {
         "status": "trapped",
         "code": "E4010",
-        "byte_offset": 51
+        "byte_offset": 53
       }
     },
     {
       "id": "C339",
       "name": "constructor-source-order",
-      "source": "struct P{a:i32,b:i32}fn first()->i32{return 1/0;}fn second()->i32{return 2147483647+1;}fn main()->P{return P{b:first(),a:second()};}",
+      "source": "type P = {a:i32,b:i32};fn first()->i32{return 1/0;}fn second()->i32{return 2147483647+1;}fn main()->P{return P{b:first(),a:second()};}",
       "target_bits": 64,
       "expected": {
         "status": "trapped",
         "code": "E4010",
-        "byte_offset": 44
+        "byte_offset": 46
       }
     },
     {
       "id": "C340",
       "name": "real-subobject-promotion",
-      "source": "struct Outer{lead:bool,..Base,tail:bool}struct Base{large:u32,small:bool}fn main()->u32{let p=Outer{tail:false,Base:Base{small:true,large:123},lead:false};return p.large+p.Base.large;}",
+      "source": "type Outer = {lead:bool,..Base,tail:bool};type Base = {large:u32,small:bool};fn main()->u32{let p=Outer{tail:false,Base:Base{small:true,large:123},lead:false};return p.large+p.Base.large;}",
       "target_bits": 64,
       "expected": {
         "status": "returned",
@@ -355,7 +355,7 @@
     {
       "id": "C343",
       "name": "missing-field",
-      "source": "struct P{x:i32}fn main(){P{};}",
+      "source": "type P = {x:i32};fn main(){P{};}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",
@@ -365,7 +365,7 @@
     {
       "id": "C344",
       "name": "duplicate-constructor-field",
-      "source": "struct P{x:i32}fn main(){P{x:1,x:2};}",
+      "source": "type P = {x:i32};fn main(){P{x:1,x:2};}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",
@@ -375,7 +375,7 @@
     {
       "id": "C345",
       "name": "unknown-constructor-field",
-      "source": "struct P{x:i32}fn main(){P{y:1};}",
+      "source": "type P = {x:i32};fn main(){P{y:1};}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",
@@ -385,7 +385,7 @@
     {
       "id": "C346",
       "name": "unknown-projection",
-      "source": "struct P{x:i32}fn main()->i32{let p=P{x:1};return p.y;}",
+      "source": "type P = {x:i32};fn main()->i32{let p=P{x:1};return p.y;}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",
@@ -395,7 +395,7 @@
     {
       "id": "C347",
       "name": "field-type-mismatch",
-      "source": "struct P{x:bool}fn main(){P{x:1};}",
+      "source": "type P = {x:bool};fn main(){P{x:1};}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",
@@ -405,7 +405,7 @@
     {
       "id": "C348",
       "name": "reordered-struct-alias",
-      "source": "struct A{x:i32,y:u32}struct B{y:u32,x:i32}fn get(p:A)->u32{return p.y;}fn main()->u32{return get(B{y:9,x:1});}",
+      "source": "type A = {x:i32,y:u32};type B = {y:u32,x:i32};fn get(p:A)->u32{return p.y;}fn main()->u32{return get(B{y:9,x:1});}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",
@@ -435,7 +435,7 @@
     {
       "id": "C351",
       "name": "recursive-layout",
-      "source": "struct A{b:B}struct B{a:A}fn main(){}",
+      "source": "type A = {b:B};type B = {a:A};fn main(){}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",
@@ -445,7 +445,7 @@
     {
       "id": "C352",
       "name": "ambiguous-promoted-field",
-      "source": "struct A{x:i32}struct B{x:u32}struct C{..A,..B}fn main(){}",
+      "source": "type A = {x:i32};type B = {x:u32};type C = {..A,..B};fn main(){}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",
@@ -455,7 +455,7 @@
     {
       "id": "C353",
       "name": "immutable-field-write",
-      "source": "struct P{x:i32}fn main(){let p=P{x:1};p.x=2;}",
+      "source": "type P = {x:i32};fn main(){let p=P{x:1};p.x=2;}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",
@@ -465,7 +465,7 @@
     {
       "id": "C354",
       "name": "nominal-is-not-transparent",
-      "source": "class A{x:i32}struct B{x:i32}fn get(p:A)->i32{return p.x;}fn main()->i32{return get(B{x:1});}",
+      "source": "class A{x:i32}type B = {x:i32};fn get(p:A)->i32{return p.x;}fn main()->i32{return get(B{x:1});}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",
@@ -475,7 +475,7 @@
     {
       "id": "C355",
       "name": "empty-struct-is-not-void",
-      "source": "struct Empty{}fn take(x:void){}fn main(){take(Empty{});}",
+      "source": "type Empty = {};fn take(x:void){}fn main(){take(Empty{});}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",
@@ -485,7 +485,7 @@
     {
       "id": "C356",
       "name": "dead-branch-field-type",
-      "source": "struct P{x:bool}fn main()->i32{if false{P{x:1};}return 0;}",
+      "source": "type P = {x:bool};fn main()->i32{if false{P{x:1};}return 0;}",
       "target_bits": 64,
       "expected": {
         "status": "rejected",

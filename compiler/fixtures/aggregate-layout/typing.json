@@ -6,7 +6,7 @@
     {
       "id": "C481",
       "name": "construct-and-project",
-      "source": "struct Pair{x:i32,y:u32}fn main()->i32{let p=Pair{x:4,y:7};return p.x;}",
+      "source": "type Pair = {x:i32,y:u32};fn main()->i32{let p=Pair{x:4,y:7};return p.x;}",
       "bits": 64,
       "seed_decision": "accepted",
       "expected": {
@@ -50,7 +50,7 @@
     {
       "id": "C482",
       "name": "projection-supplies-integer-context",
-      "source": "struct P{x:u8}fn f(p:P)->u8{return p.x+1;}",
+      "source": "type P = {x:u8};fn f(p:P)->u8{return p.x+1;}",
       "bits": 64,
       "seed_decision": "accepted",
       "expected": {
@@ -88,7 +88,7 @@
     {
       "id": "C483",
       "name": "nested-record-and-projection",
-      "source": "struct I{x:i32}struct O{inner:I,y:i32}fn main()->i32{return O{inner:I{x:7},y:2}.inner.x;}",
+      "source": "type I = {x:i32};type O = {inner:I,y:i32};fn main()->i32{return O{inner:I{x:7},y:2}.inner.x;}",
       "bits": 64,
       "seed_decision": "accepted",
       "expected": {
@@ -142,7 +142,7 @@
     {
       "id": "C484",
       "name": "promoted-real-subobject-path",
-      "source": "struct Base{x:u32,flag:bool}struct Outer{lead:bool,..Base,tail:bool}fn f(o:Outer)->u32{return o.x;}",
+      "source": "type Base = {x:u32,flag:bool};type Outer = {lead:bool,..Base,tail:bool};fn f(o:Outer)->u32{return o.x;}",
       "bits": 64,
       "seed_decision": "accepted",
       "expected": {
@@ -173,7 +173,7 @@
     {
       "id": "C485",
       "name": "lexical-projection-local-fix",
-      "source": "struct P{x:u8}fn main()->u8{let p=P{x:1};let v=p.x;return v;}",
+      "source": "type P = {x:u8};fn main()->u8{let p=P{x:1};let v=p.x;return v;}",
       "bits": 64,
       "seed_decision": "accepted",
       "expected": {
@@ -232,28 +232,28 @@
     {
       "id": "C487",
       "name": "unknown-member",
-      "source": "struct P{x:i32}fn main()->i32{return P{x:1}.no;}",
+      "source": "type P = {x:i32};fn main()->i32{return P{x:1}.no;}",
       "bits": 64,
       "seed_decision": "invalid",
       "expected": {
         "error": {
           "phase": 2,
           "code": 13,
-          "byte_offset": 44
+          "byte_offset": 46
         }
       }
     },
     {
       "id": "C488",
       "name": "wrong-field-value-type",
-      "source": "struct P{x:i32}fn main()->P{return P{x:true};}",
+      "source": "type P = {x:i32};fn main()->P{return P{x:true};}",
       "bits": 64,
       "seed_decision": "invalid",
       "expected": {
         "error": {
           "phase": 2,
           "code": 14,
-          "byte_offset": 37
+          "byte_offset": 39
         }
       }
     },
@@ -274,7 +274,7 @@
     {
       "id": "C490",
       "name": "transparent-signature-alias",
-      "source": "struct A{x:i32}struct B{x:i32}fn f(p:A)->B{return p;}",
+      "source": "type A = {x:i32};type B = {x:i32};fn f(p:A)->B{return p;}",
       "bits": 64,
       "seed_decision": "accepted",
       "expected": {
@@ -291,28 +291,28 @@
     {
       "id": "C491",
       "name": "ordered-shape-return-types-differ",
-      "source": "struct A{x:i32,y:u32}struct B{y:u32,x:i32}fn f(p:A)->B{return p;}",
+      "source": "type A = {x:i32,y:u32};type B = {y:u32,x:i32};fn f(p:A)->B{return p;}",
       "bits": 64,
       "seed_decision": "invalid",
       "expected": {
         "error": {
           "phase": 2,
           "code": 4,
-          "byte_offset": 55
+          "byte_offset": 59
         }
       }
     },
     {
       "id": "C492",
       "name": "projected-store-type-conflict",
-      "source": "struct P{x:i32}fn main(){let mut p=P{x:1};p.x=true;}",
+      "source": "type P = {x:i32};fn main(){let mut p=P{x:1};p.x=true;}",
       "bits": 64,
       "seed_decision": "invalid",
       "expected": {
         "error": {
           "phase": 2,
           "code": 13,
-          "byte_offset": 44
+          "byte_offset": 46
         }
       }
     },
@@ -384,7 +384,7 @@
     {
       "id": "C494",
       "name": "zero-storage-retains-distinct-type",
-      "source": "struct E{}struct B{u:void,e:E}fn main()->E{return B{u:(),e:E{}}.e;}",
+      "source": "type E = {};type B = {u:void,e:E};fn main()->E{return B{u:(),e:E{}}.e;}",
       "bits": 64,
       "seed_decision": "accepted",
       "expected": {
@@ -537,35 +537,35 @@
     {
       "id": "C501",
       "name": "later-use-cannot-retype-local",
-      "source": "struct P{x:i32}fn main()->u8{let p=P{x:1};let n=p.x;return n;}",
+      "source": "type P = {x:i32};fn main()->u8{let p=P{x:1};let n=p.x;return n;}",
       "bits": 64,
       "seed_decision": "invalid",
       "expected": {
         "error": {
           "phase": 2,
           "code": 11,
-          "byte_offset": 59
+          "byte_offset": 61
         }
       }
     },
     {
       "id": "C502",
       "name": "field-integer-range",
-      "source": "struct P{x:u8}fn main()->P{return P{x:256};}",
+      "source": "type P = {x:u8};fn main()->P{return P{x:256};}",
       "bits": 64,
       "seed_decision": "invalid",
       "expected": {
         "error": {
           "phase": 2,
           "code": 5,
-          "byte_offset": 38
+          "byte_offset": 40
         }
       }
     },
     {
       "id": "C503",
       "name": "aggregate-call-and-projection",
-      "source": "struct P{x:u32}fn id(p:P)->P{return p;}fn main()->u32{return id(P{x:7}).x;}",
+      "source": "type P = {x:u32};fn id(p:P)->P{return p;}fn main()->u32{return id(P{x:7}).x;}",
       "bits": 64,
       "seed_decision": "accepted",
       "expected": {
@@ -611,21 +611,21 @@
     {
       "id": "C504",
       "name": "call-cycle-is-binding-error",
-      "source": "struct P{x:i32}fn main()->P{return main();}",
+      "source": "type P = {x:i32};fn main()->P{return main();}",
       "bits": 64,
       "seed_decision": "unsupported",
       "expected": {
         "error": {
           "phase": 1,
           "code": 6,
-          "byte_offset": 18
+          "byte_offset": 20
         }
       }
     },
     {
       "id": "C505",
       "name": "aggregate-target-width-is-explicit",
-      "source": "struct P{x:usize}fn main()->P{return P{x:0};}",
+      "source": "type P = {x:usize};fn main()->P{return P{x:0};}",
       "bits": 32,
       "seed_decision": "accepted",
       "expected": {
@@ -639,14 +639,14 @@
     {
       "id": "C506",
       "name": "dead-code-member-still-checked",
-      "source": "struct P{x:i32}fn main()->i32{return 1;P{x:2}.no;}",
+      "source": "type P = {x:i32};fn main()->i32{return 1;P{x:2}.no;}",
       "bits": 64,
       "seed_decision": "invalid",
       "expected": {
         "error": {
           "phase": 2,
           "code": 13,
-          "byte_offset": 46
+          "byte_offset": 48
         }
       }
     },
@@ -667,7 +667,7 @@
     {
       "id": "C508",
       "name": "mutable-field-store",
-      "source": "struct P{x:i32}fn main()->i32{let mut p=P{x:1};p.x=2;return p.x;}",
+      "source": "type P = {x:i32};fn main()->i32{let mut p=P{x:1};p.x=2;return p.x;}",
       "bits": 64,
       "seed_decision": "accepted",
       "expected": {

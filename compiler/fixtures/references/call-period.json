@@ -23,8 +23,8 @@
     {
       "id": "C4801",
       "name": "exact-ordered-shape-and-subobject",
-      "source": "struct Point{x:i32,y:i32} struct Same{x:i32,y:i32} struct Outer{tag:u32,..Point,end:usize} fn sum(p:&Point)->i32{return p.x+(*p).y;} fn main()->i32{let outer=Outer{tag:1,Point:Point{x:2,y:7},end:0};let same=Same{x:11,y:14};return sum(&outer.Point)+sum(&same);}",
-      "source_sha256": "07ba6a7128bc6b51d0cea9147279c0119f57faea25d356663262e8f80ef94aa5",
+      "source": "type Point = {x:i32,y:i32}; type Same = {x:i32,y:i32}; type Outer = {tag:u32,..Point,end:usize}; fn sum(p:&Point)->i32{return p.x+(*p).y;} fn main()->i32{let outer=Outer{tag:1,Point:Point{x:2,y:7},end:0};let same=Same{x:11,y:14};return sum(&outer.Point)+sum(&same);}",
+      "source_sha256": "cba9ac04c4a3ebc5497aed5edf530c42e4419334448082e86551cd220c877741",
       "bindings": {},
       "events": [],
       "expected": {
@@ -39,8 +39,8 @@
     {
       "id": "C4802",
       "name": "embedded-copy-field-update",
-      "source": "struct Point{x:usize,y:usize} struct Outer{tag:usize,..Point} fn swap(p:&mut Point){let old=p.x;p.x=p.y;(*p).y=old;} fn main()->usize{let mut outer=Outer{tag:1,Point:Point{x:2,y:7}};swap(&mut outer.Point);outer.tag=4;return outer.x*10+outer.y+outer.tag;}",
-      "source_sha256": "3f8f10168d9d2396bbc037be6f38ad9656290b7f3c56c6d105e77f11df004f8b",
+      "source": "type Point = {x:usize,y:usize}; type Outer = {tag:usize,..Point}; fn swap(p:&mut Point){let old=p.x;p.x=p.y;(*p).y=old;} fn main()->usize{let mut outer=Outer{tag:1,Point:Point{x:2,y:7}};swap(&mut outer.Point);outer.tag=4;return outer.x*10+outer.y+outer.tag;}",
+      "source_sha256": "e5ad298fcd7c8e1c4aa58e883dda5c71c1d7a5debdf3fdecd8b4e571cf6da08a",
       "bindings": {},
       "events": [],
       "expected": {
@@ -55,8 +55,8 @@
     {
       "id": "C4803",
       "name": "disjoint-field-reborrows",
-      "source": "struct Pair{x:usize,y:usize} fn add(a:&mut usize,b:&usize){*a=*a+*b;} fn both(a:&mut usize,b:&mut usize){*a=*a+1;*b=*b+2;} fn update(p:&mut Pair){add(&mut p.x,&p.y);both(&mut p.x,&mut (*p).y);} fn main()->usize{let mut pair=Pair{x:3,y:5};update(&mut pair);return pair.x+pair.y;}",
-      "source_sha256": "7ae0a470262615591162b1c6ac1827399e63e54e363562adbf0bbe7812bb5b74",
+      "source": "type Pair = {x:usize,y:usize}; fn add(a:&mut usize,b:&usize){*a=*a+*b;} fn both(a:&mut usize,b:&mut usize){*a=*a+1;*b=*b+2;} fn update(p:&mut Pair){add(&mut p.x,&p.y);both(&mut p.x,&mut (*p).y);} fn main()->usize{let mut pair=Pair{x:3,y:5};update(&mut pair);return pair.x+pair.y;}",
+      "source_sha256": "28e5cf1302d8a4658a5f1779b57576a5cee8a4f9eddd5a7ec7357f697694debb",
       "bindings": {},
       "events": [],
       "expected": {
@@ -87,8 +87,8 @@
     {
       "id": "C4805",
       "name": "linear-owner-retains-identity",
-      "source": "linear concept A{} class Ticket{} extern fn issue()->Ticket +A; extern fn release(t:Ticket ~A); struct Owned{n:usize,ticket:Ticket +A} fn advance(p:&mut Owned){p.n=p.n+1;} fn main()->usize{let mut owner=Owned{n:8,ticket:issue()};advance(&mut owner);release(owner.ticket);return owner.n;}",
-      "source_sha256": "b6a6919dcbd0330b371f536634b981fe5474f9ef98fb7c483e9b3e072c3d72be",
+      "source": "linear concept A{} class Ticket{} extern fn issue()->Ticket +A; extern fn release(t:Ticket ~A); type Owned = {n:usize,ticket:Ticket +A}; fn advance(p:&mut Owned){p.n=p.n+1;} fn main()->usize{let mut owner=Owned{n:8,ticket:issue()};advance(&mut owner);release(owner.ticket);return owner.n;}",
+      "source_sha256": "eda6aa6a6f2ea892d9e83a8f484c046acc6ac89bf20012bacedf2a819a534ea4",
       "bindings": {
         "issue": "issue",
         "release": "consume"
@@ -241,8 +241,8 @@
     {
       "id": "C4813",
       "name": "reordered-layout-is-not-exact-reference",
-      "source": "struct XY{x:i32,y:i32} struct YX{y:i32,x:i32} fn f(p:&XY)->i32{return p.x;} fn main()->i32{let v=YX{y:1,x:2};return f(&v);}",
-      "source_sha256": "ebcec62aa03d8eebac3eaf299b29a2a66cfc77f92375ae60e6a809a6551bba25",
+      "source": "type XY = {x:i32,y:i32}; type YX = {y:i32,x:i32}; fn f(p:&XY)->i32{return p.x;} fn main()->i32{let v=YX{y:1,x:2};return f(&v);}",
+      "source_sha256": "f997a0da659a27ada7b42984d3d97eaae43e4ea9cb4d042126f59fdec7fc71f1",
       "bindings": {},
       "events": [],
       "expected": {
@@ -253,8 +253,8 @@
     {
       "id": "C4814",
       "name": "copy-field-update-does-not-discharge-linear-owner",
-      "source": "linear concept A{} class Ticket{} extern fn issue()->Ticket +A; struct Owned{n:usize,ticket:Ticket +A} fn advance(p:&mut Owned){p.n=p.n+1;} fn main()->usize{let mut owner=Owned{n:8,ticket:issue()};advance(&mut owner);return owner.n;}",
-      "source_sha256": "b6e2f45fd8462e842505d0b8c376583f858be40f57a0bf3caee6b84120aa1b24",
+      "source": "linear concept A{} class Ticket{} extern fn issue()->Ticket +A; type Owned = {n:usize,ticket:Ticket +A}; fn advance(p:&mut Owned){p.n=p.n+1;} fn main()->usize{let mut owner=Owned{n:8,ticket:issue()};advance(&mut owner);return owner.n;}",
+      "source_sha256": "78dc76a010888408a6ddc3fda70a26cea3a8e6f40193ad738b0ac6cff0067df9",
       "bindings": {
         "issue": "issue"
       },

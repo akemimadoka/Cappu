@@ -5,7 +5,7 @@
     {
       "id": "C459",
       "name": "source-initializer-order",
-      "source": "struct P{x:i32,y:u32}fn main()->P{return P{y:2,x:1};}",
+      "source": "type P = {x:i32,y:u32};fn main()->P{return P{y:2,x:1};}",
       "expected": {
         "functions": [
           {
@@ -46,7 +46,7 @@
     {
       "id": "C460",
       "name": "transparent-signature-and-constructor",
-      "source": "struct A{x:i32}struct B{x:i32}fn id(x:A)->B{return x;}fn main()->A{return B{x:1};}",
+      "source": "type A = {x:i32};type B = {x:i32};fn id(x:A)->B{return x;}fn main()->A{return B{x:1};}",
       "expected": {
         "functions": [
           {
@@ -71,7 +71,7 @@
             "function": 0,
             "kind": "parameter",
             "index": 0,
-            "byte_offset": 51
+            "byte_offset": 55
           }
         ],
         "order": [
@@ -100,7 +100,7 @@
     {
       "id": "C461",
       "name": "nested-constructor-ownership",
-      "source": "struct I{x:i32}struct O{inner:I}fn main()->O{return O{inner:I{x:1}};}",
+      "source": "type I = {x:i32};type O = {inner:I};fn main()->O{return O{inner:I{x:1}};}",
       "expected": {
         "functions": [
           {
@@ -147,49 +147,7 @@
     {
       "id": "C462",
       "name": "missing-constructor-field",
-      "source": "struct P{x:i32}fn main()->P{return P{};}",
-      "expected": {
-        "diagnostic": 11,
-        "byte_offset": 35
-      },
-      "constructors": [],
-      "type_names": {
-        "7": "P"
-      },
-      "blocked": false
-    },
-    {
-      "id": "C463",
-      "name": "extra-constructor-field",
-      "source": "struct P{x:i32}fn main()->P{return P{x:1,x:2};}",
-      "expected": {
-        "diagnostic": 11,
-        "byte_offset": 35
-      },
-      "constructors": [],
-      "type_names": {
-        "7": "P"
-      },
-      "blocked": false
-    },
-    {
-      "id": "C464",
-      "name": "duplicate-constructor-field",
-      "source": "struct P{x:i32,y:i32}fn main()->P{return P{x:1,x:2};}",
-      "expected": {
-        "diagnostic": 11,
-        "byte_offset": 47
-      },
-      "constructors": [],
-      "type_names": {
-        "7": "P"
-      },
-      "blocked": false
-    },
-    {
-      "id": "C465",
-      "name": "unknown-constructor-field",
-      "source": "struct P{x:i32}fn main()->P{return P{y:1};}",
+      "source": "type P = {x:i32};fn main()->P{return P{};}",
       "expected": {
         "diagnostic": 11,
         "byte_offset": 37
@@ -201,12 +159,54 @@
       "blocked": false
     },
     {
+      "id": "C463",
+      "name": "extra-constructor-field",
+      "source": "type P = {x:i32};fn main()->P{return P{x:1,x:2};}",
+      "expected": {
+        "diagnostic": 11,
+        "byte_offset": 37
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C464",
+      "name": "duplicate-constructor-field",
+      "source": "type P = {x:i32,y:i32};fn main()->P{return P{x:1,x:2};}",
+      "expected": {
+        "diagnostic": 11,
+        "byte_offset": 49
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
+      "id": "C465",
+      "name": "unknown-constructor-field",
+      "source": "type P = {x:i32};fn main()->P{return P{y:1};}",
+      "expected": {
+        "diagnostic": 11,
+        "byte_offset": 39
+      },
+      "constructors": [],
+      "type_names": {
+        "7": "P"
+      },
+      "blocked": false
+    },
+    {
       "id": "C466",
       "name": "unknown-constructor-type",
-      "source": "struct P{x:i32}fn main()->P{return Q{x:1};}",
+      "source": "type P = {x:i32};fn main()->P{return Q{x:1};}",
       "expected": {
         "diagnostic": 3,
-        "byte_offset": 35
+        "byte_offset": 37
       },
       "constructors": [],
       "type_names": {
@@ -231,7 +231,7 @@
     {
       "id": "C468",
       "name": "member-types-are-a-later-phase",
-      "source": "struct P{x:i32}fn f(p:P)->i32{return p.unknown;}",
+      "source": "type P = {x:i32};fn f(p:P)->i32{return p.unknown;}",
       "expected": {
         "functions": [
           {
@@ -251,7 +251,7 @@
             "function": 0,
             "kind": "parameter",
             "index": 0,
-            "byte_offset": 37
+            "byte_offset": 39
           }
         ],
         "order": [
@@ -267,7 +267,7 @@
     {
       "id": "C469",
       "name": "unary-binds-projection-base",
-      "source": "struct P{x:i32}fn f(p:P)->i32{return -p.x;}",
+      "source": "type P = {x:i32};fn f(p:P)->i32{return -p.x;}",
       "expected": {
         "functions": [
           {
@@ -287,7 +287,7 @@
             "function": 0,
             "kind": "parameter",
             "index": 0,
-            "byte_offset": 38
+            "byte_offset": 40
           }
         ],
         "order": [
@@ -303,7 +303,7 @@
     {
       "id": "C470",
       "name": "place-target-retains-local-owner",
-      "source": "struct P{x:i32}fn main()->i32{let mut p=P{x:1};p.x=2;return p.x;}",
+      "source": "type P = {x:i32};fn main()->i32{let mut p=P{x:1};p.x=2;return p.x;}",
       "expected": {
         "functions": [
           {
@@ -317,15 +317,15 @@
             "name": "p",
             "function": 0,
             "kind": "local",
-            "index": 30,
-            "byte_offset": 47
+            "index": 32,
+            "byte_offset": 49
           },
           {
             "name": "p",
             "function": 0,
             "kind": "local",
-            "index": 30,
-            "byte_offset": 60
+            "index": 32,
+            "byte_offset": 62
           }
         ],
         "order": [
@@ -333,9 +333,9 @@
         ],
         "targets": [
           {
-            "byte_offset": 47,
+            "byte_offset": 49,
             "kind": "local",
-            "index": 30
+            "index": 32
           }
         ]
       },
@@ -360,10 +360,10 @@
     {
       "id": "C471",
       "name": "immutable-place-target",
-      "source": "struct P{x:i32}fn main(){let p=P{x:1};p.x=2;}",
+      "source": "type P = {x:i32};fn main(){let p=P{x:1};p.x=2;}",
       "expected": {
         "diagnostic": 9,
-        "byte_offset": 38
+        "byte_offset": 40
       },
       "constructors": [],
       "type_names": {
@@ -374,10 +374,10 @@
     {
       "id": "C472",
       "name": "parameter-place-target",
-      "source": "struct P{x:i32}fn f(p:P){p.x=2;}",
+      "source": "type P = {x:i32};fn f(p:P){p.x=2;}",
       "expected": {
         "diagnostic": 9,
-        "byte_offset": 25
+        "byte_offset": 27
       },
       "constructors": [],
       "type_names": {
@@ -388,10 +388,10 @@
     {
       "id": "C473",
       "name": "temporary-is-not-writable-place",
-      "source": "struct P{x:i32}fn main(){P{x:1}.x=2;}",
+      "source": "type P = {x:i32};fn main(){P{x:1}.x=2;}",
       "expected": {
         "diagnostic": 9,
-        "byte_offset": 25
+        "byte_offset": 27
       },
       "constructors": [],
       "type_names": {
@@ -402,10 +402,10 @@
     {
       "id": "C474",
       "name": "initializer-name-is-bound",
-      "source": "struct P{x:i32}fn main()->P{return P{x:missing};}",
+      "source": "type P = {x:i32};fn main()->P{return P{x:missing};}",
       "expected": {
         "diagnostic": 4,
-        "byte_offset": 39
+        "byte_offset": 41
       },
       "constructors": [],
       "type_names": {
@@ -416,10 +416,10 @@
     {
       "id": "C475",
       "name": "constructor-retains-call-cycle",
-      "source": "struct P{x:i32}fn main()->P{return P{x:main().x};}",
+      "source": "type P = {x:i32};fn main()->P{return P{x:main().x};}",
       "expected": {
         "diagnostic": 6,
-        "byte_offset": 18
+        "byte_offset": 20
       },
       "constructors": [],
       "type_names": {
@@ -430,10 +430,10 @@
     {
       "id": "C476",
       "name": "unknown-signature-type",
-      "source": "struct P{x:i32}fn f(x:Unknown)->P{return P{x:1};}",
+      "source": "type P = {x:i32};fn f(x:Unknown)->P{return P{x:1};}",
       "expected": {
         "diagnostic": 3,
-        "byte_offset": 22
+        "byte_offset": 24
       },
       "constructors": [],
       "type_names": {
@@ -444,10 +444,10 @@
     {
       "id": "C477",
       "name": "unknown-local-type",
-      "source": "struct P{x:i32}fn main(){let p:Unknown=P{x:1};}",
+      "source": "type P = {x:i32};fn main(){let p:Unknown=P{x:1};}",
       "expected": {
         "diagnostic": 3,
-        "byte_offset": 31
+        "byte_offset": 33
       },
       "constructors": [],
       "type_names": {
@@ -458,7 +458,7 @@
     {
       "id": "C478",
       "name": "empty-record-constructor",
-      "source": "struct E{}fn main()->E{return E{};}",
+      "source": "type E = {};fn main()->E{return E{};}",
       "expected": {
         "functions": [
           {
@@ -545,10 +545,10 @@
     {
       "id": "C1193",
       "name": "builtin-slice-call-outside-scalar",
-      "source": "struct P{x:i32} fn main()->usize{return slice_len(b\"a\");}",
+      "source": "type P = {x:i32}; fn main()->usize{return slice_len(b\"a\");}",
       "expected": {
         "diagnostic": 12,
-        "byte_offset": 40
+        "byte_offset": 42
       },
       "constructors": [],
       "type_names": {
@@ -559,10 +559,10 @@
     {
       "id": "C1194",
       "name": "byte-string-outside-scalar",
-      "source": "struct P{x:i32} fn main()->usize{let s=b\"a\";return 0;}",
+      "source": "type P = {x:i32}; fn main()->usize{let s=b\"a\";return 0;}",
       "expected": {
         "diagnostic": 12,
-        "byte_offset": 39
+        "byte_offset": 41
       },
       "constructors": [],
       "type_names": {

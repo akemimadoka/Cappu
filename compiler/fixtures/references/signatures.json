@@ -85,16 +85,16 @@
     },
     {
       "id": "C4821",
-      "source": "struct A{} fn f(p:&A){}",
-      "source_sha256": "9ba592c74b6e38ed3db192bc1936e379dc0f7e0bb12125ed6949ae6c1fad4fc9",
+      "source": "type A = {}; fn f(p:&A){}",
+      "source_sha256": "1715419a1a354f769a8b0d829ea9aa5538bd2d6f23e3f9f83150ca1ce6e02e95",
       "expected": {
         "uses": [
           {
             "kind": 1,
             "index": 0,
-            "at": 19,
+            "at": 21,
             "reference": 1,
-            "borrow": 18,
+            "borrow": 20,
             "mutable": 0,
             "caps": 0,
             "c0": 0,
@@ -106,13 +106,13 @@
           [
             [
               1,
-              19,
-              20
+              21,
+              22
             ],
             [
               3,
-              18,
-              19
+              20,
+              21
             ],
             null,
             null,

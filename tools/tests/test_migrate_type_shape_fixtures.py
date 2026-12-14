@@ -1,0 +1,122 @@
+"""D065 fixture migration: path patterns, position mapping, audit and side tables."""
+import hashlib
+import json
+import unittest
+from unittest import mock
+
+from tools import migrate_type_shape_fixtures as fixtures
+from tools import migrate_type_shapes as shapes
+
+
+def lexical_locate(_cappu, source):
+    decls, unclosed = shapes.scan(source)
+    return None if unclosed else decls
+
+
+def report():
+    return {'migrated': 0, 'sensitive': {}, 'unparsed': []}
+
+
+def migrate(case, patterns):
+    entry = report()
+    with mock.patch.object(shapes, 'locate', lexical_locate):
+        omap = fixtures.migrate_case('cappu', case, [fixtures.parse_pattern(p) for p in patterns], entry, 'T')
+    return omap, entry
+
+
+class PatternTests(unittest.TestCase):
+    def leaves(self, node, pattern):
+        got = []
+        fixtures.visit(node, fixtures.parse_pattern(pattern)[0], lambda c, k: got.append(c[k]) or 1)
+        return got
+
+    def test_keys_indices_and_filters(self):
+        case = {'queries': [{'kind': 16, 'index': 1}, {'kind': 15, 'index': 2}, {'kind': 9, 'index': 3}],
+                'expected': {'rows': [[1, 2, [3, 4]], [5, 6, []]],
+                             'queries': [{'c': 10}, {'c': 20}, {'c': 30}],
+                             'bindings': [{'kind': 'local', 'index': 7}, {'kind': 'parameter', 'index': 0}]}}
+        self.assertEqual(self.leaves(case, 'expected.rows.[].[1]'), [2, 6])
+        self.assertEqual(self.leaves(case, 'expected.rows.[].[2].[]'), [3, 4])
+        self.assertEqual(self.leaves(case, 'queries.[kind=9|16].index'), [1, 3])
+        self.assertEqual(self.leaves(case, 'expected.queries.[@queries/kind=16].c'), [10])
+        self.assertEqual(self.leaves(case, 'expected.bindings.[kind=local].index'), [7])
+        self.assertEqual(self.leaves(case, 'expected.missing.[].x'), [])
+
+    def test_parallel_lists_must_match(self):
+        case = {'queries': [{'kind': 16}], 'expected': {'queries': []}}
+        with self.assertRaises(ValueError):
+            self.leaves(case, 'expected.queries.[@queries/kind=16].c')
+
+    def test_suffixes(self):
+        self.assertEqual(fixtures.parse_pattern('a.b:end')[1], 'end')
+        self.assertEqual(fixtures.parse_pattern('source_sha256@sha256')[1], 'sha256')
+        self.assertEqual(fixtures.parse_pattern('a.[2]')[0], [('key', 'a'), ('index', 2)])
+
+
+class MigrateCaseTests(unittest.TestCase):
+    def test_listed_positions_are_mapped_and_others_audited(self):
+        source = 'struct P{x:i32}fn main(){let p=P{x:1};}'
+        case = {'source': source, 'source_sha256': hashlib.sha256(source.encode()).hexdigest(),
+                'expected': {'at': source.index('let'), 'name': {'start': 9, 'end': 10},
+                             'type_id': source.index('let'), 'zero': 0}}
+        omap, entry = migrate(case, ['source_sha256@sha256', 'expected.at',
+                                     'expected.name.start', 'expected.name.end:end'])
+        new = case['source']
+        self.assertEqual(new, 'type P = {x:i32};fn main(){let p=P{x:1};}')
+        self.assertEqual(case['source_sha256'], hashlib.sha256(new.encode()).hexdigest())
+        self.assertEqual(case['expected']['at'], new.index('let'))
+        self.assertEqual(new[case['expected']['name']['start']:case['expected']['name']['end']], 'x')
+        self.assertEqual(case['expected']['zero'], 0)
+        # An unlisted integer that the map would move stays frozen and is reported.
+        self.assertEqual(case['expected']['type_id'], source.index('let'))
+        self.assertEqual(entry['sensitive'], {'expected.type_id': 1})
+        self.assertIsNotNone(omap)
+
+    def test_union_name_and_exclusive_end(self):
+        source = 'union U{a:i32}fn f(){}'
+        case = {'source': source, 'expected': {'name': 6, 'close': source.index('}') + 1}}
+        migrate(case, ['expected.name', 'expected.close:end'])
+        new = case['source']
+        self.assertEqual(new, 'type U = union {a:i32};fn f(){}')
+        self.assertEqual(new[case['expected']['name']], 'U')
+        self.assertEqual(new[:case['expected']['close']], 'type U = union {a:i32}')
+
+    def test_non_integer_position_is_rejected(self):
+        case = {'source': 'struct P{x:i32}', 'expected': {'at': 'x'}}
+        with self.assertRaises(ValueError):
+            migrate(case, ['expected.at'])
+
+    def test_sources_without_old_declarations_are_left_alone(self):
+        case = {'source': 'type P = {x:i32};', 'expected': {'at': 3}}
+        omap, _ = migrate(case, ['expected.at'])
+        self.assertIsNone(omap)
+        self.assertEqual(case, {'source': 'type P = {x:i32};', 'expected': {'at': 3}})
+
+
+class SideTableTests(unittest.TestCase):
+    def test_entries_use_the_owner_case_map(self):
+        source = 'struct P{x:i32}fn main(){bad}'
+        case = {'source': source}
+        omap, _ = migrate(case, [])
+        row = {'phase': 1, 'byte_offset': source.index('bad')}
+        fixtures.map_entry(row, [fixtures.parse_pattern('byte_offset')], omap, 'T')
+        self.assertEqual(row, {'phase': 1, 'byte_offset': case['source'].index('bad')})
+
+    def test_side_tables_name_known_owners(self):
+        for rel, tables in fixtures.SIDE_TABLES.items():
+            self.assertIn(rel, fixtures.SPECS)
+            for owner, _ in tables.values():
+                self.assertIn(owner, fixtures.SPECS)
+
+
+class StyleTests(unittest.TestCase):
+    def test_only_reproducible_formatting_is_written(self):
+        data = {'a': [1, 'é']}
+        for ascii_only in (True, False):
+            text = json.dumps(data, indent=2, ensure_ascii=ascii_only) + '\n'
+            self.assertEqual(fixtures.dump_style(text, data), (ascii_only, '\n'))
+        self.assertIsNone(fixtures.dump_style('{"a": [1, "é"]}', data))
+
+
+if __name__ == '__main__':
+    unittest.main()
