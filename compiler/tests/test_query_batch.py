@@ -33,6 +33,21 @@ class VMQueryBatchTests(unittest.TestCase):
                 self.assertEqual((recorder.directory / record['log']).read_bytes(), expected)
                 self.assertNotIn('seconds', record)
 
+    def test_diagnostic_queries_require_the_exact_nonzero_exit(self):
+        for code in (13, 0, 3):
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                recorder = verify.Recorder(root / 'logs', timeout=10)
+                process = subprocess.CompletedProcess([], 0, frame(0, b'diagnostic', code=code), b'')
+                with patch('verify.subprocess.run', return_value=process) as run:
+                    if code == 13:
+                        self.assertEqual(query.vm_queries(
+                            recorder, 'cappu', 'parser.toml', root, [['--fuel', '50']], expected=13), ['diagnostic'])
+                    else:
+                        with self.assertRaises(verify.Failure):
+                            query.vm_queries(recorder, 'cappu', 'parser.toml', root, [['--fuel', '50']], expected=13)
+                self.assertEqual(run.call_count, 1)
+
     def test_valid_stdout_cannot_hide_stderr_from_a_later_query(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

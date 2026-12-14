@@ -16,6 +16,7 @@ from compiler import verify_tagged_parser as tagged
 from compiler import verify_variant_parser as union
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_c11
+from compiler.verify_query_batch import vm_queries
 from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
 
 FIXTURES=ROOT/'compiler/fixtures/variants/named-match-parser.json'
@@ -105,14 +106,20 @@ def accept_boundaries(recorder,compiler,cc,root,isolated,rows,result):
         binary=folder/('query.exe' if os.name=='nt' else 'query');recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD])
         copied=isolated/(name+binary.suffix);shutil.copy2(binary,copied)
         for c in cases:
-            path=folder/(c['id']+'.cappu');path.write_bytes(c['source'].encode())
+            (folder/(c['id']+'.cappu')).write_bytes(c['source'].encode())
+        vm=vm_queries(recorder,compiler,manifest,isolated,[
+            ['--input',folder/(c['id']+'.cappu'),'--fuel','50000000'] for c in cases
+        ])
+        for c,vm_output in zip(cases,vm):
+            path=folder/(c['id']+'.cappu')
             if name=='boundary-origin':
                 e=c['root_syntax'];expected=dict(statement=e['statement'],kind=e['kind'],token_start=e['token'][0],token_end=e['token'][1],origin_start=e['origin'][0],origin_end=e['origin'][1])
             else:
                 aggregate.require(digest(path)==c['source_sha256'],'prefix guard Source changed');expected=c['expected']
             observed=[]
             for mode,cmd in [('vm',[compiler,'run',manifest]),('native',[copied])]:
-                raw=recorder.run([*cmd,'--input',path,'--fuel','50000000'],cwd=isolated,env={**os.environ,'PATH':''} if mode=='native' else None)
+                raw=vm_output if mode=='vm' else recorder.run(
+                    [*cmd,'--input',path,'--fuel','50000000'],cwd=isolated,env={**os.environ,'PATH':''})
                 value=protocol.decode(raw);aggregate.require(protocol.exact(value,protocol.returned(expected)),'wrong '+name+' observation');observed.append(value)
             aggregate.require(protocol.exact(observed[0],observed[1]),'VM/native '+name+' differs')
             result.setdefault(name,[]).append(dict(id=c['id'],status='passed'))
@@ -172,12 +179,23 @@ def accept(recorder,compiler,cc,result):
     result['parser']=dict(c_sha256=digest(parser.with_suffix('.c')),binary_sha256=digest(copied))
     for case in rows:
         folder=root/case['id'];folder.mkdir()
-        source=folder/'source.cappu';source.write_bytes(case['source'].encode())
+        (folder/'source.cappu').write_bytes(case['source'].encode())
+    vm={}
+    for rejected in (False,True):
+        cases=[c for c in rows if bool(c['expected'].get('diagnostic'))==rejected]
+        outputs=vm_queries(recorder,compiler,COMPILER_MANIFEST,isolated,[
+            ['--input',root/c['id']/'source.cappu','--output',root/c['id']/'vm.json','--fuel',str(c.get('fuel',50000000))]
+            for c in cases
+        ],expected=13 if rejected else 0)
+        vm.update((c['id'],output) for c,output in zip(cases,outputs))
+    for case in rows:
+        folder=root/case['id'];source=folder/'source.cappu'
         error=case['expected'].get('diagnostic');seen=[]
         for mode,cmd in [('vm',[compiler,'run',COMPILER_MANIFEST]),('native',[copied])]:
             target=folder/(mode+'.json')
-            raw=recorder.run([*cmd,'--input',source,'--output',target,'--fuel',str(case.get('fuel',50000000))],
-                expected=13 if error else 0,cwd=isolated,env={**os.environ,'PATH':''} if mode=='native' else None)
+            raw=vm[case['id']] if mode=='vm' else recorder.run(
+                [*cmd,'--input',source,'--output',target,'--fuel',str(case.get('fuel',50000000))],
+                expected=13 if error else 0,cwd=isolated,env={**os.environ,'PATH':''})
             verify_c11.check_driver(case['id'],raw,3 if error else 0,error['code'] if error else 0,
                 position(source.read_bytes(),error['byte_offset']) if error else None)
             aggregate.require(target.exists()==(not error),'wrong match AST output presence')
@@ -196,7 +214,11 @@ def accept(recorder,compiler,cc,result):
     binary=project/('guard'+suffix);recorder.run([compiler,'build',manifest,'-o',binary,'--cc',cc, *QUERY_BUILD])
     guarded=isolated/binary.name;shutil.copy2(binary,guarded)
     result['guard_consumer']=dict(c_sha256=digest(binary.with_suffix('.c')),binary_sha256=digest(guarded))
-    for case in (c for c in rows if 'guard_at' in c):
+    guard_cases=[c for c in rows if 'guard_at' in c]
+    guard_vm=vm_queries(recorder,compiler,manifest,isolated,[
+        ['--input',root/c['id']/'source.cappu','--fuel',str(c.get('fuel',50000000))] for c in guard_cases
+    ])
+    for case,vm_output in zip(guard_cases,guard_vm):
         expected=dict(ordinary=dict(phase=1,code=10,at=case.get('ordinary_guard_at',case['guard_at'])),
                       signature=dict(phase=2,code=10,at=case['guard_at']),checked=dict(phase=2,code=10,at=case['guard_at']))
         if 'semantic_guard' in case:
@@ -205,8 +227,8 @@ def accept(recorder,compiler,cc,result):
         expected['checked']=case.get('checked_guard',expected['checked'])
         source=root/case['id']/'source.cappu'
         for mode,cmd in [('vm',[compiler,'run',manifest]),('native',[guarded])]:
-            raw=recorder.run([*cmd,'--input',source,'--fuel',str(case.get('fuel',50000000))],cwd=isolated,
-                             env={**os.environ,'PATH':''} if mode=='native' else None)
+            raw=vm_output if mode=='vm' else recorder.run(
+                [*cmd,'--input',source,'--fuel',str(case.get('fuel',50000000))],cwd=isolated,env={**os.environ,'PATH':''})
             aggregate.require(protocol.exact(protocol.decode(raw),protocol.returned(expected)),case['id']+' match owner factory boundary differs')
         result['guards'].append(case['id'])
     accept_boundaries(recorder,compiler,cc,root,isolated,rows,result)
