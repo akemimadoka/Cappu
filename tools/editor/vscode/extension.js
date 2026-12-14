@@ -96,6 +96,41 @@ function toVsCodeCompletionItem(item) {
   return ci;
 }
 
+function toVsCodeSymbolInformation(sym) {
+  if (!sym || !sym.location || typeof sym.location.uri !== "string") {
+    return null;
+  }
+  return new vscode.SymbolInformation(
+    sym.name || "<anonymous>",
+    toVsCodeSymbolKind(sym.kind),
+    sym.containerName || "",
+    toVsCodeLocation(sym.location)
+  );
+}
+
+function toVsCodeSignatureHelp(help) {
+  if (!help || !Array.isArray(help.signatures) || help.signatures.length === 0) {
+    return null;
+  }
+  const sh = new vscode.SignatureHelp();
+  sh.signatures = help.signatures.map((sig) => {
+    let doc;
+    if (typeof sig.documentation === "string" && sig.documentation) {
+      doc = new vscode.MarkdownString(sig.documentation);
+    } else if (sig.documentation && typeof sig.documentation.value === "string") {
+      doc = new vscode.MarkdownString(sig.documentation.value);
+    }
+    const info = new vscode.SignatureInformation(sig.label || "", doc);
+    if (Array.isArray(sig.parameters)) {
+      info.parameters = sig.parameters.map((p) => new vscode.ParameterInformation(p.label || ""));
+    }
+    return info;
+  });
+  sh.activeSignature = typeof help.activeSignature === "number" ? help.activeSignature : 0;
+  sh.activeParameter = typeof help.activeParameter === "number" ? help.activeParameter : 0;
+  return sh;
+}
+
 function toVsCodeDocumentSymbol(sym) {
   const range = toVsCodeRange(sym.range);
   const selRange = sym.selectionRange ? toVsCodeRange(sym.selectionRange) : range;
@@ -374,6 +409,66 @@ function activate(context) {
         },
       },
       ":"
+    ),
+    vscode.languages.registerReferenceProvider(
+      { language: "cappu", scheme: "file" },
+      {
+        async provideReferences(doc, position, context) {
+          if (!activeClient) {
+            return [];
+          }
+          try {
+            const locs = await activeClient.references(
+              doc.uri.toString(),
+              position.line,
+              position.character,
+              context ? context.includeDeclaration : true
+            );
+            return locs.map(toVsCodeLocation).filter(Boolean);
+          } catch (err) {
+            outputChannel.appendLine(`references error: ${err.message}`);
+            return [];
+          }
+        },
+      }
+    ),
+    vscode.languages.registerWorkspaceSymbolProvider({
+      async provideWorkspaceSymbols(query) {
+        if (!activeClient) {
+          return [];
+        }
+        try {
+          const syms = await activeClient.workspaceSymbols(query || "");
+          return syms.map(toVsCodeSymbolInformation).filter(Boolean);
+        } catch (err) {
+          outputChannel.appendLine(`workspaceSymbol error: ${err.message}`);
+          return [];
+        }
+      },
+    }),
+    vscode.languages.registerSignatureHelpProvider(
+      { language: "cappu", scheme: "file" },
+      {
+        async provideSignatureHelp(doc, position, _token, context) {
+          if (!activeClient) {
+            return null;
+          }
+          try {
+            const help = await activeClient.signatureHelp(
+              doc.uri.toString(),
+              position.line,
+              position.character,
+              context ? context.triggerCharacter : undefined
+            );
+            return toVsCodeSignatureHelp(help);
+          } catch (err) {
+            outputChannel.appendLine(`signatureHelp error: ${err.message}`);
+            return null;
+          }
+        },
+      },
+      "(",
+      ","
     ),
     vscode.commands.registerCommand("cappu.restartServer", () => restartClient(context)),
     vscode.workspace.onDidChangeConfiguration((event) => {
