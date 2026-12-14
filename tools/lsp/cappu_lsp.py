@@ -314,7 +314,7 @@ def _tokenize_cappu(raw: bytes) -> list[tuple[str, int, int, int]]:
             tokens.append((raw[i:i + 2].decode("ascii"), i, i + 2, brace_depth))
             i += 2
             continue
-        if b in (ord("="), ord(":"), ord("<"), ord(">"), ord("("), ord(")"), ord(",")):
+        if b in (ord("="), ord(":"), ord("<"), ord(">"), ord("("), ord(")"), ord(","), ord(".")):
             tokens.append((chr(b), i, i + 1, brace_depth))
             i += 1
             continue
@@ -786,6 +786,97 @@ def _symbol_kind_to_completion_kind(sym_kind: int) -> int:
     return COMPLETION_KIND_STRUCT
 
 
+def call_context_at_offset(raw: bytes, byte_offset: int) -> tuple[str | None, str, int] | None:
+    """Return `(qualifier, fn_name, active_param_index)` for the innermost enclosing call at `byte_offset`."""
+    prefix_raw = raw[:max(0, min(byte_offset, len(raw)))]
+    tokens = _tokenize_cappu(prefix_raw)
+    if not tokens:
+        return None
+
+    def _is_ident(tok_text: str) -> bool:
+        return bool(tok_text) and (tok_text[0].isalpha() or tok_text[0] == "_")
+
+    # Stack entries: [qualifier_or_None, fn_name_or_None, comma_count, angle_depth, brace_depth]
+    stack: list[list[Any]] = []
+    for i, (tok, _s, _e, _depth) in enumerate(tokens):
+        if tok == "(":
+            qual: str | None = None
+            fn_name: str | None = None
+            if (
+                i > 0
+                and _is_ident(tokens[i - 1][0])
+                and tokens[i - 1][0] not in CAPPU_KEYWORDS
+                and not (i >= 2 and tokens[i - 2][0] == ".")
+            ):
+                fn_name = tokens[i - 1][0]
+                if i >= 3 and tokens[i - 2][0] == "::" and _is_ident(tokens[i - 3][0]):
+                    qual = tokens[i - 3][0]
+            stack.append([qual, fn_name, 0, 0, 0])
+        elif tok == ")":
+            if stack:
+                stack.pop()
+        elif tok == "{":
+            if stack:
+                stack[-1][4] += 1
+        elif tok == "}":
+            if stack and stack[-1][4] > 0:
+                stack[-1][4] -= 1
+            else:
+                stack.clear()
+        elif tok == "<" and stack and stack[-1][4] == 0:
+            if i > 0 and tokens[i - 1][0] == "::":
+                stack[-1][3] += 1
+        elif tok == ">" and stack and stack[-1][3] > 0:
+            stack[-1][3] -= 1
+        elif tok == "," and stack and stack[-1][3] == 0 and stack[-1][4] == 0:
+            stack[-1][2] += 1
+        elif tok == ";":
+            # Don't cross statement boundaries when tracking call arguments.
+            stack.clear()
+
+    for frame in reversed(stack):
+        if frame[1] is not None:
+            return (frame[0], frame[1], frame[2])
+    return None
+
+
+def parse_fn_parameters(signature: str) -> list[str]:
+    """Extract parameter strings from a normalized function signature header."""
+    open_idx = signature.find("(")
+    if open_idx == -1:
+        return []
+    params: list[str] = []
+    depth_paren = 0
+    depth_angle = 0
+    depth_brace = 0
+    cur_start = open_idx + 1
+    for i in range(open_idx + 1, len(signature)):
+        ch = signature[i]
+        if ch == "(":
+            depth_paren += 1
+        elif ch == ")":
+            if depth_paren == 0 and depth_angle == 0 and depth_brace == 0:
+                piece = signature[cur_start:i].strip()
+                if piece:
+                    params.append(piece)
+                return params
+            depth_paren = max(0, depth_paren - 1)
+        elif ch == "<":
+            depth_angle += 1
+        elif ch == ">":
+            depth_angle = max(0, depth_angle - 1)
+        elif ch == "{":
+            depth_brace += 1
+        elif ch == "}":
+            depth_brace = max(0, depth_brace - 1)
+        elif ch == "," and depth_paren == 0 and depth_angle == 0 and depth_brace == 0:
+            piece = signature[cur_start:i].strip()
+            if piece:
+                params.append(piece)
+            cur_start = i + 1
+    return params
+
+
 @dataclass
 class CheckResult:
     ok: bool
@@ -922,6 +1013,7 @@ class CappuLspServer:
         self.shutdown_requested = False
         self.exit_code: int | None = None
         self.documents: dict[str, DocumentState] = {}
+        self.workspace_roots: list[Path] = []
         self._generations: dict[str, int] = {}
         self._workers: list[threading.Thread] = []
 
@@ -1080,6 +1172,7 @@ class CappuLspServer:
 
         if method == "initialize":
             self.position_encoding = self._negotiate_encoding(params)
+            self.workspace_roots = self._extract_workspace_roots(params)
             self.initialized = True
             self._send({
                 "jsonrpc": "2.0",
@@ -1098,10 +1191,15 @@ class CappuLspServer:
                         "completionProvider": {
                             "triggerCharacters": [":"],
                         },
+                        "referencesProvider": True,
+                        "workspaceSymbolProvider": True,
+                        "signatureHelpProvider": {
+                            "triggerCharacters": ["(", ","],
+                        },
                     },
                     "serverInfo": {
                         "name": "cappu-lsp",
-                        "version": "0.2.0",
+                        "version": "0.3.0",
                     },
                 },
             })
@@ -1245,6 +1343,30 @@ class CappuLspServer:
             uri = td.get("uri")
             position = params.get("position") or {}
             result = self._handle_completion(uri, position)
+            self._send({"jsonrpc": "2.0", "id": msg_id, "result": result})
+            return
+
+        if method == "textDocument/references":
+            td = params.get("textDocument") or {}
+            uri = td.get("uri")
+            position = params.get("position") or {}
+            ctx = params.get("context") or {}
+            include_decl = bool(ctx.get("includeDeclaration", True))
+            result = self._handle_references(uri, position, include_decl)
+            self._send({"jsonrpc": "2.0", "id": msg_id, "result": result})
+            return
+
+        if method == "workspace/symbol":
+            query = params.get("query") or ""
+            result = self._handle_workspace_symbol(query if isinstance(query, str) else "")
+            self._send({"jsonrpc": "2.0", "id": msg_id, "result": result})
+            return
+
+        if method == "textDocument/signatureHelp":
+            td = params.get("textDocument") or {}
+            uri = td.get("uri")
+            position = params.get("position") or {}
+            result = self._handle_signature_help(uri, position)
             self._send({"jsonrpc": "2.0", "id": msg_id, "result": result})
             return
 
@@ -1524,6 +1646,275 @@ class CappuLspServer:
             items.append({"label": kw, "kind": COMPLETION_KIND_KEYWORD})
 
         return items
+
+    def _extract_workspace_roots(self, params: dict[str, Any]) -> list[Path]:
+        roots: list[Path] = []
+        seen: set[Path] = set()
+        folders = params.get("workspaceFolders")
+        if isinstance(folders, list):
+            for entry in folders:
+                if isinstance(entry, dict) and isinstance(entry.get("uri"), str):
+                    p = uri_to_path(entry["uri"])
+                    if p is not None:
+                        rp = p.resolve()
+                        if rp not in seen:
+                            seen.add(rp)
+                            roots.append(rp)
+        root_uri = params.get("rootUri")
+        if isinstance(root_uri, str):
+            p = uri_to_path(root_uri)
+            if p is not None:
+                rp = p.resolve()
+                if rp not in seen:
+                    seen.add(rp)
+                    roots.append(rp)
+        root_path = params.get("rootPath")
+        if isinstance(root_path, str) and root_path:
+            rp = Path(root_path).resolve()
+            if rp not in seen:
+                seen.add(rp)
+                roots.append(rp)
+        return roots
+
+    def _collect_workspace_files(self, anchor_path: Path | None = None) -> dict[Path, str]:
+        """Return `{resolved_file_path: module_label}` across workspace manifests and open documents."""
+        files: dict[Path, str] = {}
+        manifests: list[Path] = []
+        seen_manifests: set[Path] = set()
+
+        def _add_manifest(mpath: Path) -> None:
+            if _is_link_or_junction(mpath) or not mpath.is_file():
+                return
+            rm = mpath.resolve()
+            if rm not in seen_manifests:
+                seen_manifests.add(rm)
+                manifests.append(rm)
+
+        if anchor_path is not None:
+            target = find_check_target(anchor_path)
+            if target.name == "cappu.toml":
+                _add_manifest(target)
+
+        with self._lock:
+            open_docs = list(self.documents.values())
+            roots = list(self.workspace_roots)
+
+        for doc in open_docs:
+            if doc.path is not None:
+                target = find_check_target(doc.path)
+                if target.name == "cappu.toml":
+                    _add_manifest(target)
+
+        for root in roots:
+            if _is_link_or_junction(root) or not root.is_dir():
+                continue
+            _add_manifest(root / "cappu.toml")
+            try:
+                children = sorted(root.iterdir(), key=lambda p: p.name)
+            except OSError:
+                children = []
+            for child in children:
+                if child.name.startswith(".") or _is_link_or_junction(child) or not child.is_dir():
+                    continue
+                _add_manifest(child / "cappu.toml")
+
+        for mpath in manifests:
+            mods = resolve_project_modules(mpath)
+            for (origin, mod_path), fpath in mods.items():
+                rf = fpath.resolve()
+                if rf not in files:
+                    files[rf] = f"{origin}::{mod_path}"
+
+        for doc in open_docs:
+            if doc.path is not None:
+                rf = doc.path.resolve()
+                if rf not in files:
+                    files[rf] = doc.path.name
+
+        if anchor_path is not None:
+            ra = anchor_path.resolve()
+            if ra not in files and anchor_path.is_file():
+                files[ra] = anchor_path.name
+
+        return files
+
+    def _handle_references(
+        self,
+        uri: Any,
+        position: dict[str, Any],
+        include_declaration: bool,
+    ) -> list[dict[str, Any]]:
+        with self._lock:
+            encoding = self.position_encoding
+        target_path, target_text, decl, _span, _label = self._resolve_symbol_at(uri, position)
+        if target_path is None or decl is None:
+            return []
+        target_resolved = target_path.resolve()
+        target_uri = path_to_uri(target_resolved)
+        results: list[tuple[str, int, int, dict[str, Any]]] = []
+        seen_locs: set[tuple[str, int, int]] = set()
+
+        def _add_ref(ref_uri: str, raw: bytes, s_b: int, e_b: int) -> None:
+            if not include_declaration and ref_uri == target_uri and s_b == decl.name_start and e_b == decl.name_end:
+                return
+            key = (ref_uri, s_b, e_b)
+            if key in seen_locs:
+                return
+            seen_locs.add(key)
+            start_pos = utf8_bytes_offset_to_position(raw, s_b, encoding)
+            end_pos = utf8_bytes_offset_to_position(raw, e_b, encoding)
+            results.append((
+                ref_uri,
+                start_pos["line"],
+                start_pos["character"],
+                {"uri": ref_uri, "range": {"start": start_pos, "end": end_pos}},
+            ))
+
+        def _is_unqualified_symbol_ref(toks: list[tuple[str, int, int, int]], idx: int) -> bool:
+            if idx > 0 and toks[idx - 1][0] in ("::", "."):
+                return False
+            if idx + 1 < len(toks) and toks[idx + 1][0] == ":":
+                return False
+            return True
+
+        # Always scan defining file for unqualified references (skipping `other::name`,
+        # `.field` projections, and `field:` declarations/literals).
+        target_raw = target_text.encode("utf-8")
+        target_tokens = _tokenize_cappu(target_raw)
+        for idx, (tok, s_b, e_b, _depth) in enumerate(target_tokens):
+            if tok != decl.name:
+                continue
+            if not _is_unqualified_symbol_ref(target_tokens, idx):
+                continue
+            _add_ref(target_uri, target_raw, s_b, e_b)
+
+        # If `pub`, scan other workspace / project files that import `target_resolved`.
+        if decl.is_pub:
+            _cur_text, cur_path, _enc = self._read_document(uri)
+            candidates = self._collect_workspace_files(cur_path or target_resolved)
+            for fpath in sorted(candidates.keys()):
+                if fpath == target_resolved:
+                    continue
+                ftext = self._read_path_text(fpath)
+                if not ftext:
+                    continue
+                mod_imports, item_imports = extract_imports(ftext)
+                fmods = self._project_modules_for(fpath)
+                matching_aliases: set[str] = set()
+                for imp in mod_imports:
+                    mf = fmods.get((imp.origin, imp.module_path))
+                    if mf is not None and mf.resolve() == target_resolved:
+                        matching_aliases.add(imp.alias)
+                matching_locals: set[str] = set()
+                fraw = ftext.encode("utf-8")
+                furi = path_to_uri(fpath)
+                for item in item_imports:
+                    mf = fmods.get((item.origin, item.module_path))
+                    if mf is not None and mf.resolve() == target_resolved and item.orig_name == decl.name:
+                        matching_locals.add(item.local_name)
+                        _add_ref(furi, fraw, item.orig_start, item.orig_end)
+                        if item.local_name != item.orig_name:
+                            _add_ref(furi, fraw, item.local_start, item.local_end)
+                if not matching_aliases and not matching_locals:
+                    continue
+                ftokens = _tokenize_cappu(fraw)
+                for idx, (tok, s_b, e_b, _depth) in enumerate(ftokens):
+                    if tok == decl.name and idx >= 2 and ftokens[idx - 1][0] == "::" and ftokens[idx - 2][0] in matching_aliases:
+                        _add_ref(furi, fraw, s_b, e_b)
+                    elif tok in matching_locals and _is_unqualified_symbol_ref(ftokens, idx):
+                        _add_ref(furi, fraw, s_b, e_b)
+
+        results.sort(key=lambda item: (item[0], item[1], item[2]))
+        return [item[3] for item in results]
+
+    def _handle_workspace_symbol(self, query: str) -> list[dict[str, Any]]:
+        with self._lock:
+            encoding = self.position_encoding
+        needle = query.lower()
+        files = self._collect_workspace_files()
+        symbols: list[dict[str, Any]] = []
+        for fpath in sorted(files.keys()):
+            label = files[fpath]
+            text = self._read_path_text(fpath)
+            if not text:
+                continue
+            raw = text.encode("utf-8")
+            furi = path_to_uri(fpath)
+            for d in extract_declarations(text):
+                if needle and needle not in d.name.lower():
+                    continue
+                symbols.append({
+                    "name": d.name,
+                    "kind": d.kind,
+                    "containerName": label,
+                    "location": {
+                        "uri": furi,
+                        "range": {
+                            "start": utf8_bytes_offset_to_position(raw, d.name_start, encoding),
+                            "end": utf8_bytes_offset_to_position(raw, d.name_end, encoding),
+                        },
+                    },
+                })
+                if len(symbols) >= 200:
+                    return symbols
+        return symbols
+
+    def _handle_signature_help(self, uri: Any, position: dict[str, Any]) -> dict[str, Any] | None:
+        text, file_path, encoding = self._read_document(uri)
+        if not text:
+            return None
+        raw = text.encode("utf-8")
+        offset = lsp_position_to_utf8_byte_offset(raw, position, encoding)
+        call_ctx = call_context_at_offset(raw, offset)
+        if call_ctx is None:
+            return None
+        qualifier, fn_name, active_param = call_ctx
+        mod_imports, item_imports = extract_imports(text)
+        project_modules = self._project_modules_for(file_path)
+
+        target_decl: DeclarationInfo | None = None
+        if qualifier is not None:
+            for imp in mod_imports:
+                if imp.alias == qualifier:
+                    mod_file = project_modules.get((imp.origin, imp.module_path))
+                    if mod_file is not None:
+                        for d in extract_declarations(self._read_path_text(mod_file)):
+                            if d.name == fn_name and d.keyword == "fn" and d.is_pub:
+                                target_decl = d
+                                break
+                    if target_decl is not None:
+                        break
+        else:
+            for d in extract_declarations(text):
+                if d.name == fn_name and d.keyword == "fn":
+                    target_decl = d
+                    break
+            if target_decl is None:
+                for item in item_imports:
+                    if item.local_name == fn_name:
+                        mod_file = project_modules.get((item.origin, item.module_path))
+                        if mod_file is not None:
+                            for d in extract_declarations(self._read_path_text(mod_file)):
+                                if d.name == item.orig_name and d.keyword == "fn" and d.is_pub:
+                                    target_decl = d
+                                    break
+                        if target_decl is not None:
+                            break
+
+        if target_decl is None:
+            return None
+        params_list = parse_fn_parameters(target_decl.signature)
+        sig_obj: dict[str, Any] = {
+            "label": target_decl.signature,
+            "parameters": [{"label": p} for p in params_list],
+        }
+        if target_decl.doc:
+            sig_obj["documentation"] = {"kind": "markdown", "value": target_decl.doc}
+        return {
+            "signatures": [sig_obj],
+            "activeSignature": 0,
+            "activeParameter": min(active_param, max(0, len(params_list) - 1)) if params_list else 0,
+        }
 
 
 def read_lsp_message(stream: Any) -> dict[str, Any] | None:

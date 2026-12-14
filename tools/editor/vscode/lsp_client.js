@@ -308,6 +308,42 @@ class CappuLspClient {
     return [];
   }
 
+  async references(uri, line, character, includeDeclaration = true) {
+    if (!this._initialized) {
+      return [];
+    }
+    const result = await this.sendRequest("textDocument/references", {
+      textDocument: { uri },
+      position: { line, character },
+      context: { includeDeclaration: Boolean(includeDeclaration) },
+    });
+    return Array.isArray(result) ? result : [];
+  }
+
+  async workspaceSymbols(query) {
+    if (!this._initialized) {
+      return [];
+    }
+    const result = await this.sendRequest("workspace/symbol", {
+      query: typeof query === "string" ? query : "",
+    });
+    return Array.isArray(result) ? result : [];
+  }
+
+  async signatureHelp(uri, line, character, triggerCharacter) {
+    if (!this._initialized) {
+      return null;
+    }
+    const params = {
+      textDocument: { uri },
+      position: { line, character },
+    };
+    if (triggerCharacter) {
+      params.context = { triggerKind: 2, triggerCharacter, isRetrigger: false };
+    }
+    return this.sendRequest("textDocument/signatureHelp", params);
+  }
+
   async stop() {
     this._stopping = true;
     const proc = this._proc;
