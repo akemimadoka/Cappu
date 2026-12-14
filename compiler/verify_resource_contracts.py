@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_resource_storage as storage
 from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
+from compiler.verify_query_batch import vm_queries
 
 FIXTURES=ROOT/'compiler/fixtures/resource-cleanup/contracts.json'
 NONE={'None':True};RANGE=dict(start=0,count=0)
@@ -123,12 +124,22 @@ def accept(recorder,compiler,cc,result):
         result['query'+key]=dict(c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(copied))
     data=protocol.decode(FIXTURES.read_text(encoding='utf8'));probes=data['probes']
     require([p['id'] for p in probes]==['leaves-256','leaves-257','path-128','path-129','copy-dag-100','unsupported-target','wrong-body-identity'],'missing contract bound controls')
+    prepared=[]
     for case in [*fixtures(),*probes]:
         compact=case in probes;key='32' if case['bits']==32 else ('wide' if compact else '64')
-        folder=root/case['id'];folder.mkdir();source=folder/'input.cappu';source.write_bytes(case['source'].encode());manifest,copied=programs[key];outputs=[]
+        folder=root/case['id'];folder.mkdir();source=folder/'input.cappu';source.write_bytes(case['source'].encode())
+        prepared.append((case,compact,key,source))
+    vm_outputs={}
+    for key,(manifest,_) in programs.items():
+        group=[entry for entry in prepared if entry[2]==key]
+        outputs=vm_queries(recorder,compiler,manifest,standalone,
+                            [['--input',source,'--fuel','50000000'] for _,_,_,source in group])
+        for (case,_,_,_),raw in zip(group,outputs):vm_outputs[case['id']]=raw
+    for case,compact,key,source in prepared:
+        manifest,copied=programs[key];outputs=[]
         for mode in ('vm','native'):
             cmd=[compiler,'run',manifest] if mode=='vm' else [copied]
-            out=recorder.run([*cmd,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''} if mode=='native' else None)
+            out=vm_outputs[case['id']] if mode=='vm' else recorder.run([*cmd,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''})
             observed=check(case,out,compact);outputs.append(protocol.decode(out))
             if mode=='native' and not compact and observed is not None:
                 result['scalar_mutations']+=negative_controls(case,observed)
