@@ -1039,6 +1039,26 @@ fn receivers(c: &mut Context, program: &bind::Types) -> bool {
     }
     return true;
 }
+// Binding mutability does not grant write permission through an inferred
+// reference descriptor. Only direct exclusive parameters are open for now.
+fn reference_write_boundary(c: &mut Context, program: &bind::Types) -> bool {
+    if !c.references { return true; }
+    let mut i = 0usize;
+    while i < bind::statement_count(program) {
+        let s = bind::statement(program, i);
+        if s.kind == 9 { match s.then_block {
+            Some(target) => {
+                let mut root = vec_get_copy(&c.data.nodes, target);
+                while root.kind == 9 || root.kind == 16 { root = vec_get_copy(&c.data.nodes, root.left); }
+                let ty = bind::type_info(program, root.type_id);
+                if root.kind == 7 && (ty.kind == 4 || ty.kind == 5) { return fail(c, 10, root.start); }
+            },
+            None => { return fail(c, 9, s.byte_offset); },
+        }; }
+        i = i + 1;
+    }
+    return true;
+}
 fn check_data(program: &bind::Types, bits: u8, references: bool) -> result::Result<Data, Failure> {
     // A complete descriptor identity does not prove any borrowed path, alias
     // permission, or call effect. Guard the explicit model factory as well.
@@ -1094,7 +1114,7 @@ fn check_data(program: &bind::Types, bits: u8, references: bool) -> result::Resu
     if bind::match_count(program) != 0 {
         if !normal_shape(&mut c, program) || !flow(&mut c, program) { return result::err(c.error); }
     }
-    if !receivers(&mut c, program) { return result::err(c.error); }
+    if !reference_write_boundary(&mut c, program) || !receivers(&mut c, program) { return result::err(c.error); }
     i = 0;
     while i < vec_len(&c.data.matches) {
         let m = vec_get_copy(&c.data.matches, i); let root = representative(&mut c, m.expression);
