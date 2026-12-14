@@ -13,6 +13,7 @@ ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
+from compiler.verify_query_batch import vm_queries
 
 FIXTURES=ROOT/'compiler/fixtures/resource-cleanup/moves.json'
 NONE={'None':True}
@@ -110,11 +111,17 @@ def accept(recorder,compiler,cc,result):
     result['query']=dict(c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(copied))
     probes=protocol.decode(FIXTURES.read_text(encoding='utf8'))['probes']
     require([p['id'] for p in probes]==['witness-capacity'],'missing state witness bound probe')
+    prepared=[]
     for case in [*fixtures(),*probes]:
-        folder=root/case['id'];folder.mkdir();source=folder/'input.bin';source.write_bytes(encode(case));outputs=[]
+        folder=root/case['id'];folder.mkdir();source=folder/'input.bin';source.write_bytes(encode(case))
+        prepared.append((case,source))
+    vm_outputs=vm_queries(recorder,compiler,manifest,standalone,
+                          [['--input',source,'--fuel','50000000'] for _,source in prepared])
+    for (case,source),vm_raw in zip(prepared,vm_outputs):
+        outputs=[]
         for mode in ('vm','native'):
             cmd=[compiler,'run',manifest] if mode=='vm' else [copied]
-            out=recorder.run([*cmd,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''} if mode=='native' else None)
+            out=vm_raw if mode=='vm' else recorder.run([*cmd,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''})
             value=check(case,out);outputs.append(protocol.decode(out))
             if mode=='native':result['mutations']+=negative_controls(case,value)
         require(protocol.exact(outputs[0],outputs[1]),'VM/native moves differ')

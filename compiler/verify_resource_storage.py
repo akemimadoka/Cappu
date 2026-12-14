@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:
 from compiler import verify_scalar_reference as protocol
 from compiler import verify_resource_typing as typing
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
+from compiler.verify_query_batch import vm_queries
 
 FIXTURES = ROOT / 'compiler/fixtures/resource-cleanup/storage.json'
 NONE = {'None': True}
@@ -212,12 +213,22 @@ def accept(recorder, compiler, cc, result):
         programs[key]=(manifest,copied)
         result['query'+key]=dict(c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(copied))
     wide_case=protocol.decode(FIXTURES.read_text(encoding='utf8'))['wide']
+    prepared=[]
     for case in [*fixtures(),wide_case]:
         folder=root/case['id']; folder.mkdir(); source=folder/'input.cappu'; source.write_text(case['source'],encoding='utf8')
-        wide=case['id']=='storage-wide'; manifest,copied=programs['wide' if wide else str(case['bits'])]; outputs=[]
+        wide=case['id']=='storage-wide';key='wide' if wide else str(case['bits'])
+        prepared.append((case,folder,source,wide,key))
+    vm_outputs={}
+    for key,(manifest,_) in programs.items():
+        group=[entry for entry in prepared if entry[4]==key]
+        outputs=vm_queries(recorder,compiler,manifest,standalone,
+                            [['--input',source,'--fuel','50000000'] for _,_,source,_,_ in group])
+        for (case,_,_,_,_),raw in zip(group,outputs):vm_outputs[case['id']]=raw
+    for case,folder,source,wide,key in prepared:
+        manifest,copied=programs[key];outputs=[]
         for mode in ('vm','native'):
             cmd=[compiler,'run',manifest] if mode=='vm' else [copied]
-            out=recorder.run([*cmd,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''} if mode=='native' else None)
+            out=vm_outputs[case['id']] if mode=='vm' else recorder.run([*cmd,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''})
             data=check(case,out,wide=wide); outputs.append(protocol.decode(out))
             if mode=='native' and not wide and data is not None:
                 result['scalar_mutations']+=negative_controls(case,data)
@@ -235,12 +246,21 @@ def accept(recorder, compiler, cc, result):
                 cmd=[compiler,'run',manifest] if mode=='vm' else [copied]
                 check(bounded,recorder.run([*cmd,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''} if mode=='native' else None))
             result['observer_capacity']='explicitly-rejected-production-accepted'
+    prepared=[]
     for case in typing.fixtures():
         folder=root/('overlap-'+case['id']);folder.mkdir();source=folder/'input.cappu';source.write_text(case['source'],encoding='utf8')
+        prepared.append((case,source))
+    vm_outputs={}
+    for key in ('64','32'):
+        manifest,_=programs[key];group=[entry for entry in prepared if str(entry[0]['bits'])==key]
+        outputs=vm_queries(recorder,compiler,manifest,standalone,
+                            [['--input',source,'--fuel','50000000'] for _,source in group])
+        for (case,_),raw in zip(group,outputs):vm_outputs[case['id']]=raw
+    for case,source in prepared:
         manifest,copied=programs[str(case['bits'])];outputs=[]
         for mode in ('vm','native'):
             cmd=[compiler,'run',manifest] if mode=='vm' else [copied]
-            out=recorder.run([*cmd,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''} if mode=='native' else None)
+            out=vm_outputs[case['id']] if mode=='vm' else recorder.run([*cmd,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''})
             check_typing_overlap(case,out);outputs.append(protocol.decode(out))
         require(protocol.exact(outputs[0],outputs[1]),'VM/native storage overlap differs')
         result['overlap'].append(dict(id=case['id'],status='passed',source_sha256=digest(source)))
