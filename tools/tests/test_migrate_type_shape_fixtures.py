@@ -1,7 +1,9 @@
 """D065 fixture migration: path patterns, position mapping, audit and side tables."""
 import hashlib
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from tools import migrate_type_shape_fixtures as fixtures
@@ -101,6 +103,47 @@ class SideTableTests(unittest.TestCase):
         row = {'phase': 1, 'byte_offset': source.index('bad')}
         fixtures.map_entry(row, [fixtures.parse_pattern('byte_offset')], omap, 'T')
         self.assertEqual(row, {'phase': 1, 'byte_offset': case['source'].index('bad')})
+
+    def run_cli(self, root, *only):
+        argv = ['--cappu', 'cappu', '--write']
+        for rel in only:
+            argv += ['--only', rel]
+        with mock.patch.object(shapes, 'locate', lexical_locate), mock.patch.object(fixtures, 'FIXTURES', root), \
+                mock.patch('builtins.print'):
+            return fixtures.main(argv)
+
+    def write_fixtures(self, root):
+        source = 'struct P{x:i32}fn main(){bad}'
+        (root / 'aggregate-layout').mkdir()
+        files = {
+            'aggregate-layout/cases.json': {'cases': [{'id': 'C1', 'source': source, 'expected': {'byte_offset': 0}}]},
+            'aggregate-layout/ir.json': {'rejections': {'C1': {'byte_offset': source.index('bad')}}, 'cases': []},
+        }
+        for rel, data in files.items():
+            (root / rel).write_bytes((json.dumps(data, indent=2) + '\n').encode('utf-8'))
+        return source
+
+    def test_cli_migrates_side_tables_and_reruns_as_no_op(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.write_fixtures(root)
+            # The holder is listed first; owners still run before it.
+            self.run_cli(root, 'aggregate-layout/ir.json', 'aggregate-layout/cases.json')
+            new = json.loads((root / 'aggregate-layout/cases.json').read_text(encoding='utf-8'))['cases'][0]['source']
+            self.assertEqual(new, 'type P = {x:i32};fn main(){bad}')
+            ir = json.loads((root / 'aggregate-layout/ir.json').read_text(encoding='utf-8'))
+            self.assertEqual(ir['rejections']['C1']['byte_offset'], new.index('bad'))
+            before = {p: p.read_bytes() for p in root.rglob('*.json')}
+            # Rerun with an owner that has nothing left to rewrite: no error, no change.
+            self.assertEqual(self.run_cli(root, 'aggregate-layout/cases.json', 'aggregate-layout/ir.json'), 0)
+            self.assertEqual({p: p.read_bytes() for p in root.rglob('*.json')}, before)
+
+    def test_cli_reports_a_missing_owner(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.write_fixtures(root)
+            with self.assertRaisesRegex(ValueError, 'needs aggregate-layout/cases.json'):
+                self.run_cli(root, 'aggregate-layout/ir.json')
 
     def test_side_tables_name_known_owners(self):
         for rel, tables in fixtures.SIDE_TABLES.items():
