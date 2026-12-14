@@ -1029,6 +1029,136 @@ class NavigationAndCompletionTests(unittest.TestCase):
             self.assertIsNotNone(sig_outer)
             self.assertEqual(sig_outer["activeParameter"], 2)
 
+    def test_references_excludes_field_decl_literal_and_projection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "src"
+            src.mkdir()
+            (root / "cappu.toml").write_text('[package]\nname = "app"\n', encoding="utf-8")
+            lib_text = (
+                "pub fn len() -> usize { return 0; }\n"
+                "type P = { len: usize };\n"
+                "fn main() -> usize {\n"
+                "    let p = P { len: 1 };\n"
+                "    let q = p.len;\n"
+                "    let r = len();\n"
+                "    return q + r;\n"
+                "}\n"
+            )
+            lib_path = src / "lib.cappu"
+            lib_path.write_text(lib_text, encoding="utf-8")
+            lib_uri = cappu_lsp.path_to_uri(lib_path)
+
+            user_text = (
+                "import root::lib::{len};\n"
+                "type Q = { len: usize };\n"
+                "fn use_it() -> usize {\n"
+                "    let q = Q { len: 2 };\n"
+                "    return q.len + len();\n"
+                "}\n"
+            )
+            user_path = src / "user.cappu"
+            user_path.write_text(user_text, encoding="utf-8")
+            user_uri = cappu_lsp.path_to_uri(user_path)
+
+            sent: list[dict] = []
+            srv = cappu_lsp.CappuLspServer(
+                ["fake-cappu"],
+                sent.append,
+                check_runner=lambda _c, _t: cappu_lsp.CheckResult(
+                    ok=True, report={"schema_version": 1, "status": "ok", "category": "ok", "exit_code": 0, "diagnostics": []}
+                ),
+                async_checks=False,
+            )
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"rootUri": cappu_lsp.path_to_uri(root)},
+            })
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {"textDocument": {"uri": lib_uri, "version": 1, "text": lib_text}},
+            })
+            sent.clear()
+            len_col = lib_text.splitlines()[0].index("len") + 1
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "textDocument/references",
+                "params": {
+                    "textDocument": {"uri": lib_uri},
+                    "position": {"line": 0, "character": len_col},
+                    "context": {"includeDeclaration": True},
+                },
+            })
+            refs = sent[-1]["result"]
+            # Expect only: lib.cappu decl (line 0) + call `len()` (line 5),
+            # and user.cappu import `{len}` (line 0) + call `len()` (line 4).
+            lib_lines = [r["range"]["start"]["line"] for r in refs if r["uri"] == lib_uri]
+            user_lines = [r["range"]["start"]["line"] for r in refs if r["uri"] == user_uri]
+            self.assertEqual(lib_lines, [0, 5])
+            self.assertEqual(user_lines, [0, 4])
+
+    def test_signature_help_handles_struct_literal_and_less_than_comparison(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = (
+                "type P = { x: i32, y: i32 };\n"
+                "fn take(p: P, flag: bool, n: i32) -> i32 { return n; }\n"
+                "fn main() -> i32 {\n"
+                "    let r1 = take(P { x: 1, y: 2 }, a < b, 3);\n"
+                "    return r1;\n"
+                "}\n"
+            )
+            fpath = root / "main.cappu"
+            fpath.write_text(text, encoding="utf-8")
+            furi = cappu_lsp.path_to_uri(fpath)
+
+            sent: list[dict] = []
+            srv = cappu_lsp.CappuLspServer(
+                ["fake-cappu"],
+                sent.append,
+                check_runner=lambda _c, _t: cappu_lsp.CheckResult(
+                    ok=True, report={"schema_version": 1, "status": "ok", "category": "ok", "exit_code": 0, "diagnostics": []}
+                ),
+                async_checks=False,
+            )
+            srv.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {"textDocument": {"uri": furi, "version": 1, "text": text}},
+            })
+
+            line3 = text.splitlines()[3]
+            # Cursor after `P { x: 1, y: 2 }, ` -> activeParameter == 1
+            col_arg1 = line3.index("a < b")
+            sent.clear()
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "textDocument/signatureHelp",
+                "params": {"textDocument": {"uri": furi}, "position": {"line": 3, "character": col_arg1}},
+            })
+            sig1 = sent[-1]["result"]
+            self.assertIsNotNone(sig1)
+            self.assertEqual(sig1["activeParameter"], 1)
+
+            # Cursor after `a < b, ` -> activeParameter == 2 (not swallowed as generic `<`)
+            col_arg2 = line3.index(", 3)") + 2
+            sent.clear()
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "textDocument/signatureHelp",
+                "params": {"textDocument": {"uri": furi}, "position": {"line": 3, "character": col_arg2}},
+            })
+            sig2 = sent[-1]["result"]
+            self.assertIsNotNone(sig2)
+            self.assertEqual(sig2["activeParameter"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

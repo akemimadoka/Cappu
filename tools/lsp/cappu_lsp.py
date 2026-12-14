@@ -314,7 +314,7 @@ def _tokenize_cappu(raw: bytes) -> list[tuple[str, int, int, int]]:
             tokens.append((raw[i:i + 2].decode("ascii"), i, i + 2, brace_depth))
             i += 2
             continue
-        if b in (ord("="), ord(":"), ord("<"), ord(">"), ord("("), ord(")"), ord(",")):
+        if b in (ord("="), ord(":"), ord("<"), ord(">"), ord("("), ord(")"), ord(","), ord(".")):
             tokens.append((chr(b), i, i + 1, brace_depth))
             i += 1
             continue
@@ -796,28 +796,42 @@ def call_context_at_offset(raw: bytes, byte_offset: int) -> tuple[str | None, st
     def _is_ident(tok_text: str) -> bool:
         return bool(tok_text) and (tok_text[0].isalpha() or tok_text[0] == "_")
 
-    # Stack entries: [qualifier_or_None, fn_name_or_None, comma_count, angle_depth]
+    # Stack entries: [qualifier_or_None, fn_name_or_None, comma_count, angle_depth, brace_depth]
     stack: list[list[Any]] = []
     for i, (tok, _s, _e, _depth) in enumerate(tokens):
         if tok == "(":
             qual: str | None = None
             fn_name: str | None = None
-            if i > 0 and _is_ident(tokens[i - 1][0]) and tokens[i - 1][0] not in CAPPU_KEYWORDS:
+            if (
+                i > 0
+                and _is_ident(tokens[i - 1][0])
+                and tokens[i - 1][0] not in CAPPU_KEYWORDS
+                and not (i >= 2 and tokens[i - 2][0] == ".")
+            ):
                 fn_name = tokens[i - 1][0]
                 if i >= 3 and tokens[i - 2][0] == "::" and _is_ident(tokens[i - 3][0]):
                     qual = tokens[i - 3][0]
-            stack.append([qual, fn_name, 0, 0])
+            stack.append([qual, fn_name, 0, 0, 0])
         elif tok == ")":
             if stack:
                 stack.pop()
-        elif tok == "<" and stack:
-            stack[-1][3] += 1
+        elif tok == "{":
+            if stack:
+                stack[-1][4] += 1
+        elif tok == "}":
+            if stack and stack[-1][4] > 0:
+                stack[-1][4] -= 1
+            else:
+                stack.clear()
+        elif tok == "<" and stack and stack[-1][4] == 0:
+            if i > 0 and tokens[i - 1][0] == "::":
+                stack[-1][3] += 1
         elif tok == ">" and stack and stack[-1][3] > 0:
             stack[-1][3] -= 1
-        elif tok == "," and stack and stack[-1][3] == 0:
+        elif tok == "," and stack and stack[-1][3] == 0 and stack[-1][4] == 0:
             stack[-1][2] += 1
-        elif tok in ("{", "}", ";"):
-            # Don't cross statement/block boundaries when tracking call arguments.
+        elif tok == ";":
+            # Don't cross statement boundaries when tracking call arguments.
             stack.clear()
 
     for frame in reversed(stack):
@@ -1756,13 +1770,21 @@ class CappuLspServer:
                 {"uri": ref_uri, "range": {"start": start_pos, "end": end_pos}},
             ))
 
-        # Always scan defining file for unqualified references (skipping `other::name`).
+        def _is_unqualified_symbol_ref(toks: list[tuple[str, int, int, int]], idx: int) -> bool:
+            if idx > 0 and toks[idx - 1][0] in ("::", "."):
+                return False
+            if idx + 1 < len(toks) and toks[idx + 1][0] == ":":
+                return False
+            return True
+
+        # Always scan defining file for unqualified references (skipping `other::name`,
+        # `.field` projections, and `field:` declarations/literals).
         target_raw = target_text.encode("utf-8")
         target_tokens = _tokenize_cappu(target_raw)
         for idx, (tok, s_b, e_b, _depth) in enumerate(target_tokens):
             if tok != decl.name:
                 continue
-            if idx > 0 and target_tokens[idx - 1][0] == "::":
+            if not _is_unqualified_symbol_ref(target_tokens, idx):
                 continue
             _add_ref(target_uri, target_raw, s_b, e_b)
 
@@ -1799,7 +1821,7 @@ class CappuLspServer:
                 for idx, (tok, s_b, e_b, _depth) in enumerate(ftokens):
                     if tok == decl.name and idx >= 2 and ftokens[idx - 1][0] == "::" and ftokens[idx - 2][0] in matching_aliases:
                         _add_ref(furi, fraw, s_b, e_b)
-                    elif tok in matching_locals and not (idx > 0 and ftokens[idx - 1][0] == "::"):
+                    elif tok in matching_locals and _is_unqualified_symbol_ref(ftokens, idx):
                         _add_ref(furi, fraw, s_b, e_b)
 
         results.sort(key=lambda item: (item[0], item[1], item[2]))
