@@ -11,7 +11,7 @@ from compiler import verify_aggregate_reference as reference
 
 
 def sample():
-    source = b"struct P{x:i32,y:i32}fn main()->P{return P{y:2,x:1};}"
+    source = b"type P = {x:i32,y:i32};fn main()->P{return P{y:2,x:1};}"
 
     def token(text, begin=0, kind=1):
         at = source.index(text, begin)

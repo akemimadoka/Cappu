@@ -80,11 +80,11 @@ def driver(case):
         choose = "return count-1-at;" if order == "descending" else "return at;"
     return """import compiler::source as text;
 import compiler::typed as typed;
-struct Output {
+type Output = {
  phase:u8,code:u8,byte_offset:usize,functions:usize,nodes:usize,steps:usize,
  labels:usize,order_ok:bool,known_types:bool,
  t0:usize,t1:usize,t2:usize,t3:usize,t4:usize,t5:usize,t6:usize
-}
+};
 fn failed(phase:u8,code:u8,at:usize)->Output {
  return Output{phase:phase,code:code,byte_offset:at,functions:0,nodes:0,steps:0,
  labels:0,order_ok:false,known_types:false,t0:0,t1:0,t2:0,t3:0,t4:0,t5:0,t6:0};

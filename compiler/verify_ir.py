@@ -68,7 +68,7 @@ def driver():
     for i in range(64):fields.append(f'o{i}:usize');values.append(f'o{i}:origin(&p,{i})')
     return ('import compiler::ir as ir;import compiler::typed as typed;import compiler::source as text;'
             'import compiler::parser as parser;import compiler::lexer as lex;import compiler::bind as bind;import compiler::types as types;'
-            +''.join(helpers)+'struct Data{'+','.join(fields)+'}struct Output{data:Option<Data>,error:Option<typed::Diagnostic>}'
+            +''.join(helpers)+'type Data = {'+','.join(fields)+'};type Output = {data:Option<Data>,error:Option<typed::Diagnostic>};'
             'fn failed(code:u8)->Output{return Output{data:None,error:Some(typed::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             'fn main()->Output{let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failed(status);}'
             'match text::from_bytes(bytes){Err(_)=>{return failed(254);},Ok(source)=>{match ir::analyze(source,64){'

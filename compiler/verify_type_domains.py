@@ -47,9 +47,9 @@ def driver(cases):
     fields = ",".join(c["id"] + ":Observed" for c in cases)
     values = ",".join(c["id"] + ":observe(" + expression(c["expression"]) + ")" for c in cases)
     return ("import compiler::type_domain as d;"
-            "struct Observed{domain:d::Domain,resolved:Option<usize>,empty:bool,singleton:bool}"
+            "type Observed = {domain:d::Domain,resolved:Option<usize>,empty:bool,singleton:bool};"
             "fn observe(value:d::Domain)->Observed{return Observed{domain:value,resolved:d::resolved(value),empty:d::empty(value),singleton:d::singleton(value)};}"
-            "struct Output{" + fields + "}fn main()->Output{return Output{" + values + "};}")
+            "type Output = {" + fields + "};fn main()->Output{return Output{" + values + "};}")
 
 
 UNIVERSE_DRIVER = """import compiler::type_domain as d;
@@ -58,11 +58,11 @@ import compiler::source as text;
 import compiler::bind as bind;
 import compiler::typed as typed;
 import compiler::parser as parser;
-struct Data {
+type Data = {
  types:usize,declarations:usize,first:usize,last:usize,alias_left:usize,alias_right:usize,
  same:Option<usize>,different_is_empty:bool,parameter_id:usize,result_id:usize,node_id:usize,local_id:usize
-}
-struct Output{data:Option<Data>,error:u8}
+};
+type Output = {data:Option<Data>,error:u8};
 fn failure(code:u8)->Output{return Output{data:None,error:code};}
 fn main()->Output{
  let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);
@@ -137,7 +137,7 @@ def accept(recorder, compiler, cc, result):
         arguments = []
         if name == "universe":
             text = "\n".join(f"class T{i}{{v:u8}}" for i in range(data["universe"]["classes"]))
-            text += "\nstruct A{value:u32}\nstruct B{value:u32}\n"
+            text += "\ntype A = {value:u32};\ntype B = {value:u32};\n"
             input_path = folder / "input.cappu"
             input_path.write_text(text, encoding="utf-8", newline="\n")
             result["universe_source_sha256"] = digest(input_path)

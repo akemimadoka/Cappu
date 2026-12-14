@@ -33,8 +33,8 @@ def driver(case, source):
     return f"""import compiler::source as text;
 import compiler::typed as typed;
 import compiler::bind as bind;
-struct Data{{{','.join(fields)}}}
-struct Output{{data:Option<Data>,error:Option<typed::Diagnostic>}}
+type Data = {{{','.join(fields)}}};
+type Output = {{data:Option<Data>,error:Option<typed::Diagnostic>}};
 fn failed(phase:u8,code:u8,position:text::Position)->Output{{
  return Output{{data:None,error:Some(typed::Diagnostic{{phase:phase,code:code,position:position}})}};
 }}

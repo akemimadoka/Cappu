@@ -48,8 +48,8 @@ def driver(count):
     values = ",".join(f"o{i}:get(&p,{i})" for i in range(count))
     return f"""import compiler::source as text;
 import compiler::typed as typed;
-struct Data {{ nodes:usize,{fields} }}
-struct Output {{ data:Option<Data>,error:Option<typed::Diagnostic> }}
+type Data = {{ nodes:usize,{fields} }};
+type Output = {{ data:Option<Data>,error:Option<typed::Diagnostic> }};
 fn get(p:&typed::Program,at:usize)->usize {{
     if at<typed::node_count(p) {{ return typed::origin(p,at); }}
     return 0;

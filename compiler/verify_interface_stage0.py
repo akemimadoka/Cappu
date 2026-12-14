@@ -41,7 +41,7 @@ PROBES = (
     ("probe-heap-body", "pub fn f() -> usize { let v = vec_new::<u8>(); return vec_len(&v); }\n",
      "unsupported_feature", {}),
     ("probe-generic-fn", "pub fn id<T>(x: T) -> T { return x; }\n", "unsupported_feature", {}),
-    ("probe-struct-decl", "struct P { x: i32 }\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", {}),
+    ("probe-struct-decl", "type P = { x: i32 };\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", {}),
     ("probe-dependency-item-use", "import dep_a::core as a;\npub fn f() -> i32 { return a::g(); }\n",
      "unsupported_feature", {}),
     ("probe-dependency-item-import", "import dep_a::core::{g};\npub fn f() -> i32 { return g(); }\n",
