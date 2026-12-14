@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import threading
@@ -594,10 +595,48 @@ def extract_imports(text: str) -> tuple[list[ModuleImportInfo], list[ItemImportI
     return mod_imports, item_imports
 
 
+def _is_link_or_junction(path: Path) -> bool:
+    """Return True if `path` is a symbolic link, Windows directory junction, or reparse point."""
+    try:
+        if path.is_symlink():
+            return True
+    except OSError:
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    if callable(is_junction):
+        try:
+            if is_junction():
+                return True
+        except OSError:
+            return True
+    try:
+        st = os.lstat(path)
+        if stat.S_ISLNK(st.st_mode):
+            return True
+        if os.name == "nt":
+            file_attrs = getattr(st, "st_file_attributes", 0)
+            if file_attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x0400):
+                return True
+    except OSError:
+        return True
+    return False
+
+
 def _discover_source_modules(pkg_root: Path, source_rel: str) -> dict[str, Path]:
-    """Discover `.cappu` modules under `pkg_root / source_rel` per D070."""
-    src_root = pkg_root if source_rel == "." else (pkg_root / source_rel)
-    if not src_root.is_dir():
+    """Discover `.cappu` modules under `pkg_root / source_rel` per D070 without following links or junctions."""
+    if source_rel == ".":
+        src_root = pkg_root
+    else:
+        rel_path = Path(source_rel)
+        if rel_path.is_absolute() or ".." in rel_path.parts or not rel_path.parts:
+            return {}
+        cur = pkg_root
+        for part in rel_path.parts:
+            cur = cur / part
+            if _is_link_or_junction(cur):
+                return {}
+        src_root = cur
+    if _is_link_or_junction(src_root) or not src_root.is_dir():
         return {}
     modules: dict[str, Path] = {}
 
@@ -610,8 +649,11 @@ def _discover_source_modules(pkg_root: Path, source_rel: str) -> dict[str, Path]
             name = entry.name
             if name.startswith("."):
                 continue
+            if _is_link_or_junction(entry):
+                continue
             if entry.is_dir():
-                if (entry / "cappu.toml").is_file():
+                nested_manifest = entry / "cappu.toml"
+                if not _is_link_or_junction(nested_manifest) and nested_manifest.is_file():
                     continue
                 _walk(entry, prefix + [name])
             elif entry.is_file() and name.endswith(".cappu"):
@@ -1399,8 +1441,7 @@ class CappuLspServer:
                     if mod_file is not None:
                         mod_text = self._read_path_text(mod_file)
                         decls = extract_declarations(mod_text)
-                        pub_decls = [d for d in decls if d.is_pub]
-                        candidates = pub_decls if pub_decls else decls
+                        candidates = [d for d in decls if d.is_pub]
                         for d in candidates:
                             if prefix and not d.name.startswith(prefix):
                                 continue

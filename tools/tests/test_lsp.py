@@ -803,6 +803,111 @@ class NavigationAndCompletionTests(unittest.TestCase):
             gen_labels = {c["label"] for c in comp_gen}
             self.assertTrue({"run", "P", "util", "Vec", "fn", "type"}.issubset(gen_labels))
 
+    def test_private_only_module_member_completion_is_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "src"
+            src.mkdir()
+            (root / "cappu.toml").write_text('[package]\nname = "app"\n', encoding="utf-8")
+            (src / "util.cappu").write_text(
+                "fn hidden() -> i32 { return 1; }\n"
+                "type Secret = { x: i32 };\n",
+                encoding="utf-8",
+            )
+            main_text = (
+                "import root::util;\n"
+                "fn main() -> i32 {\n"
+                "    return util::\n"
+                "}\n"
+            )
+            main_path = src / "main.cappu"
+            main_path.write_text(main_text, encoding="utf-8")
+            main_uri = cappu_lsp.path_to_uri(main_path)
+
+            sent: list[dict] = []
+            srv = cappu_lsp.CappuLspServer(
+                ["fake-cappu"],
+                sent.append,
+                check_runner=lambda _c, _t: cappu_lsp.CheckResult(
+                    ok=True, report={"schema_version": 1, "status": "ok", "category": "ok", "exit_code": 0, "diagnostics": []}
+                ),
+                async_checks=False,
+            )
+            srv.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "method": "textDocument/didOpen",
+                "params": {"textDocument": {"uri": main_uri, "version": 1, "text": main_text}},
+            })
+            sent.clear()
+            colon_end = main_text.splitlines()[2].index("util::") + len("util::")
+            srv.handle_message({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "textDocument/completion",
+                "params": {"textDocument": {"uri": main_uri}, "position": {"line": 2, "character": colon_end}},
+            })
+            self.assertEqual(sent[-1]["result"], [])
+
+    def test_d070_discovery_ignores_symlinks_and_junctions(self) -> None:
+        def _make_dir_link(link_path: Path, target_path: Path) -> bool:
+            try:
+                os.symlink(target_path, link_path, target_is_directory=True)
+                return True
+            except OSError:
+                if os.name == "nt":
+                    res = subprocess.run(
+                        ["cmd", "/c", "mklink", "/J", str(link_path), str(target_path)],
+                        capture_output=True,
+                        text=True,
+                    )
+                    return res.returncode == 0
+                return False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root / "outside"
+            outside.mkdir()
+            (outside / "secret.cappu").write_text("pub fn secret() -> i32 { return 7; }\n", encoding="utf-8")
+
+            # Case 1: Linked subdirectory inside `src/` (and linked file if OS permits).
+            pkg1 = root / "pkg1"
+            src1 = pkg1 / "src"
+            src1.mkdir(parents=True)
+            manifest1 = pkg1 / "cappu.toml"
+            manifest1.write_text('[package]\nname = "pkg1"\n', encoding="utf-8")
+            (src1 / "real.cappu").write_text("pub fn ok() -> i32 { return 1; }\n", encoding="utf-8")
+            created_dir_link = _make_dir_link(src1 / "linked", outside)
+            self.assertTrue(created_dir_link, "failed to create directory symlink or Windows junction for test")
+
+            created_file_link = False
+            try:
+                os.symlink(outside / "secret.cappu", src1 / "linked_file.cappu")
+                created_file_link = True
+            except OSError:
+                pass
+
+            mods1 = cappu_lsp.resolve_project_modules(manifest1)
+            self.assertIn(("root", "real"), mods1)
+            self.assertNotIn(("root", "linked::secret"), mods1)
+            if created_file_link:
+                self.assertNotIn(("root", "linked_file"), mods1)
+
+            # Case 2: Source root itself is a symlink/junction -> returns empty dict without crashing.
+            pkg2 = root / "pkg2"
+            pkg2.mkdir()
+            manifest2 = pkg2 / "cappu.toml"
+            manifest2.write_text('[package]\nname = "pkg2"\nsource = "linked_src"\n', encoding="utf-8")
+            self.assertTrue(_make_dir_link(pkg2 / "linked_src", outside))
+            self.assertEqual(cappu_lsp.resolve_project_modules(manifest2), {})
+
+            # Case 3: Escaping `source = "../outside"` is rejected safely.
+            pkg3 = root / "pkg3"
+            pkg3.mkdir()
+            manifest3 = pkg3 / "cappu.toml"
+            manifest3.write_text('[package]\nname = "pkg3"\nsource = "../outside"\n', encoding="utf-8")
+            self.assertEqual(cappu_lsp.resolve_project_modules(manifest3), {})
+
 
 if __name__ == "__main__":
     unittest.main()
