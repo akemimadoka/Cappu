@@ -16,6 +16,7 @@ from compiler import verify_resource_moves as moves
 from compiler import verify_resource_storage as storage
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
+from compiler.verify_query_batch import vm_queries
 
 FIXTURES = ROOT/'compiler/fixtures/variants/tagged-refinements.json'
 
@@ -119,19 +120,31 @@ def accept(recorder, compiler, cc, result):
         return manifest, copied
     state_manifest, state_native = build('state', states.driver()); flow_manifest, flow_native = build('checked', flow_driver())
     wide_manifest, wide_native = build('wide', wide_driver()); cases, probes = fixtures()
+    prepared = []
     for case in cases+probes:
         fuel = str(case.get('fuel', 100000000))
         wide = case in probes; folder = root/case['id']; folder.mkdir(); source = folder/'source.cappu'; source.write_bytes(case['source'].encode())
         packed = folder/'state.bin'; packed.write_bytes(moves.encode(case)); flow_input = folder/'checked.bin'; flow_input.write_bytes(bytes([int(case['host'])])+source.read_bytes())
-        state_m, state_n = (wide_manifest, wide_native) if wide else (state_manifest, state_native)
+        prepared.append((case, wide, folder, source, packed, flow_input, fuel))
+    state_outputs = {}
+    for wide, manifest in ((False, state_manifest), (True, wide_manifest)):
+        group = [entry for entry in prepared if entry[1] == wide]
+        outputs = vm_queries(recorder, compiler, manifest, isolated,
+                              [['--input', packed, '--fuel', fuel] for _, _, _, _, packed, _, fuel in group])
+        for (case, _, _, _, _, _, _), raw in zip(group, outputs):
+            state_outputs[case['id']] = raw
+    flow_outputs = vm_queries(recorder, compiler, flow_manifest, isolated,
+                              [['--input', flow_input, '--fuel', fuel] for _, _, _, _, _, flow_input, fuel in prepared])
+    for (case, wide, folder, source, packed, flow_input, fuel), flow_vm_raw in zip(prepared, flow_outputs):
+        state_n = wide_native if wide else state_native
         outputs = []
         for mode in ('vm', 'native'):
             environment = {**os.environ, 'PATH': ''} if mode == 'native' else None
-            command = [compiler, 'run', state_m] if mode == 'vm' else [state_n]
-            out = recorder.run([*command, '--input', packed, '--fuel', fuel], cwd=isolated, env=environment)
+            out = state_outputs[case['id']] if mode == 'vm' else recorder.run(
+                [state_n, '--input', packed, '--fuel', fuel], cwd=isolated, env=environment)
             value = check_state(case, out, wide); outputs.append(protocol.decode(out)); (folder/(mode+'-state.json')).write_text(out, encoding='utf8')
-            command = [compiler, 'run', flow_manifest] if mode == 'vm' else [flow_native]
-            flow_out = recorder.run([*command, '--input', flow_input, '--fuel', fuel], cwd=isolated, env=environment)
+            flow_out = flow_vm_raw if mode == 'vm' else recorder.run(
+                [flow_native, '--input', flow_input, '--fuel', fuel], cwd=isolated, env=environment)
             flow_value = check_flow(case, flow_out); (folder/(mode+'-checked.json')).write_text(flow_out, encoding='utf8')
             if mode == 'native':
                 checker = lambda c, raw: check_state(c, raw, wide)

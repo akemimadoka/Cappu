@@ -14,6 +14,7 @@ from compiler import verify_scalar_reference as protocol
 from compiler import verify_variant_parser as union
 from compiler import verify_resource_storage as storage
 from compiler.verify_lexer import COMPILER_MANIFEST,digest,position, QUERY_BUILD
+from compiler.verify_query_batch import vm_queries
 
 FIXTURES=ROOT/'compiler/fixtures/variants/tagged-declarations.json'
 EMPTY_TAG=dict(declaration=0,tag=0,payload=0,union_declaration=0,cases=dict(start=0,count=0),public_match=False,at=0)
@@ -99,11 +100,17 @@ def accept(recorder,compiler,cc,result):
         target=root/(name+('.exe'if os.name=='nt'else''));recorder.run([compiler,'build',manifest,'-o',target,'--cc',cc, *QUERY_BUILD]);copied=isolated/target.name;shutil.copy2(target,copied)
         result.setdefault('emitters',[]).append(dict(name=name,c_sha256=digest(target.with_suffix('.c')),binary_sha256=digest(copied)));return copied
     manifest=project('consumer',driver());native=build('consumer',manifest);cases,probes=fixtures()
+    prepared=[]
     for case in cases+probes:
-        folder=root/case['id'];folder.mkdir();source=folder/'source.cappu';source.write_bytes(case['source'].encode());outputs=[]
+        folder=root/case['id'];folder.mkdir();source=folder/'source.cappu';source.write_bytes(case['source'].encode())
+        prepared.append((case,folder,source))
+    queries=[['--input',source,'--fuel','100000000'] for _,_,source in prepared]
+    vm_outputs=vm_queries(recorder,compiler,manifest,isolated,queries)
+    for (case,folder,source),vm_raw in zip(prepared,vm_outputs):
+        outputs=[]
         for mode in('vm','native'):
             command=[compiler,'run',manifest]if mode=='vm'else[native]
-            out=recorder.run([*command,'--input',source,'--fuel','100000000'],cwd=isolated,env={**os.environ,'PATH':''}if mode=='native'else None)
+            out=vm_raw if mode=='vm'else recorder.run([*command,'--input',source,'--fuel','100000000'],cwd=isolated,env={**os.environ,'PATH':''})
             value=check(case,out);outputs.append(protocol.decode(out));(folder/(mode+'.json')).write_text(out,encoding='utf8',newline='\n')
             if mode=='native':
                 result['mutations']+=negative_controls(case,value)
@@ -117,11 +124,11 @@ def accept(recorder,compiler,cc,result):
         result['probes'if case in probes else'cases'].append(dict(id=case['id'],status='passed',source_sha256=digest(source),output_sha256=digest(folder/'native.json')))
         result['reference_decisions'].append(dict(id=case['id'],exit=case['seed_exit'],scope=case['scope']))
     guard_manifest=project('guard',union.guard_driver());guard=build('guard',guard_manifest)
-    for case in cases+probes:
-        source=root/case['id']/'source.cappu'
+    guard_outputs=vm_queries(recorder,compiler,guard_manifest,isolated,queries)
+    for (case,_,source),vm_raw in zip(prepared,guard_outputs):
         for mode in('vm','native'):
             command=[compiler,'run',guard_manifest]if mode=='vm'else[guard]
-            out=recorder.run([*command,'--input',source,'--fuel','100000000'],cwd=isolated,env={**os.environ,'PATH':''}if mode=='native'else None)
+            out=vm_raw if mode=='vm'else recorder.run([*command,'--input',source,'--fuel','100000000'],cwd=isolated,env={**os.environ,'PATH':''})
             require(protocol.exact(protocol.decode(out),protocol.returned(case['guards'])),'finite declaration and body owner boundary differ')
         result['semantic_guards'].append(dict(id=case['id'],status='passed'))
     for name,body,code in(
