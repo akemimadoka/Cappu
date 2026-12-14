@@ -5,7 +5,7 @@
 ## 当前状态
 
 - 已实现（T2）：`.cappu` 语言注册、与现行 Stage 0 / F0 词法一致的 TextMate 语法（含嵌套 `/* ... */` 块注释、`b'...'` 字节字面量、整数后缀、契约与所有权关键字、`match ... { ... };` 语句结构）、括号与缩进配置。
-- 已实现（T4）：零依赖 Node.js stdio LSP 客户端（`lsp_client.js` + `extension.js`），打开 `.cappu` 文件时自动启动 `tools/lsp/cappu_lsp.py` 提供诊断、保存重检与文档符号，支持 `cappu.lsp.*` 配置项与 `Cappu: Restart Language Server` 命令。
+- 已实现（T4）：零依赖 Node.js stdio LSP 客户端（`lsp_client.js` + `extension.js`），打开 `.cappu` 文件时自动启动 `tools/lsp/cappu_lsp.py` 提供诊断、保存重检、文档符号、本文件/跨模块跳转定义、悬停签名与注释提示、以及 `alias::` 成员与关键字补全，支持 `cappu.lsp.*` 配置项与 `Cappu: Restart Language Server` 命令。
 
 ## 安装与调试
 
