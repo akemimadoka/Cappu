@@ -523,6 +523,18 @@ impl Checker<'_> {
         self.env = joined;
         Ok(true)
     }
+    /// L58: moving an input identity into a borrowed vector or one of its
+    /// elements (stash / enqueue) is not illegal, but its route needs a
+    /// container destination summary that Stage 0 does not have yet.
+    fn no_container_destination(value: &ValueInfo, span: Span) -> Result<(), Diagnostic> {
+        if value.origins().is_empty() {
+            return Ok(());
+        }
+        Err(Diagnostic::unsupported(
+            span,
+            "moving an input into borrowed container storage needs a container destination summary (L58)",
+        ))
+    }
     fn complete_storage(
         &self,
         reference: &Reference,
@@ -1526,7 +1538,10 @@ impl Checker<'_> {
         }
         match op {
             Op::TryPush => {
-                self.expr(&mut args[1], Some(item))?;
+                let pushed = self.expr(&mut args[1], Some(item))?;
+                if !self.types_only && owner.reference.as_ref().is_some_and(|r| r.indirect) {
+                    Self::no_container_destination(&pushed, span)?;
+                }
             }
             Op::GetCopy | Op::SetCopy => {
                 if !item.copyable() {
@@ -1938,6 +1953,9 @@ impl Checker<'_> {
                 } else {
                     let source = reference.reference.as_ref().expect("reference provenance");
                     self.complete_storage(source, inner, expr.span)?;
+                    if self.element_roots.contains_key(&source.local) {
+                        Self::no_container_destination(&replacement, expr.span)?;
+                    }
                     if source.indirect && !self.env.storage.contains_key(&source.local) {
                         ValueInfo::new(*inner.clone())
                     } else {
@@ -2646,7 +2664,11 @@ impl Checker<'_> {
                 }
                 if !self.types_only {
                     for (param, output) in storage_outputs {
-                        self.write_stored(values[param].reference.as_ref().unwrap(), output);
+                        let target = values[param].reference.as_ref().unwrap();
+                        if self.element_roots.contains_key(&target.local) {
+                            Self::no_container_destination(&output, expr.span)?;
+                        }
+                        self.write_stored(target, output);
                     }
                 }
                 result

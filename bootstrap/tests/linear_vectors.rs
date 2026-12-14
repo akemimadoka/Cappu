@@ -327,6 +327,38 @@ let s = vec_as_mut_slice(&mut v);";
 }
 
 #[test]
+fn inputs_moved_into_borrowed_containers_are_unsupported() {
+    // L58: stash / enqueue into borrowed dynamic storage is not illegal, but
+    // Stage 0 has no container destination summary to route the input there.
+    for body in [
+        "fn enqueue(v: &mut Vec<Ticket +Live>, t: Ticket +Live) { match vec_try_push(v, t) { Some(x) => { release(x); }, None => {} }; }",
+        "fn put(v: &mut Vec<Ticket +Live>, x: Ticket +Live) -> Option<Ticket +Live> { return vec_try_push(v, x); }",
+        "fn put<T>(v: &mut Vec<T>, x: T) -> Option<T> { return vec_try_push(v, x); }",
+        "fn rot(s: &mut [Ticket +Live], x: Ticket +Live) -> Ticket +Live { return replace(slice_get_mut(s, 0), x); }",
+        "fn rot(s: &mut [Ticket +Live], x: Ticket +Live) { let old = replace(slice_get_mut(s, 0), x); release(old); }",
+        "fn rot(s: &mut [Ticket +Live], x: Ticket +Live) -> Ticket +Live { return exchange(slice_get_mut(s, 0), x); }",
+    ] {
+        rejects(&format!("{IN_PLACE}{body}"), Category::Unsupported, "E0002");
+    }
+    // Fresh values and droppable inputs move in freely.
+    for body in [
+        "fn refill(v: &mut Vec<Ticket +Live>) { match vec_try_push(v, issue()) { Some(x) => { release(x); }, None => {} }; }",
+        "fn add(v: &mut Vec<u32>, x: u32) { match vec_try_push(v, x) { Some(_) => {}, None => {} }; }",
+    ] {
+        compile(&format!("{RESOURCE}{body}")).unwrap();
+    }
+    // Without dynamic storage that can hold it, a missing route is an error.
+    for body in [
+        "fn f(t: Ticket +Live) {}",
+        "fn f(v: &mut Vec<u32>, t: Ticket +Live) {}",
+        "fn f(v: &Vec<Ticket +Live>, t: Ticket +Live) {}",
+        "fn f(p: &mut Ticket +Live, t: Ticket +Live) {}",
+    ] {
+        rejects(body, Category::InvalidProgram, "E2009");
+    }
+}
+
+#[test]
 fn l28_pops_and_rolls_back_every_ticket_before_into_empty() {
     // The L28 program with `abort` as the release: the loop's only exit is
     // the None edge of pop, so the vector reaches `vec_into_empty` empty.
