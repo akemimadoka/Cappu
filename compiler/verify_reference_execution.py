@@ -1,11 +1,13 @@
-"""Frozen reference execution priors for B9; Stage 0 reference only, not F0.
+"""Frozen reference execution priors for B9 / B10; Stage 0 reference only, not F0.
 
 The cases fix what F0 reference execution must reproduce once checked
 references reach Prepared / Checked (A4c-R): writes through exclusive
 parameters in loops and reborrow chains, field writes and disjoint field
 borrows, shared reads of embedded subobjects, Copy updates of a linear host,
 observable call order, a Trap with a live reference, and three static
-rejections. Values, events and ledgers are written down before running.
+rejections. C5114-C5122 add the B10 vector element view priors: shared /
+exclusive slices, subslices, swaps, Copy record fields through an element,
+a bounds Trap and two static rejections. Values, events and ledgers are written down before running.
 """
 import argparse
 import hashlib
@@ -20,15 +22,16 @@ from compiler.verify_lexer import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/execution.json'
-IDS = [f'C{i}' for i in range(5100, 5114)]
-COUNTS = {'returned': 10, 'trapped': 1, 'rejected': 3}
+IDS = [f'C{i}' for i in range(5100, 5123)]
+COUNTS = {'returned': 16, 'trapped': 2, 'rejected': 5}
 VALUES = {'C5100': 10, 'C5101': 7, 'C5102': 49, 'C5103': 23, 'C5104': 55,
-          'C5105': 3, 'C5106': 6, 'C5107': 15, 'C5108': 52, 'C5109': 1234}
+          'C5105': 3, 'C5106': 6, 'C5107': 15, 'C5108': 52, 'C5109': 1234,
+          'C5114': 10, 'C5115': 246, 'C5116': 1564, 'C5117': 4321, 'C5118': 17, 'C5119': 334}
 EVENTS = {'C5109': [1, 2, 3, 4]}
 LEDGERS = {'C5105': [[{'id': 0, 'type': 'Ticket', 'capabilities': ['Live']}], [0],
                      [{'resource': 0, 'capability': 'Live'}]]}
-TRAPS = {'C5110': ('E4010', b'*p/d')}
-REJECTIONS = {'C5111': 'E2007', 'C5112': 'E3002', 'C5113': 'E3001'}
+TRAPS = {'C5110': ('E4010', b'*p/d'), 'C5120': ('E4006', b'slice_get(s,2)')}
+REJECTIONS = {'C5111': 'E2007', 'C5112': 'E3002', 'C5113': 'E3001', 'C5121': 'E3006', 'C5122': 'E2007'}
 
 
 def require(ok, message):
