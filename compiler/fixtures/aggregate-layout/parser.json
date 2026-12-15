@@ -1619,6 +1619,83 @@
           }
         ]
       }
+    },
+    {
+      "id": "C5023",
+      "name": "l99-rejection-0",
+      "source": "struct A{x:i32}",
+      "expected": {
+        "diagnostic": {
+          "code": 8,
+          "byte_offset": 0
+        }
+      }
+    },
+    {
+      "id": "C5024",
+      "name": "l99-rejection-1",
+      "source": "pub struct A{x:i32}",
+      "expected": {
+        "diagnostic": {
+          "code": 8,
+          "byte_offset": 0
+        }
+      }
+    },
+    {
+      "id": "C5025",
+      "name": "l99-rejection-2",
+      "source": "union U{x:u32}",
+      "expected": {
+        "diagnostic": {
+          "code": 8,
+          "byte_offset": 0
+        }
+      }
+    },
+    {
+      "id": "C5026",
+      "name": "l99-rejection-3",
+      "source": "type P = {};union U{x:P}",
+      "expected": {
+        "diagnostic": {
+          "code": 8,
+          "byte_offset": 12
+        }
+      }
+    },
+    {
+      "id": "C5027",
+      "name": "l99-rejection-4",
+      "source": "fn type(){}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 3
+        }
+      }
+    },
+    {
+      "id": "C5028",
+      "name": "l99-rejection-5",
+      "source": "type P = {type:i32};",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 10
+        }
+      }
+    },
+    {
+      "id": "C5029",
+      "name": "l99-rejection-6",
+      "source": "fn main(){let type=1;}",
+      "expected": {
+        "diagnostic": {
+          "code": 3,
+          "byte_offset": 14
+        }
+      }
     }
   ]
 }

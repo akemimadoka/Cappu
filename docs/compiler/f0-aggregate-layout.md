@@ -363,6 +363,8 @@ C571 原样输入 SHA-256 仍为 `f8226d5767348a9d1949ccc5ec3347edda3fe6987ab474
 
 F0 解析器接受单态 `type P = { ... };` 与 `type U = union { ... };`，
 生成与旧声明相同的 Aggregate / Field 表，构造语法及透明身份不变。
-旧 struct / union 声明暂时保留，最终移除与保留字切换跟随 S7 的全仓迁移。
+按 L99 ②，旧 `struct` / `union` 声明（含 `pub` 前缀）在声明起点报告解析码 8，提示透明形状用 `type`、名义类型用 `class`。
+按 L99 ⑤，`type` 不再可作标识符。
 新写法要求等号和末尾分号。一般别名、泛型与公开声明仍不在此聚合前端支持范围内。
-[C5012–C5022](../../compiler/fixtures/aggregate-layout/parser.json) 覆盖结构、union、嵌套形状、真实内嵌、空形状、转发、新旧混用与缺少标点 / 非形状右侧的拒绝。
+[C5012–C5022](../../compiler/fixtures/aggregate-layout/parser.json) 覆盖结构、union、嵌套形状、真实内嵌、空形状、转发、组合声明与缺少标点 / 非形状右侧的拒绝。
+[C5023–C5029](../../compiler/fixtures/aggregate-layout/parser.json) 核对旧声明、混用声明和保留字出现在函数名、字段名、局部名时的错误码及字节位置。
