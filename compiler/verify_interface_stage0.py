@@ -41,7 +41,12 @@ PROBES = (
     ("probe-heap-body", "pub fn f() -> usize { let v = vec_new::<u8>(); return vec_len(&v); }\n",
      "unsupported_feature", {}),
     ("probe-generic-fn", "pub fn id<T>(x: T) -> T { return x; }\n", "unsupported_feature", {}),
-    ("probe-class-decl", "class P { x: i32 }\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", {}),
+    ("probe-linear-concept", "linear concept Live {}\nclass Ticket {}\npub fn f() -> i32 { return 1; }\n",
+     "unsupported_feature", {}),
+    ("probe-pub-read-field", "pub class R { pub read v: i32 }\npub fn f() -> i32 { return 1; }\n",
+     "unsupported_feature", {}),
+    ("probe-private-class-leak", "class Hidden { priv v: i32 }\npub fn h(x: Hidden) -> i32 { return 1; }\n",
+     "unsupported_feature", {}),
     ("probe-shape-option-field", "pub type P = { x: Option<i32> };\npub fn f() -> i32 { return 1; }\n",
      "unsupported_feature", {}),
     ("probe-shape-generic", "pub type Cell<T> = { value: T };\npub fn f() -> i32 { return 1; }\n",
@@ -54,9 +59,10 @@ PROBES = (
     ("probe-empty-spec", "pub fn f() -> i32 { return 1; }\n", "malformed_format", {"spec": ""}),
 )
 
-# J1 v2 first slice (aggregate-v1): transparent record / union shapes over
-# scalars. Each source must emit format 2 (or v1 when only private shapes are
-# used) and read back unchanged through MODE CHECK.
+# J1 v2 aggregate-v1 slices: transparent record / union shapes and classes
+# without capabilities, destructor or tag table. Each source must emit format 2
+# (or v1 when only private types are used) and read back unchanged through
+# MODE CHECK.
 AGGREGATE_PROBES = (
     ("aggregate-records", 2,
      "pub type P = { x: i32, y: u8 };\ntype Q = { p: P, z: usize };\npub type U = union { a: u32, b: u8 };\n"
@@ -64,6 +70,17 @@ AGGREGATE_PROBES = (
     ("aggregate-private-shape-stays-v1", 1,
      "type P = { x: i32 };\npub fn f() -> i32 { let p = P { x: 1 }; return p.x; }\n"),
     ("aggregate-empty-shape", 2, "pub type E = {};\npub fn f(e: E) -> i32 { return 1; }\n"),
+    ("aggregate-private-class-stays-v1", 1, "class P { x: i32 }\npub fn f() -> i32 { return 1; }\n"),
+    ("aggregate-classes", 2,
+     "pub class Counter { priv n: u32, pub copy }\npub class Plain { priv v: i32 }\n"
+     "type Inner = { x: u8, y: bool };\npub class Pair { pub a: Counter, priv b: Inner, priv p: Plain }\n"
+     "pub type Wrap = { c: Counter, z: i32 };\n"
+     "pub fn counter(n: u32) -> Counter { return Counter { n: n }; }\n"
+     "pub fn count(c: Counter) -> u32 { return c.n; }\n"
+     "pub fn pair(c: Counter, p: Plain) -> Pair { return Pair { a: c, b: Inner { x: 1, y: true }, p: p }; }\n"
+     "pub fn wrap(w: Wrap) -> i32 { return w.z; }\n"),
+    ("aggregate-class-forward-reference", 2,
+     "pub class A { pub z: Z }\npub class Z { priv v: i32 }\npub fn a(x: A) -> i32 { return 1; }\n"),
 )
 
 # Mutations of the aggregate-records interface that the reader must classify
@@ -78,18 +95,46 @@ V2_CONTROLS = (
     ("v2-not-copy", '"allow_drop":true,"capabilities":[],"copy":true,"destructor":null,"fields":[{"align":4,"name":"x"',
      '"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":4,"name":"x"',
      "semantic_mismatch"),
-    ("v2-class-shape", '"shape":"record"', '"shape":"class"', "unsupported_feature"),
     ("v2-capabilities", '"capabilities":[],"copy":true,"destructor":null,"fields":[{"align":4,"name":"x"',
      '"capabilities":[{"linear":true,"name":"Live"}],"copy":true,"destructor":null,"fields":[{"align":4,"name":"x"',
      "unsupported_feature"),
     ("v2-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"f"',
      '{"borrows":[{"kind":"static"}],"effects":[],"kind":"fn","name":"f"', "unsupported_feature"),
     ("v2-reference-param", '"params":["i32"]', '"params":["&i32"]', "unsupported_feature"),
-    ("v2-nominal-param", '"params":["i32"]', '"params":["root::main::C"]', "unsupported_feature"),
+    ("v2-foreign-class-param", '"params":["i32"]', '"params":["root::dep::C"]', "unsupported_feature"),
     ("v2-broken-shape", '"params":["i32"]', '"params":["{x:i32"]', "malformed_format"),
     ("v2-missing-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"g"', '{"effects":[],"kind":"fn","name":"g"',
      "malformed_format"),
     ("v2-type-after-fn", None, None, "malformed_format"),
+)
+
+# Shared fixtures whose expected rejection predates a B6 slice Stage 0 already
+# implements; F0 keeps the shared expectation until A5.5 reaches the same slice.
+# Stage 0 must instead emit the given format and read it back unchanged.
+STAGE0_AHEAD = {"C1315": 2}
+
+# Mutations of the aggregate-classes interface: Copy and drop eligibility,
+# field visibility and class references are recomputed by the reader.
+CLASS_CONTROLS = (
+    ("class-copy-with-non-copy-field", '"copy":false,"destructor":null,"fields":[{"align":4,"name":"a"',
+     '"copy":true,"destructor":null,"fields":[{"align":4,"name":"a"', "semantic_mismatch"),
+    ("class-transparent-copy-mismatch", '"copy":true,"destructor":null,"fields":[{"align":4,"name":"c"',
+     '"copy":false,"destructor":null,"fields":[{"align":4,"name":"c"', "semantic_mismatch"),
+    ("class-not-droppable", '{"allow_drop":true,"capabilities":[],"copy":true,"destructor":null,"fields":[{"align":4,"name":"n"',
+     '{"allow_drop":false,"capabilities":[],"copy":true,"destructor":null,"fields":[{"align":4,"name":"n"',
+     "semantic_mismatch"),
+    ("class-private-field-in-shape", '"name":"z","offset":4,"size":4,"ty":"i32","visibility":"pub"',
+     '"name":"z","offset":4,"size":4,"ty":"i32","visibility":"priv"', "semantic_mismatch"),
+    ("class-unknown-own-class", '"params":["root::main::Counter"]', '"params":["root::main::Missing"]',
+     "semantic_mismatch"),
+    ("class-contains-itself", '"name":"v","offset":0,"size":4,"ty":"i32","visibility":"priv"',
+     '"name":"v","offset":0,"size":4,"ty":"root::main::Plain","visibility":"priv"', "semantic_mismatch"),
+    ("class-foreign-class", '"params":["root::main::Counter"]', '"params":["root::other::Counter"]',
+     "unsupported_feature"),
+    ("class-capability-modifier", '"params":["root::main::Counter"]', '"params":["root::main::Counter +Live"]',
+     "unsupported_feature"),
+    ("class-tag-table", '"name":"Pair","shape":"class","tag":null',
+     '"name":"Pair","shape":"class","tag":{"field":"a","members":[]}', "unsupported_feature"),
 )
 
 # EMIT checks the module under its requested identity: the same source must be
@@ -153,6 +198,18 @@ def accept(recorder, binary):
         expected = case["expected"]
         bundle = build_bundle(case["mode"], case["context"], source=case.get("source"),
                               cappui=case.get("cappui"), check=case.get("check"))
+        if cid in STAGE0_AHEAD:
+            payload = _run(recorder, binary, root, cid, bundle, 0)
+            fmt = json.loads(payload.get("cappui", "null\n").split("\n")[0] or "null")
+            if payload.get("status") != "ok" or not isinstance(fmt, dict) or fmt.get("format") != STAGE0_AHEAD[cid]:
+                raise LexerFailure("outcome_mismatch", f"{cid}: Stage 0 should emit format {STAGE0_AHEAD[cid]}: {payload}")
+            context = {**case["context"], "source_sha256": payload["source_sha256"]}
+            back = _run(recorder, binary, root, f"{cid}-roundtrip",
+                        build_bundle("check", context, cappui=payload["cappui"], check=payload["check"]), 0)
+            if back.get("canonical_cappui") != payload["cappui"]:
+                raise LexerFailure("outcome_mismatch", f"{cid}: Stage 0 round trip differs: {back}")
+            records.append({"id": cid, "status": "passed", "stage0": "ahead-of-shared-fixture"})
+            continue
         exit_code = 0 if expected["status"] == "ok" else expected_exit(expected["category"])
         payload = _run(recorder, binary, root, cid, bundle, exit_code)
         if expected["status"] != "ok":
@@ -226,6 +283,12 @@ def accept(recorder, binary):
             mutated = payload["cappui"].replace(old, new)
         bundle = build_bundle("check", context, cappui=mutated, check=payload["check"])
         _expect_error(_run(recorder, binary, root, name, bundle, expected_exit(category)), category, name)
+    payload, context = aggregate["aggregate-classes"]
+    for name, old, new, category in CLASS_CONTROLS:
+        if payload["cappui"].count(old) != 1:
+            raise LexerFailure("outcome_mismatch", f"{name}: control anchor is not unique")
+        bundle = build_bundle("check", context, cappui=payload["cappui"].replace(old, new), check=payload["check"])
+        _expect_error(_run(recorder, binary, root, name, bundle, expected_exit(category)), category, name)
     for name, path, source, category in PROJECT_PROBES:
         context = {**c1300["context"], "module": f"root::{path}"}
         payload = _run(recorder, binary, root, name, build_bundle("emit", context, source=source),
@@ -248,6 +311,7 @@ def accept(recorder, binary):
                      kind="decision_mismatch")
     return {"status": "passed", "cases": records, "controls": len(controls), "probes": len(PROBES),
             "aggregate_probes": len(AGGREGATE_PROBES), "v2_controls": len(V2_CONTROLS),
+            "class_controls": len(CLASS_CONTROLS), "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 
 
