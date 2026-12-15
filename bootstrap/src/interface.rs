@@ -499,6 +499,11 @@ impl Shape {
                     Layout::record(layouts)
                 }
             }
+            // A class without fields is a resource class (no data
+            // declaration): its values are runtime handles.
+            Self::Class(class) if class.fields.is_empty() => {
+                Layout::of(&Ty::Resource(String::new(), Default::default()))
+            }
             Self::Class(class) => {
                 Layout::record(fields(class.fields.iter().map(|(_, ty, _)| ty).collect())?)
             }
@@ -2020,6 +2025,11 @@ impl RawType {
             if self.copy && !all_copy {
                 return semantic(format!("line {number}: a Copy class needs Copy fields"));
             }
+            if self.copy && members.is_empty() {
+                return semantic(format!(
+                    "line {number}: a class without fields is a resource handle and never Copy"
+                ));
+            }
             let mut identity = classes.module.clone();
             identity.extend_from_slice(b"::");
             identity.extend_from_slice(&self.name);
@@ -2541,10 +2551,9 @@ fn plain_declaration(declaration: &TypeDecl) -> bool {
     (class || matches!(declaration.kind, DeclKind::Struct | DeclKind::Union))
         && declaration.generics.is_empty()
         && declaration.destructor.is_none()
-        && declaration
-            .copy
-            .as_ref()
-            .is_none_or(|copy| class && copy.conditions.is_empty())
+        && declaration.copy.as_ref().is_none_or(|copy| {
+            class && copy.conditions.is_empty() && !declaration.fields.is_empty()
+        })
         && (class || declaration.invariant.is_none() && declaration.patterns.is_none())
         && declaration.fields.iter().all(|field| {
             (field.visibility == FieldVisibility::Public

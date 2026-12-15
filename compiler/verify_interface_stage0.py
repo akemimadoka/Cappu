@@ -118,7 +118,8 @@ AGGREGATE_PROBES = (
      "linear concept Live {}\nclass Ticket {}\npub fn f() -> i32 { return 1; }\n"),
     ("aggregate-capabilities", 2,
      "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live, n: i32 };\n"
-     "pub class Holder { priv p: Pair, pub k: u8 }\npub fn f(x: i32) -> i32 { return x; }\n"),
+     "pub class Holder { priv p: Pair, pub k: u8 }\npub fn f(x: i32) -> i32 { return x; }\n"
+     "pub fn n(p: &Pair) -> i32 { return p.n; }\n"),
     ("aggregate-class-forward-reference", 2,
      "pub class A { pub z: Z }\npub class Z { priv v: i32 }\npub fn a(x: A) -> i32 { return 1; }\n"),
 )
@@ -240,10 +241,14 @@ CAPABILITY_CONTROLS = (
     ("cap-unknown-concept", PAIR_TICKET, PAIR_TICKET.replace("main::Live", "main::Dead"), "semantic_mismatch"),
     ("cap-foreign-concept", PAIR_TICKET, PAIR_TICKET.replace("main::Live", "other::Live"), "unsupported_feature"),
     ("cap-consumed-modifier", PAIR_TICKET, PAIR_TICKET.replace("+root", "~root"), "unsupported_feature"),
-    ("cap-linear-record-droppable", '{"allow_drop":false,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":1,"name":"t"',
-     '{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":1,"name":"t"', "semantic_mismatch"),
+    ("cap-linear-record-droppable", '{"allow_drop":false,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":8,"name":"t"',
+     '{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":8,"name":"t"', "semantic_mismatch"),
     ("cap-plain-class-not-droppable", '{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[],',
      '{"allow_drop":false,"capabilities":[],"copy":false,"destructor":null,"fields":[],', "semantic_mismatch"),
+    ("cap-resource-class-copy", '{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[],',
+     '{"allow_drop":true,"capabilities":[],"copy":true,"destructor":null,"fields":[],', "semantic_mismatch"),
+    ("cap-resource-class-layout", '"fields":[],"kind":"type","layout":{"align":8,"size":8}',
+     '"fields":[],"kind":"type","layout":{"align":1,"size":0}', "semantic_mismatch"),
     ("cap-nonlinear-concept", CONCEPT_LINE, CONCEPT_LINE.replace("true", "false"), "unsupported_feature"),
     ("cap-missing-concept-record", CONCEPT_LINE + "\n", "", "semantic_mismatch"),
     ("cap-concept-extra-field", CONCEPT_LINE, CONCEPT_LINE[:-1] + ',"x":1}', "malformed_format"),
