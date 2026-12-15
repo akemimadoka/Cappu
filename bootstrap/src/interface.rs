@@ -119,7 +119,7 @@ fn run(raw: &[u8]) -> Res<Vec<u8>> {
     let bundle = Bundle::read(raw)?;
     let dependencies = dependency_interfaces(&bundle)?;
     match bundle.mode {
-        Mode::Emit => emit(&bundle),
+        Mode::Emit => emit(&bundle, &dependencies),
         Mode::Check => check(&bundle, &dependencies),
     }
 }
@@ -778,6 +778,40 @@ struct ShapeParser<'a> {
 }
 
 impl ShapeParser<'_> {
+    /// A `::`-separated path whose first segment may be a dependency package
+    /// `dep:<alias>[/<alias>...]`; returns its segment count, or 0 when a
+    /// segment is not an identifier.
+    fn path(&mut self) -> usize {
+        let mut segments = 0;
+        if self.s[self.at..].starts_with(b"dep:") {
+            self.at += 4;
+            loop {
+                if !is_ident(self.ident()) {
+                    return 0;
+                }
+                if self.s.get(self.at) != Some(&b'/') {
+                    break;
+                }
+                self.at += 1;
+            }
+            if !self.s[self.at..].starts_with(b"::") {
+                return 0;
+            }
+            self.at += 2;
+            segments = 1;
+        }
+        loop {
+            if !is_ident(self.ident()) {
+                return 0;
+            }
+            segments += 1;
+            if !self.s[self.at..].starts_with(b"::") {
+                return segments;
+            }
+            self.at += 2;
+        }
+    }
+
     fn ident(&mut self) -> &[u8] {
         let start = self.at;
         while self
@@ -807,16 +841,9 @@ impl ShapeParser<'_> {
             return unsupported("references only wrap a whole signature type");
         }
         let start = self.at;
-        let mut segments = 0;
-        loop {
-            if !is_ident(self.ident()) {
-                return malformed("invalid type expression");
-            }
-            segments += 1;
-            if !self.s[self.at..].starts_with(b"::") {
-                break;
-            }
-            self.at += 2;
+        let segments = self.path();
+        if segments == 0 {
+            return malformed("invalid type expression");
         }
         let word = &self.s[start..self.at];
         if segments == 1 {
@@ -848,16 +875,9 @@ impl ShapeParser<'_> {
             };
             self.at += 2;
             let start = self.at;
-            let mut segments = 0;
-            loop {
-                if !is_ident(self.ident()) {
-                    return malformed("invalid capability modifier");
-                }
-                segments += 1;
-                if !self.s[self.at..].starts_with(b"::") {
-                    break;
-                }
-                self.at += 2;
+            let segments = self.path();
+            if segments == 0 {
+                return malformed("invalid capability modifier");
             }
             if segments < 2 {
                 return malformed("a capability modifier needs a canonical concept identity");
@@ -3349,6 +3369,8 @@ fn aggregate_scope(program: &Program) -> Result<(), Diagnostic> {
 struct Shapes<'p> {
     declarations: std::collections::BTreeMap<&'p str, &'p TypeDecl>,
     module: &'p [u8],
+    /// The canonical package of each internal package number (`$p<n>`).
+    packages: Vec<Vec<u8>>,
     /// Qualified names of this module's linear concepts.
     concepts: std::collections::BTreeSet<&'p str>,
     /// Some body borrows, dereferences or names bytes. The frozen v1
@@ -3358,9 +3380,20 @@ struct Shapes<'p> {
 }
 
 impl Shapes<'_> {
-    /// The canonical identity `<module>::<Name>` of a declaration.
+    /// The canonical identity `<module>::<Name>` of a declaration: this
+    /// module's, or a dependency's declared by its interface stub.
     fn identity(&self, name: &str) -> Vec<u8> {
-        [self.module, b"::", last_segment(name).as_bytes()].concat()
+        let internal = name.strip_prefix("$p").and_then(|rest| {
+            let (number, path) = rest.split_once("::")?;
+            let package = self.packages.get(number.parse::<usize>().ok()?)?;
+            Some([package.as_slice(), b"::", path.as_bytes()].concat())
+        });
+        internal.unwrap_or_else(|| [self.module, b"::", last_segment(name).as_bytes()].concat())
+    }
+
+    /// A declaration of this module rather than of a dependency stub.
+    fn own(&self, name: &str) -> bool {
+        owned_by(self.module, &self.identity(name))
     }
 
     /// The canonical identity of a concept of this module.
@@ -3607,7 +3640,114 @@ fn last_segment(name: &str) -> &str {
     name.rsplit("::").next().unwrap_or(name)
 }
 
-fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
+/// `<module>::<Name>` directly in `module`.
+fn owned_by(module: &[u8], identity: &[u8]) -> bool {
+    identity.len() > module.len() + 2
+        && identity.starts_with(module)
+        && &identity[module.len()..module.len() + 2] == b"::"
+        && !identity[module.len() + 2..].contains(&b':')
+}
+
+/// Source declarations of a dependency interface for an EMIT stub, in the
+/// supported slice: its concepts, transparent shapes and classes without tag
+/// tables whose fields stay in the dependency. Other public names are
+/// deferred: using them is outside the slice rather than absent.
+fn stub_source(dependency: &Interface) -> crate::project::Stub {
+    fn ty(shape: &Shape, module: &[u8], aliases: &mut String, next: &mut usize) -> Option<String> {
+        let local = |identity: &[u8]| {
+            owned_by(module, identity)
+                .then(|| String::from_utf8_lossy(&identity[module.len() + 2..]).into_owned())
+        };
+        Some(match shape {
+            Shape::Scalar(_) => String::from_utf8_lossy(&shape.text()).into_owned(),
+            Shape::Class(class) => local(&class.identity)?,
+            Shape::Capped(inner, caps) => {
+                let mut text = ty(inner, module, aliases, next)?;
+                for (concept, consumed) in caps {
+                    if *consumed {
+                        return None;
+                    }
+                    text.push_str(" +");
+                    text.push_str(&local(concept)?);
+                }
+                text
+            }
+            Shape::Record { union, fields } => {
+                let name = format!("shape__{next}");
+                *next += 1;
+                let mut body = Vec::new();
+                for (field, shape) in fields {
+                    let field = String::from_utf8_lossy(field);
+                    body.push(format!("{field}: {}", ty(shape, module, aliases, next)?));
+                }
+                let open = if *union { "union { " } else { "{ " };
+                aliases.push_str(&format!("type {name} = {open}{} }};\n", body.join(", ")));
+                name
+            }
+            _ => return None,
+        })
+    }
+    let module = &dependency.module;
+    let mut text = String::new();
+    let mut deferred = std::collections::BTreeSet::new();
+    let mut next = 0;
+    for concept in &dependency.concepts {
+        text.push_str(&format!(
+            "pub linear concept {} {{}}\n",
+            String::from_utf8_lossy(concept)
+        ));
+    }
+    for record in &dependency.types {
+        let name = String::from_utf8_lossy(&record.name).into_owned();
+        let mut aliases = String::new();
+        let declaration = (|| match &record.shape {
+            Shape::Record { union, fields } => {
+                let mut body = Vec::new();
+                for (field, shape) in fields {
+                    let field = String::from_utf8_lossy(field);
+                    body.push(format!(
+                        "{field}: {}",
+                        ty(shape, module, &mut aliases, &mut next)?
+                    ));
+                }
+                let open = if *union { "union { " } else { "{ " };
+                Some(format!("pub type {name} = {open}{} }};\n", body.join(", ")))
+            }
+            Shape::Class(class) if class.tag.is_none() => {
+                let mut members = Vec::new();
+                for (field, shape, private) in &class.fields {
+                    let visibility = if *private { "priv" } else { "pub" };
+                    let field = String::from_utf8_lossy(field);
+                    let shape = ty(shape, module, &mut aliases, &mut next)?;
+                    members.push(format!("{visibility} {field}: {shape}"));
+                }
+                if class.copy {
+                    members.push("pub copy".to_owned());
+                }
+                if class.destructor {
+                    members.push("drop(&mut self) { }".to_owned());
+                }
+                Some(format!("pub class {name} {{ {} }}\n", members.join(", ")))
+            }
+            _ => None,
+        })();
+        match declaration {
+            Some(declaration) => {
+                text.push_str(&aliases);
+                text.push_str(&declaration);
+            }
+            None => {
+                deferred.insert(name);
+            }
+        }
+    }
+    for export in &dependency.exports {
+        deferred.insert(String::from_utf8_lossy(&export.name).into_owned());
+    }
+    crate::project::Stub::Interface { text, deferred }
+}
+
+fn emit(bundle: &Bundle, dependencies: &[Interface]) -> Res<Vec<u8>> {
     let strings = [
         &bundle.package,
         &bundle.module,
@@ -3649,7 +3789,12 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
     let Ok(source) = std::str::from_utf8(&bundle.source) else {
         return malformed("source is not UTF-8");
     };
-    let (functions, checked) = crate::project::check_module_source(
+    // Plain stub text per supplied dependency: interface shapes stay here.
+    let stubs: std::collections::BTreeMap<Vec<u8>, crate::project::Stub> = dependencies
+        .iter()
+        .map(|dependency| (dependency.module.clone(), stub_source(dependency)))
+        .collect();
+    let (functions, checked, aliases) = crate::project::check_module_source(
         source,
         &module_path,
         aggregate_scope,
@@ -3665,10 +3810,14 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
                     .find(|(known, _)| known == alias.as_bytes());
                 found.map(|(_, package)| package.as_slice())
             };
-            package.is_none_or(|package| {
-                let canonical = [package, b"::", module.as_bytes()].concat();
-                bundle.deps.iter().any(|dep| dep.module == canonical)
-            })
+            let Some(package) = package else {
+                return crate::project::Stub::Open;
+            };
+            let canonical = [package, b"::", module.as_bytes()].concat();
+            if !bundle.deps.iter().any(|dep| dep.module == canonical) {
+                return crate::project::Stub::Undeclared;
+            }
+            stubs.get(&canonical).cloned().unwrap_or_default()
         },
     )
     .map_err(classify)?;
@@ -3690,6 +3839,15 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
             .map(|declaration| (declaration.name.as_str(), declaration))
             .collect(),
         module: &bundle.module,
+        packages: aliases
+            .iter()
+            .map(|alias| match alias.as_str() {
+                "root" => bundle.package.clone(),
+                alias => (bundle.aliases.iter())
+                    .find(|(known, _)| known == alias.as_bytes())
+                    .map_or_else(Vec::new, |(_, package)| package.clone()),
+            })
+            .collect(),
         concepts: checked
             .program
             .types
@@ -3702,6 +3860,9 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
     let mut types = Vec::new();
     let mut concepts = Vec::new();
     for declaration in &checked.program.types {
+        if !shapes.own(&declaration.name) {
+            continue;
+        }
         if declaration.kind == DeclKind::Linear {
             if declaration.public {
                 concepts.push(last_segment(&declaration.name).as_bytes().to_vec());
@@ -3729,6 +3890,9 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
     }
     let mut exports = Vec::new();
     for function in &checked.program.functions {
+        if !shapes.own(&function.name) {
+            continue;
+        }
         let name = last_segment(&function.name);
         if !function.trusted
             && !function
@@ -3851,9 +4015,10 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
         record.shape.concepts_of(&mut named);
     }
     if let Some(concept) = named.iter().find(|concept| {
-        !concepts
-            .iter()
-            .any(|c| [&bundle.module[..], b"::", c].concat() == **concept)
+        owned_by(&bundle.module, concept)
+            && !concepts
+                .iter()
+                .any(|c| [&bundle.module[..], b"::", c].concat() == **concept)
     }) {
         return unsupported(format!(
             "private concept '{}' appears in the public interface",
@@ -3873,9 +4038,10 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
         }
     }
     if let Some(class) = reachable.iter().find(|class| {
-        !exported
-            .iter()
-            .any(|t| matches!(t, Shape::Class(c) if c.identity == class.identity))
+        owned_by(&bundle.module, &class.identity)
+            && !exported
+                .iter()
+                .any(|t| matches!(t, Shape::Class(c) if c.identity == class.identity))
     }) {
         return unsupported(format!(
             "private class '{}' appears in the public interface",
