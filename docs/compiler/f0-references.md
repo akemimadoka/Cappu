@@ -236,3 +236,23 @@ Paths 允许借用 `let mut` 的自有存储或沿独占引用重借用。不可
 实际 C11 本机查询各自核对，并尝试将成功的引用写入升级为 Prepared。
 该专项由 reference-body 接入资源 typing 门槛，报告仍保留
 `reference_borrowing_verified=false` 与 `user_codegen_verified=false`。
+
+## 引用程序的执行先验（B9）
+
+[C5100–C5113](../../compiler/fixtures/references/execution.json) 在 F0 引用执行接通前写定 Stage 0 行为，
+号段 C5100–C5149 留给 B9 / B10。返回值、事件顺序及账本均由手算得出，运行前写入：
+
+- 循环中经独占参数累加、多层重借用链、被调函数的字段写入对调用方可见、不相交字段的两个独占实参。
+- 共享读取真实嵌入子对象、每轮新建共享借用、独占 / 共享调用交替及条件写入。
+- 线性宿主在循环中更新 Copy 字段后保持原身份并核销一次；观测事件按调用顺序出现。
+- 被调函数先写入所指值再除零陷入（E4010，固定字节位置）。
+- 独占借用不可变局部（E2007）、经引用覆盖带线性义务的字段（E3002）、部分移动后借用整体（E3001）。
+
+[执行专项](../../compiler/verify_reference_execution.py) 与调用期专项使用同一检查器：
+Stage 0 解释执行与实际编译的 C11 本机程序（空 PATH 副本）分别对照先验，陷入用例要求两端以退出码 3 和相同位置报告；
+拒绝用例检查 `check` / `build` 的诊断代码及无产物。专项接入资源流验收，结果保持 `mode=reference-only`、
+`f0_references_verified=false`。F0 的 Prepared / Checked 引用执行（A4c-R）接通后，B10 用同一组先验做差分。
+
+```text
+python -m compiler.verify_reference_execution --cappu <stage0-cappu> --output build/verification/reference-execution
+```
