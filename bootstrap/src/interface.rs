@@ -117,6 +117,7 @@ fn printable(text: &str) -> Vec<u8> {
 
 fn run(raw: &[u8]) -> Res<Vec<u8>> {
     let bundle = Bundle::read(raw)?;
+    dependency_interfaces(&bundle)?;
     match bundle.mode {
         Mode::Emit => emit(&bundle),
         Mode::Check => check(&bundle),
@@ -912,6 +913,9 @@ struct Bundle {
     trust: Vec<u8>,
     manifest: Vec<u8>,
     deps: Vec<Dep>,
+    /// Canonical `.cappui` bytes supplied for some expected dependencies
+    /// (`DEP_INTERFACE`), by dependency module.
+    provided: Vec<(Vec<u8>, Vec<u8>)>,
     source: Vec<u8>,
     source_sha: Vec<u8>,
     interface: Vec<u8>,
@@ -970,10 +974,14 @@ impl Bundle {
         let (mut package, mut module, mut spec, mut target) = (None, None, None, None);
         let (mut graph, mut tool, mut trust, mut manifest) = (None, None, None, None);
         let (mut source, mut source_sha, mut interface, mut check) = (None, None, None, None);
-        let mut deps = Vec::new();
+        let mut deps: Vec<Dep> = Vec::new();
+        let mut provided = Vec::new();
+        // A `DEP_INTERFACE` block belongs to the `EXPECT_DEP` right before it.
+        let mut after_dep = false;
         loop {
             let line = reader.line()?;
             let fields: Vec<&[u8]> = line.split(|b| *b == b' ').collect();
+            let follows_dep = std::mem::take(&mut after_dep);
             match fields.as_slice() {
                 [b"END"] => break,
                 [b"MODE", value] => {
@@ -1005,6 +1013,14 @@ impl Bundle {
                         return malformed("invalid expected dependency");
                     }
                     deps.push(dep);
+                    after_dep = true;
+                }
+                [b"DEP_INTERFACE", len] => {
+                    let (true, Some(dep)) = (follows_dep, deps.last()) else {
+                        return malformed("DEP_INTERFACE does not follow its EXPECT_DEP");
+                    };
+                    let module = dep.module.clone();
+                    provided.push((module, reader.block(number(len)?)?));
                 }
                 [b"CHECK_RECORD", present, len] => {
                     let len = number(len)?;
@@ -1091,6 +1107,7 @@ impl Bundle {
             trust,
             manifest,
             deps,
+            provided,
             source,
             source_sha,
             interface,
@@ -3091,6 +3108,33 @@ fn validate_check_record(bundle: &Bundle, interface_sha256: &str, format: i64) -
 }
 
 // ---------- MODE CHECK ----------
+
+/// Every supplied dependency interface is checked whether or not the module
+/// uses it: strict canonical bytes, the expected digest, the dependency's
+/// identity, and the request's target and spec.
+fn dependency_interfaces(bundle: &Bundle) -> Res<Vec<Interface>> {
+    let mut interfaces = Vec::new();
+    for (module, bytes) in &bundle.provided {
+        let (interface, _) = Interface::read(bytes)?;
+        if interface.canonical() != *bytes {
+            return malformed("dependency interface bytes are not canonical");
+        }
+        let expected = bundle.deps.iter().find(|dep| dep.module == *module);
+        if expected.map(|dep| dep.sha256.as_slice()) != Some(sha256_hex(bytes).as_bytes()) {
+            return semantic("dependency interface differs from its expected digest");
+        }
+        if interface.module != *module
+            || Some(interface.package.as_slice()) != module_package(module)
+        {
+            return semantic("dependency interface identity differs from its EXPECT_DEP");
+        }
+        if interface.target != bundle.target || interface.spec != bundle.spec {
+            return semantic("dependency interface target or spec differs from the request");
+        }
+        interfaces.push(interface);
+    }
+    Ok(interfaces)
+}
 
 fn check(bundle: &Bundle) -> Res<Vec<u8>> {
     let (interface, format) = Interface::read(&bundle.interface)?;

@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from compiler.verify_interface import FIXTURES, build_bundle, digest, fixtures, reference_validate_emitted
+from compiler.verify_interface import FIXTURES, build_bundle, digest, digest_bytes, fixtures, reference_validate_emitted
 from compiler.verify_lexer import LexerFailure
 
 EMIT_OK_KEYS = ["cappui", "check", "deps", "exports", "interface_sha256", "mode", "source_sha256", "status"]
@@ -367,6 +367,36 @@ DESTRUCTOR_CONTROLS = (
     ("dtor-on-record", '"copy":true,"destructor":null', '"copy":true,' + DTOR, "semantic_mismatch"),
 )
 
+# Dependency interfaces carried in the request (`DEP_INTERFACE` right after
+# its `EXPECT_DEP`) are checked eagerly, whether or not the module uses them.
+# Each control names how the supplied block is placed or altered.
+DEP_SOURCE = "pub fn g() -> i32 { return 1; }\n"
+DEP_CONTROLS = (
+    ("dep-interface-accepted", "valid", None),
+    ("dep-interface-digest", "digest", "semantic_mismatch"),
+    ("dep-interface-identity", "identity", "semantic_mismatch"),
+    ("dep-interface-spec", "spec", "semantic_mismatch"),
+    ("dep-interface-corrupt", "corrupt", "malformed_format"),
+    ("dep-interface-unsupported", "unsupported", "unsupported_feature"),
+    ("dep-interface-orphan", "orphan", "malformed_format"),
+    ("dep-interface-repeated", "repeated", "malformed_format"),
+)
+
+
+def _dep_bundle(context, source, module, block, placement):
+    """An EMIT bundle expecting `module` with `block` as its interface."""
+    sha = "0" * 64 if placement == "digest" else digest_bytes(block)
+    bundle = build_bundle("emit", {**context, "deps": [{"module": module, "sha256": sha}]}, source=source)
+    expect = f"EXPECT_DEP {len(module)} 64\n{module}\n{sha}\n".encode("ascii")
+    item = f"DEP_INTERFACE {len(block)}\n".encode("ascii") + block + b"\n"
+    if bundle.count(expect) != 1:
+        raise LexerFailure("outcome_mismatch", "dependency anchor is not unique")
+    if placement == "orphan":
+        header = b"CAPPU-INTERFACE-BUNDLE 1\n"
+        return header + item + bundle[len(header):]
+    return bundle.replace(expect, expect + item * (2 if placement == "repeated" else 1))
+
+
 # Mutations of the tag tables in aggregate-tagged-classes (§2.6 invariants).
 TAG_CONTROLS = (
     ("tag-duplicate-value", '{"member":"some","name":"Some","tag_value":1}',
@@ -598,6 +628,26 @@ def accept(recorder, binary):
                      build_bundle("check", unbound, cappui=payload["cappui"], check=payload["check"]),
                      expected_exit("provenance_mismatch"))
         _expect_error(stale, "provenance_mismatch", f"{name}-unbound-check")
+    dep = {}
+    for module, spec in (("root::dep", None), ("root::other", None), ("root::dep", "0.4.28")):
+        context = {**c1300["context"], "module": module, **({"spec": spec} if spec else {})}
+        payload = _run(recorder, binary, root, f"dep-{module.replace('::', '-')}-{spec or 'same'}",
+                       build_bundle("emit", context, source=DEP_SOURCE), 0)
+        dep[(module, spec)] = payload["cappui"].encode("utf-8")
+    for name, placement, category in DEP_CONTROLS:
+        block = {
+            "identity": dep[("root::other", None)],
+            "spec": dep[("root::dep", "0.4.28")],
+            "corrupt": dep[("root::dep", None)].replace(b'"format":1', b'"format":01'),
+            "unsupported": dep[("root::dep", None)].replace(b'"format":1', b'"format":9'),
+        }.get(placement, dep[("root::dep", None)])
+        bundle = _dep_bundle(c1300["context"], DEP_SOURCE.replace("g()", "f()"), "root::dep", block, placement)
+        payload = _run(recorder, binary, root, name, bundle, 0 if category is None else expected_exit(category))
+        if category is None:
+            if payload.get("status") != "ok":
+                raise LexerFailure("outcome_mismatch", f"{name}: expected an emitted interface: {payload}")
+        else:
+            _expect_error(payload, category, name)
     for name, path, source, category in PROJECT_PROBES:
         context = {**c1300["context"], "module": f"root::{path}"}
         payload = _run(recorder, binary, root, name, build_bundle("emit", context, source=source),
@@ -624,7 +674,7 @@ def accept(recorder, binary):
             "reference_controls": len(REFERENCE_CONTROLS), "exclusive_controls": len(EXCLUSIVE_CONTROLS),
             "capability_controls": len(CAPABILITY_CONTROLS), "ownership_controls": len(OWNERSHIP_CONTROLS),
             "variant_controls": len(VARIANT_CONTROLS), "trusted_probes": len(TRUSTED_PROBES),
-            "destructor_controls": len(DESTRUCTOR_CONTROLS),
+            "destructor_controls": len(DESTRUCTOR_CONTROLS), "dependency_controls": len(DEP_CONTROLS),
             "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 
