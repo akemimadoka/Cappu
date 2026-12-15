@@ -472,6 +472,9 @@ EMIT_DEP = (
     "pub class F { priv tag: u8, priv payload: U,"
     " invariant((self.tag == 0 && active(self.payload.b)) || (self.tag == 1 && active(self.payload.a))) }\n"
     "type U = union { a: i32, b: u32 };\npub fn g() -> i32 { return 1; }\n"
+    "pub fn set(c: &mut C, v: i32) { c.v = v; }\n"
+    "pub fn at(c: &C) -> &i32 ensures borrows { return <- c.v; } { return &c.v; }\n"
+    "pub fn keep(t: Ticket +Live) -> Ticket +Live { return t; }\n"
 )
 ROOT_DEP = ("root", "root", "root::dep")
 ALPHA_DEP = ("alpha", "dep:alpha", "dep:alpha::core")
@@ -489,7 +492,13 @@ FOREIGN_EMITS = (
      "import root::dep as d;\npub fn f(e: d::E) -> i32 { match e { A(x) => { return x; }, B(y) => { return 0; } }; }\n"
      "pub fn h(x: d::F) -> d::F { return x; }\n",
      ['"params":["root::dep::E"]', '"ret":"root::dep::F"']),
-    ("emit-foreign-call", ROOT_DEP, "import root::dep as d;\npub fn f() -> i32 { return d::g(); }\n",
+    ("emit-foreign-call", ROOT_DEP,
+     "import root::dep as d;\npub fn f(c: &mut d::C) -> i32 { d::set(c, d::g()); return c.v; }\n",
+     ['"params":["&mut root::dep::C"]', '"writes":[{"kind":"default"}]']),
+    ("emit-foreign-call-borrows", ROOT_DEP,
+     "import root::dep as d;\npub fn f(c: &d::C) -> i32 { return *d::at(c); }\n", "unsupported_feature"),
+    ("emit-foreign-call-ownership", ROOT_DEP,
+     "import root::dep as d;\npub fn f(t: d::Ticket +d::Live) -> d::Ticket +d::Live { return d::keep(t); }\n",
      "unsupported_feature"),
     ("emit-foreign-absent", ROOT_DEP, "import root::dep as d;\npub fn f(x: d::Nope) -> i32 { return 1; }\n",
      "semantic_mismatch"),
