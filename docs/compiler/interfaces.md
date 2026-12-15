@@ -112,7 +112,7 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
 - **标量与空返回**：`"bool"`、`"i32"`、`"u8"`、`"u32"`、`"usize"`、`"void"`（仅 `ret` 允许 `"void"`）；
 - **字节切片与引用**：`"&[u8]"`、共享引用 `"&<T>"`、独占引用 `"&mut <T>"`；
 - **已知单态容器构造**：`"Option<<T>>"`、`"Owned<<T>>"`、`"Vec<<T>>"`；
-- **名义 `class` 与使用点能力集合**：名义类与概念一律写成完整规范身份 `"<canon_package>::<module_path>::<Name>"`（禁止裸名、导入别名或 `$p{序号}::`）。若该使用点带有能力修饰，在规范类名后以单个空格连接按规范概念名 ASCII 升序排列的修饰项，如 `"root::net::Ticket +root::net::Extra +root::net::Live"` 或 `"root::net::Ticket ~root::net::Live"`；其中 `~<CanonConcept>` 仅允许出现在按值 `fn` 形参上；读端核对本模块概念须有对应 `concept` 记录（未声明报 `semantic_mismatch` / `E1012`，他模块概念在跨模块依赖读取接通前报 `E0002`）；
+- **名义 `class` 与使用点能力集合**：名义类与概念一律写成完整规范身份 `"<canon_package>::<module_path>::<Name>"`（禁止裸名、导入别名或 `$p{序号}::`）。若该使用点带有能力修饰，在规范类名后以单个空格连接按规范概念名 ASCII 升序排列的修饰项，如 `"root::net::Ticket +root::net::Extra +root::net::Live"` 或 `"root::net::Ticket ~root::net::Live"`；其中 `~<CanonConcept>` 仅允许出现在按值 `fn` 形参上；读端核对本模块概念须有对应 `concept` 记录（未声明报 `semantic_mismatch` / `E1012`；他模块 `class` 与概念的解析及缺失裁决见下文第 6 节）；
 - **透明形状结构展开（D065）**：透明 `type A = { ... };` 与 `type U = union { ... };` 在类型表达式中一律递归展开为规范结构，使跨模块同字段、同类型、同顺序的透明别名产生相同字节：
   - 透明结构形状：`"{<f0>:<T0>,<f1>:<T1>,...}"`（保持字段声明顺序，逗号与冒号前后无空格）；
   - 透明裸 union 形状：`"union{<f0>:<T0>,<f1>:<T1>,...}"`（保持字段声明顺序）。
@@ -183,6 +183,29 @@ v2 `fn` 记录在 v1 的 9 个字段基础上增加 `borrows`（共 10 个必填
   3. 仅修改私有函数体（不改变导出类型/布局/签名/摘要）时，`interface_sha256` 保持不变而 `source_sha256` 变化；
   4. 私有字段虽出现在 `fields` 中供布局/清理核对，消费者源码读写该字段仍必须被拒绝；非法双重归宿与引用返回缺失 `borrows` 报 `E1012`；
   5. 超过 256 线性叶、线性裸 union 参数、`pub read` / `priv(C)` 字段权限、`elements` 预留步、阶段 1 超出范围类型及 `generic-v1` 双端统一报 `E0002`（`unsupported_feature`）。
+
+### 6. `CAPPU-INTERFACE-BUNDLE 1` 依赖接口与跨包别名扩展（`DEP_INTERFACE` / `EXPECT_ALIAS`）
+
+为支持公开签名或字段引用他模块 `class` / `concept`（无需读取依赖源码），现行 `CAPPU-INTERFACE-BUNDLE 1` 包头保持不变，向后兼容地新增两类可选记录：
+
+1. **线格式与 `malformed_format`（`E0001`）**：
+   - **`DEP_INTERFACE <len>`**：每条 `EXPECT_DEP <module_len> <sha_len>`（及其两段块）之后**至多紧跟一条**可选的 `DEP_INTERFACE <len>` 行与 `<len>` 字节块（以单 LF 结尾），内容为该依赖模块的规范 `.cappui` 字节。`DEP_INTERFACE` 未紧跟 `EXPECT_DEP`（如出现在首部、其他字段后，或同一 `EXPECT_DEP` 后重复出现）一律报 `malformed_format`（`E0001`）。未附带 `DEP_INTERFACE` 的 `EXPECT_DEP` 继续合法，保证既有 v1 / v2 夹具零破坏兼容。
+   - **`EXPECT_ALIAS <alias_len> <package_len>`**：bundle 允许 0 条或多条 `EXPECT_ALIAS`，后跟两段长度前缀块，表示当前模块源码中跨包依赖别名到规范包身份的映射。`<alias>` 须为合法非空标识符且**不得为 `"root"`**（`"root"` 恒指向当前 `EXPECT_PKG`），`<package>` 须为合法规范包身份（同 `EXPECT_PKG` 校验）；同一 bundle 内重复 `<alias>` 或格式非法一律报 `malformed_format`（`E0001`）。`MODE CHECK` 中 `.cappui` 已全部使用规范身份，读包仍须对出现的 `EXPECT_ALIAS` 做上述格式与重复校验。
+2. **提供即全量核对（eager validation）**：
+   - 只要 bundle 附带了 `DEP_INTERFACE`，无论当前源码或接口是否实际引用其中项，消费端都须先做完整核对：
+     - 块内 `.cappui` 按 `MODE CHECK` 严格读端解析：格式损坏报 `malformed_format`（`E0001`），版本或特性超出当前支持切片报 `unsupported_feature`（`E0002`）；
+     - 块字节的 `SHA-256` 不等于对应 `EXPECT_DEP` 哈希、`header.module` 不等于 `EXPECT_DEP.module`、`header.target` 或 `header.spec` 与当前请求不符，均报 `semantic_mismatch`（`E1012`）。
+3. **跨模块引用与导入裁决（按“请求能否明确排除该模块”划分，阶段 1）**：
+   - 他模块 `class` 与 `concept` 的定义、布局、`copy`、`allow_drop`、`destructor` 与 `tag` 只能取自对应 `DEP_INTERFACE` 块；**未使用的导入不报错**。
+   - **`EMIT` 导入项使用**：`root::<mod>` 恒映射为 `<EXPECT_PKG>::<mod>`；跨包 `<alias>::<mod>`（`<alias> != "root"`）经 `EXPECT_ALIAS` 映射为 `<canon_pkg>::<mod>`：
+     - 映射出的规范模块**不在 `EXPECT_DEP` 中**（请求已明确排除该模块）→ 报 `semantic_mismatch`（`E1012`）；
+     - 跨包 `<alias>` **未在 `EXPECT_ALIAS` 中映射**（请求未提供该包映射，与双端冻结夹具 `C1344` 一致）→ 报 `unsupported_feature`（`E0002`）；
+     - 规范模块在 `EXPECT_DEP` 中，但**未附带 `DEP_INTERFACE`** → 报 `unsupported_feature`（`E0002`）；
+     - 已附带 `DEP_INTERFACE`，但其中**缺少对应公开名或类别不符** → 报 `semantic_mismatch`（`E1012`）。
+   - **`CHECK` 规范身份核对**：`.cappui` 引用他模块 `<other_mod>::<Name>` 时，`<other_mod>` 不在 `EXPECT_DEP` 中或对应 `DEP_INTERFACE` 中缺少该公开名报 `semantic_mismatch`（`E1012`）；`<other_mod>` 在 `EXPECT_DEP` 中但未附带 `DEP_INTERFACE` 报 `unsupported_feature`（`E0002`）。
+   - **两跳传递依赖边界**：阶段 1 `DEP_INTERFACE` 仅挂在当前模块的直接 `EXPECT_DEP` 下；若直接依赖的 `DEP_INTERFACE` 自身又引用第三模块（不在本次 bundle 的 `DEP_INTERFACE` 中）的类型或概念，阶段 1 报 `unsupported_feature`（`E0002`），传递依赖闭包留待 J2 多文件驱动按拓扑序一并处理。
+4. **来源记录与图摘要职责边界**：
+   - 依赖接口的 `.cappui.check` 不放入 bundle，由构建驱动在拼装 bundle 前完成来源校验；`EXPECT_ALIAS` 与 `EXPECT_GRAPH`（`graph_digest`）的一致性同样由构建驱动保证。
 
 语义接口哈希覆盖完整规范化 `.cappui` 字节，记录在同目录伴生生产检查记录（`.cappui.check`）中，避免把自身哈希写入自身输入。**身份与生产记录绑定规则**：
 
