@@ -850,12 +850,12 @@
     },
     {
       "id": "C1617",
-      "name": "missing-union-name",
-      "source": "union {x:i32}fn main(){}",
+      "name": "missing-union-alias-name",
+      "source": "type = union {x:i32};fn main(){}",
       "expected": {
         "diagnostic": {
           "code": 3,
-          "byte_offset": 6
+          "byte_offset": 5
         }
       }
     },
