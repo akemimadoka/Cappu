@@ -101,6 +101,12 @@ fn old_public_declarations_are_rejected_in_projects() {
         panic!("old pub struct accepted");
     };
     assert_eq!(error.diagnostic.code, "E0001", "{error:?}");
+    // At the declaration start, `pub` included, as F0 reports C5024.
+    assert_eq!(
+        (error.diagnostic.span.line, error.diagnostic.span.column),
+        (1, 1),
+        "{error:?}"
+    );
     assert!(
         error.diagnostic.message.starts_with("`struct`"),
         "{}",
