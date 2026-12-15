@@ -53,6 +53,18 @@ fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>) -> bool {
                     vec_set_copy(live, v.index, true);
                     let n = paths::body_node(p, v.index);
                     let mut j = 0usize;
+                    if n.kind == 14 && paths::expression_normal(p, n.left) {
+                        let arms = paths::arm_range(p, n.index);
+                        let mut a = 0usize;
+                        while a < arms.count {
+                            match paths::live_arm_body(p, arms.start + a) {
+                                Some(body) => {
+                                    if !push(&mut work, Visit { kind: 1, index: body }) { return false; }
+                                }, None => {},
+                            };
+                            a = a + 1;
+                        }
+                    }
                     let mut children = 0usize;
                     match paths::child_count(p, v.index) { Some(count) => { children = count; }, None => { return false; }, };
                     while j < children {

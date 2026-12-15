@@ -215,6 +215,17 @@ pub fn argument_exclusive(p: &Paths, call: usize, index: usize) -> bool {
 }
 pub fn position(p: &Paths, at: usize) -> text::Position { return typed::position(&p.body, at); }
 
+// The reference signature gate permits statement matches only. The
+// discriminant is an expression child; arm bodies are separate blocks.
+pub fn arm_range(p: &Paths, index: usize) -> parser::Range {
+    return typed::match_syntax(&p.body, index).arms;
+}
+pub fn live_arm_body(p: &Paths, link: usize) -> Option<usize> {
+    let id = typed::match_link(&p.body, link);
+    if !typed::match_arm(&p.body, id).reachable { return None; }
+    return Some(typed::match_arm_syntax(&p.body, id).body);
+}
+
 // Expression children only; function bodies are separate roots. Unknown
 // traversal is distinct from a known leaf, including in dead expressions.
 pub fn child_count(p: &Paths, i: usize) -> Option<usize> {
@@ -222,7 +233,7 @@ pub fn child_count(p: &Paths, i: usize) -> Option<usize> {
     if n.kind == 3 { return Some(2); }
     if n.kind == 4 { return Some(n.arguments.count + 1); }
     if n.kind == 8 { return Some(n.arguments.count); }
-    if n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 16 || n.kind == 17 || n.kind == 18 { return Some(1); }
+    if n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 14 || n.kind == 16 || n.kind == 17 || n.kind == 18 { return Some(1); }
     if n.kind == 1 || n.kind == 2 || n.kind == 5 || n.kind == 6 || n.kind == 7 || n.kind == 11 || n.kind == 13 || n.kind == 15 { return Some(0); }
     return None;
 }
