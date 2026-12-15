@@ -43,8 +43,9 @@ PROBES = (
     ("probe-generic-fn", "pub fn id<T>(x: T) -> T { return x; }\n", "unsupported_feature", {}),
     ("probe-private-concept-leak", "linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live };\n",
      "unsupported_feature", {}),
-    ("probe-linear-signature",
-     "pub linear concept Live {}\npub class Ticket {}\npub fn keep(t: Ticket +Live) -> Ticket +Live { return t; }\n",
+    ("probe-linear-extern",
+     "pub linear concept Live {}\npub class Ticket {}\nextern fn release(t: Ticket ~Live);\n"
+     "pub fn eat(t: Ticket ~Live) { release(t); }\n",
      "unsupported_feature", {}),
     ("probe-exclusive-slice", "pub fn zero(s: &mut [u8]) {}\n", "unsupported_feature", {}),
     ("probe-private-exclusive-only",
@@ -120,6 +121,17 @@ AGGREGATE_PROBES = (
      "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live, n: i32 };\n"
      "pub class Holder { priv p: Pair, pub k: u8 }\npub fn f(x: i32) -> i32 { return x; }\n"
      "pub fn n(p: &Pair) -> i32 { return p.n; }\n"),
+    ("aggregate-ownership", 2,
+     "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live, n: i32 };\n"
+     "type Two = { slot: Ticket +Live, keep: Ticket +Live };\n"
+     "pub fn keep(t: Ticket +Live) -> Ticket +Live { return t; }\n"
+     "pub fn wrap(t: Ticket +Live, n: i32) -> Pair { return Pair { t: t, n: n }; }\n"
+     "pub fn pick(p: Pair) -> Ticket +Live { return p.t; }\n"
+     "pub fn swap(p: &mut Pair, t: Ticket +Live) -> Ticket +Live ensures ownership { return <- p.t; p.t <- t; }"
+     " { return replace(&mut p.t, t); }\n"
+     "pub fn touch(p: &mut Pair) { p.n = 1; }\n"
+     "pub fn rotate(s: &mut Two, t: Ticket +Live) -> Ticket +Live ensures ownership { return <- s.slot; s.slot <- t; }"
+     " { return replace(&mut s.slot, t); }\n"),
     ("aggregate-class-forward-reference", 2,
      "pub class A { pub z: Z }\npub class Z { priv v: i32 }\npub fn a(x: A) -> i32 { return 1; }\n"),
 )
@@ -240,7 +252,7 @@ PAIR_TICKET = '"ty":"root::main::Ticket +root::main::Live","visibility":"pub"'
 CAPABILITY_CONTROLS = (
     ("cap-unknown-concept", PAIR_TICKET, PAIR_TICKET.replace("main::Live", "main::Dead"), "semantic_mismatch"),
     ("cap-foreign-concept", PAIR_TICKET, PAIR_TICKET.replace("main::Live", "other::Live"), "unsupported_feature"),
-    ("cap-consumed-modifier", PAIR_TICKET, PAIR_TICKET.replace("+root", "~root"), "unsupported_feature"),
+    ("cap-consumed-modifier", PAIR_TICKET, PAIR_TICKET.replace("+root", "~root"), "semantic_mismatch"),
     ("cap-linear-record-droppable", '{"allow_drop":false,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":8,"name":"t"',
      '{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":8,"name":"t"', "semantic_mismatch"),
     ("cap-plain-class-not-droppable", '{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[],',
@@ -255,6 +267,39 @@ CAPABILITY_CONTROLS = (
     ("cap-missing-resource-feature", '"features":["aggregate-v1","resource-v1","scalar-v1"]',
      '"features":["aggregate-v1","scalar-v1"]', "semantic_mismatch"),
     ("cap-concept-after-type", None, None, "malformed_format"),
+)
+
+# Mutations of the ownership summaries in aggregate-ownership. `rotate` reads
+# `s.slot` into the result, keeps `s.keep` in place and stores `t` in
+# `s.slot`; `wrap` routes `t` to field 0 of its result.
+KEPT = ('{"consumed":[],"dest":{"kind":"storage","param":0,"path":[{"i":1,"k":"field"}]},'
+        '"input_param":0,"input_path":[{"i":1,"k":"field"}]}')
+TAKEN = '{"consumed":[],"dest":{"kind":"return","path":[]},"input_param":0,"input_path":[{"i":0,"k":"field"}]}'
+STORED = ('{"consumed":[],"dest":{"kind":"storage","param":0,"path":[{"i":0,"k":"field"}]},'
+          '"input_param":1,"input_path":[]}],"params":["&mut {slot')
+WRAPPED = '"dest":{"kind":"return","path":[{"i":0,"k":"field"}]}'
+LIVE = '"root::main::Live"'
+OWNERSHIP_CONTROLS = (
+    ("own-missing-leaf", KEPT + ",", "", "semantic_mismatch"),
+    ("own-unsorted", TAKEN + "," + KEPT, KEPT + "," + TAKEN, "malformed_format"),
+    ("own-unknown-consumed", KEPT, KEPT.replace("[],", '["root::main::Dead"],', 1), "semantic_mismatch"),
+    ("own-consumed-with-dest", KEPT, KEPT.replace("[],", f"[{LIVE}],", 1), "semantic_mismatch"),
+    ("own-kept-without-dest", KEPT, KEPT.replace('{"kind":"storage","param":0,"path":[{"i":1,"k":"field"}]}', "null"),
+     "semantic_mismatch"),
+    ("own-dest-wrong-type", WRAPPED, WRAPPED.replace('"i":0', '"i":1'), "semantic_mismatch"),
+    ("own-dest-out-of-range", WRAPPED, WRAPPED.replace('"i":0', '"i":2'), "semantic_mismatch"),
+    ("own-double-claim", STORED, STORED.replace('"i":0', '"i":1', 1), "semantic_mismatch"),
+    ("own-storage-by-value", STORED, STORED.replace('"param":0', '"param":1', 1), "semantic_mismatch"),
+    ("own-non-leaf-entry", '"name":"touch","ownership":[]',
+     '"name":"touch","ownership":[{"consumed":[],"dest":null,"input_param":0,"input_path":[{"i":1,"k":"field"}]}]',
+     "semantic_mismatch"),
+    ("own-option-step", WRAPPED, '"dest":{"kind":"return","path":[{"k":"some"}]}', "unsupported_feature"),
+    ("own-return-cases", WRAPPED, '"dest":{"kind":"return_cases","paths":[[]]}', "unsupported_feature"),
+    ("own-extra-field", WRAPPED, WRAPPED[:-1] + ',"x":1}', "malformed_format"),
+    ("own-unconsumed-tilde", '"params":["root::main::Ticket +root::main::Live"]',
+     '"params":["root::main::Ticket ~root::main::Live"]', "semantic_mismatch"),
+    ("own-tilde-result", '"reads":[],"ret":"{t:root::main::Ticket +root::main::Live,n:i32}"',
+     '"reads":[],"ret":"{t:root::main::Ticket ~root::main::Live,n:i32}"', "semantic_mismatch"),
 )
 
 # Mutations of the tag tables in aggregate-tagged-classes (§2.6 invariants).
@@ -438,6 +483,7 @@ def accept(recorder, binary):
         *((control, tagged) for control in TAG_CONTROLS),
         *((control, aggregate["aggregate-shared-references"]) for control in REFERENCE_CONTROLS),
         *((control, aggregate["aggregate-exclusive-references"]) for control in EXCLUSIVE_CONTROLS),
+        *((control, aggregate["aggregate-ownership"]) for control in OWNERSHIP_CONTROLS),
     ]:
         if payload["cappui"].count(old) != 1:
             raise LexerFailure("outcome_mismatch", f"{name}: control anchor is not unique")
@@ -467,7 +513,7 @@ def accept(recorder, binary):
             "aggregate_probes": len(AGGREGATE_PROBES), "v2_controls": len(V2_CONTROLS),
             "class_controls": len(CLASS_CONTROLS), "tag_controls": len(TAG_CONTROLS),
             "reference_controls": len(REFERENCE_CONTROLS), "exclusive_controls": len(EXCLUSIVE_CONTROLS),
-            "capability_controls": len(CAPABILITY_CONTROLS),
+            "capability_controls": len(CAPABILITY_CONTROLS), "ownership_controls": len(OWNERSHIP_CONTROLS),
             "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 

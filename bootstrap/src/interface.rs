@@ -475,6 +475,80 @@ impl Shape {
         }
     }
 
+    /// Whether a `~C` modifier occurs anywhere in this type.
+    fn consumes(&self) -> bool {
+        match self {
+            Self::Scalar(_) | Self::Bytes => false,
+            Self::Ref(inner) | Self::MutRef(inner) => inner.consumes(),
+            Self::Capped(inner, caps) => caps.iter().any(|(_, c)| *c) || inner.consumes(),
+            Self::Record { fields, .. } => fields.iter().any(|(_, t)| t.consumes()),
+            Self::Class(class) => class.fields.iter().any(|(_, t, _)| t.consumes()),
+        }
+    }
+
+    /// The linear leaves of a value of this type in the order of Stage 0's
+    /// `ownership::leaves`: field paths to classes with capabilities. Unions
+    /// and tagged payloads holding linear values are outside this slice.
+    fn leaves(&self, path: &mut Vec<usize>, out: &mut Vec<(Vec<usize>, Shape)>) -> Res<()> {
+        if self.droppable() {
+            return Ok(());
+        }
+        let fields: Vec<&Shape> = match self {
+            Self::Capped(..) => {
+                out.push((path.clone(), self.clone()));
+                return Ok(());
+            }
+            Self::Record { union: true, .. } => {
+                return unsupported("linear unions need an active-member ownership summary")
+            }
+            Self::Record { fields, .. } => fields.iter().map(|(_, t)| t).collect(),
+            Self::Class(class) => {
+                let payload = class.tag.as_ref().and_then(|tag| {
+                    class
+                        .fields
+                        .iter()
+                        .find(|(name, _, _)| *name == tag.payload)
+                });
+                if payload.is_some_and(|(_, ty, _)| !ty.droppable()) {
+                    return unsupported(
+                        "conditional ownership of tagged payloads is outside this slice",
+                    );
+                }
+                class.fields.iter().map(|(_, t, _)| t).collect()
+            }
+            Self::Scalar(_) | Self::Ref(_) | Self::MutRef(_) | Self::Bytes => return Ok(()),
+        };
+        for (index, ty) in fields.into_iter().enumerate() {
+            path.push(index);
+            ty.leaves(path, out)?;
+            path.pop();
+        }
+        Ok(())
+    }
+
+    /// The type a field path reaches; paths into unions are outside this
+    /// slice.
+    fn at(&self, path: &[usize]) -> Res<Option<&Shape>> {
+        let mut at = self;
+        for step in path {
+            at = match at {
+                Self::Record { union: true, .. } => {
+                    return unsupported("ownership paths into unions are outside this slice")
+                }
+                Self::Record { fields, .. } => match fields.get(*step) {
+                    Some((_, ty)) => ty,
+                    None => return Ok(None),
+                },
+                Self::Class(class) => match class.fields.get(*step) {
+                    Some((_, ty, _)) => ty,
+                    None => return Ok(None),
+                },
+                _ => return Ok(None),
+            };
+        }
+        Ok(Some(at))
+    }
+
     /// The host-target C11 layout, as Stage 0 lays out the same shape.
     fn layout(&self) -> Option<Layout> {
         let fields = |types: Vec<&Shape>| {
@@ -679,10 +753,7 @@ impl ShapeParser<'_> {
             }
             caps.push((concept, consumed));
         }
-        for (concept, consumed) in &caps {
-            if *consumed {
-                return unsupported("consumed capabilities need ownership summaries");
-            }
+        for (concept, _) in &caps {
             if !self.classes.concepts.contains(concept) {
                 if self.classes.own(concept) {
                     return semantic("a capability names no concept record");
@@ -1195,6 +1266,283 @@ struct Export {
     params: Vec<Shape>,
     ret: Shape,
     borrows: Vec<Borrow>,
+    ownership: Vec<Ownership>,
+}
+
+/// Where the capabilities a leaf keeps go: a leaf of the result or a leaf
+/// of an exclusive parameter's storage (Stage 0 `Destination`).
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Dest {
+    Return(Vec<usize>),
+    Storage { param: usize, path: Vec<usize> },
+}
+
+/// One linear input leaf of a J1 v2 `ownership` summary: canonical
+/// concepts consumed there and the destination of the rest.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Ownership {
+    param: usize,
+    path: Vec<usize>,
+    consumed: Vec<Vec<u8>>,
+    dest: Option<Dest>,
+}
+
+fn put_path(out: &mut Vec<u8>, path: &[usize]) {
+    out.push(b'[');
+    for (i, step) in path.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(format!("{{\"i\":{step},\"k\":\"field\"}}").as_bytes());
+    }
+    out.push(b']');
+}
+
+fn put_ownership(out: &mut Vec<u8>, entries: &[Ownership]) {
+    out.push(b'[');
+    for (i, entry) in entries.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(b"{\"consumed\":[");
+        for (j, concept) in entry.consumed.iter().enumerate() {
+            if j > 0 {
+                out.push(b',');
+            }
+            put_str(out, concept);
+        }
+        out.extend_from_slice(b"],\"dest\":");
+        match &entry.dest {
+            None => out.extend_from_slice(b"null"),
+            Some(Dest::Return(path)) => {
+                out.extend_from_slice(b"{\"kind\":\"return\",\"path\":");
+                put_path(out, path);
+                out.push(b'}');
+            }
+            Some(Dest::Storage { param, path }) => {
+                out.extend_from_slice(
+                    format!("{{\"kind\":\"storage\",\"param\":{param},\"path\":").as_bytes(),
+                );
+                put_path(out, path);
+                out.push(b'}');
+            }
+        }
+        out.extend_from_slice(
+            format!(",\"input_param\":{},\"input_path\":", entry.param).as_bytes(),
+        );
+        put_path(out, &entry.path);
+        out.push(b'}');
+    }
+    out.push(b']');
+}
+
+/// A J1 v2 step list; Stage 0 summarizes field steps only so far.
+fn read_path(json: &Json, number: usize) -> Res<Vec<usize>> {
+    let Json::Arr(steps) = json else {
+        return malformed(format!("line {number}: a path must be an array"));
+    };
+    let mut path = Vec::new();
+    for step in steps {
+        match field(step, "k").and_then(string) {
+            Some(b"field") => {
+                let Some(i) = fields(step, &["i", "k"]).and_then(|values| int(values[0])) else {
+                    return malformed(format!("line {number}: invalid field step"));
+                };
+                path.push(i);
+            }
+            Some(b"some" | b"heap" | b"variant" | b"elements") => {
+                return unsupported(format!(
+                    "line {number}: only field steps are supported by Stage 0 here"
+                ))
+            }
+            _ => return malformed(format!("line {number}: invalid path step")),
+        }
+    }
+    Ok(path)
+}
+
+/// The form of an `ownership` list; meaning is checked by
+/// [`check_ownership`].
+fn read_ownership(json: &Json, number: usize) -> Res<Vec<Ownership>> {
+    let Json::Arr(items) = json else {
+        return malformed(format!("line {number}: 'ownership' must be an array"));
+    };
+    let bad = || malformed(format!("line {number}: invalid ownership entry"));
+    let mut entries: Vec<Ownership> = Vec::new();
+    for item in items {
+        let Some([consumed, dest, param, path]) =
+            fields(item, &["consumed", "dest", "input_param", "input_path"])
+                .and_then(|values| <[&Json; 4]>::try_from(values).ok())
+        else {
+            return bad();
+        };
+        let Json::Arr(names) = consumed else {
+            return bad();
+        };
+        let mut concepts: Vec<Vec<u8>> = Vec::new();
+        for name in names {
+            let Some(name) = nonempty_string(name) else {
+                return bad();
+            };
+            if concepts.last().is_some_and(|last| last.as_slice() >= name) {
+                return malformed(format!(
+                    "line {number}: consumed capabilities not strictly sorted"
+                ));
+            }
+            concepts.push(name.to_vec());
+        }
+        let Some(param) = int(param) else {
+            return bad();
+        };
+        let path = read_path(path, number)?;
+        let dest = match dest {
+            Json::Null => None,
+            dest => match field(dest, "kind").and_then(string) {
+                Some(b"return") => match fields(dest, &["kind", "path"]) {
+                    Some(values) => Some(Dest::Return(read_path(values[1], number)?)),
+                    None => return bad(),
+                },
+                Some(b"storage") => match fields(dest, &["kind", "param", "path"]) {
+                    Some(values) => {
+                        let Some(param) = int(values[1]) else {
+                            return bad();
+                        };
+                        Some(Dest::Storage {
+                            param,
+                            path: read_path(values[2], number)?,
+                        })
+                    }
+                    None => return bad(),
+                },
+                Some(b"return_cases") if fields(dest, &["kind", "paths"]).is_some() => {
+                    return unsupported(format!(
+                        "line {number}: conditional return routes are outside this slice"
+                    ))
+                }
+                _ => return bad(),
+            },
+        };
+        let entry = Ownership {
+            param,
+            path,
+            consumed: concepts,
+            dest,
+        };
+        if entries
+            .last()
+            .is_some_and(|last| (last.param, &last.path) >= (entry.param, &entry.path))
+        {
+            return malformed(format!(
+                "line {number}: ownership entries not strictly sorted"
+            ));
+        }
+        entries.push(entry);
+    }
+    Ok(entries)
+}
+
+/// The entries are exactly the linear leaves of the by-value parameters
+/// and of the exclusive parameters they name (storage parameters), as
+/// Stage 0 enumerates its contract. Each leaf consumes capabilities it
+/// carries, its `~` ones included; a fully consumed leaf has no
+/// destination, and the rest go to one unclaimed leaf of the result or of
+/// a storage parameter with the same class and exactly the remaining
+/// capabilities. `~` belongs to a whole by-value parameter only.
+fn check_ownership(export: &Export, number: usize) -> Res<()> {
+    let wrong = |message: &str| semantic(format!("line {number}: {message}"));
+    let placed = |param: &Shape| match param {
+        Shape::Capped(inner, _) => inner.consumes(),
+        param => param.consumes(),
+    };
+    if export.ret.consumes() || export.params.iter().any(placed) {
+        return wrong("only by-value parameters consume capabilities");
+    }
+    let storage: std::collections::BTreeSet<usize> = export
+        .ownership
+        .iter()
+        .flat_map(|entry| {
+            let dest = match &entry.dest {
+                Some(Dest::Storage { param, .. }) => Some(*param),
+                _ => None,
+            };
+            [Some(entry.param), dest]
+        })
+        .flatten()
+        .filter(|param| matches!(export.params.get(*param), Some(Shape::MutRef(_))))
+        .collect();
+    let mut expected = Vec::new();
+    for (index, param) in export.params.iter().enumerate() {
+        let value = match param {
+            Shape::MutRef(inner) if storage.contains(&index) => &**inner,
+            Shape::MutRef(_) | Shape::Ref(_) | Shape::Bytes => continue,
+            value => value,
+        };
+        let mut found = Vec::new();
+        value.leaves(&mut Vec::new(), &mut found)?;
+        if expected.len() + found.len() > 256 {
+            return unsupported(format!(
+                "line {number}: ownership summary exceeds 256 linear leaves"
+            ));
+        }
+        expected.extend(found.into_iter().map(|(path, leaf)| (index, path, leaf)));
+    }
+    let listed = expected.len() == export.ownership.len()
+        && expected
+            .iter()
+            .zip(&export.ownership)
+            .all(|((param, path, _), entry)| *param == entry.param && *path == entry.path);
+    if !listed {
+        return wrong("ownership entries differ from the linear leaves of the parameters");
+    }
+    let mut claimed = std::collections::BTreeSet::new();
+    for ((_, _, leaf), entry) in expected.iter().zip(&export.ownership) {
+        let Shape::Capped(class, caps) = leaf else {
+            unreachable!("leaves are capped classes")
+        };
+        if !entry
+            .consumed
+            .iter()
+            .all(|concept| caps.iter().any(|(name, _)| name == concept))
+        {
+            return wrong("a leaf consumes a capability it does not carry");
+        }
+        if caps
+            .iter()
+            .any(|(name, tilde)| *tilde && !entry.consumed.contains(name))
+        {
+            return wrong("a '~' capability must be consumed at its leaf");
+        }
+        let remaining: Vec<&Vec<u8>> = caps
+            .iter()
+            .map(|(name, _)| name)
+            .filter(|name| !entry.consumed.contains(name))
+            .collect();
+        let Some(dest) = &entry.dest else {
+            if remaining.is_empty() {
+                continue;
+            }
+            return wrong("unconsumed capabilities need a destination");
+        };
+        if remaining.is_empty() {
+            return wrong("a fully consumed leaf has no destination");
+        }
+        let target = match dest {
+            Dest::Return(path) => export.ret.at(path)?,
+            Dest::Storage { param, path } => match export.params.get(*param) {
+                Some(Shape::MutRef(inner)) => inner.at(path)?,
+                _ => return wrong("a storage destination needs an exclusive parameter"),
+            },
+        };
+        let same = matches!(target, Some(Shape::Capped(to, kept))
+            if to == class && kept.iter().map(|(name, _)| name).eq(remaining.iter().copied()));
+        if !same {
+            return wrong("a destination does not hold the remaining capabilities of its leaf");
+        }
+        if !claimed.insert(dest.clone()) {
+            return wrong("two leaves claim one destination");
+        }
+    }
+    Ok(())
 }
 
 impl Export {
@@ -1263,15 +1611,10 @@ fn put_borrows(out: &mut Vec<u8>, borrows: &[Borrow]) {
             } => {
                 let kind = if *shared { "shared" } else { "exclusive" };
                 out.extend_from_slice(
-                    format!("{{\"kind\":\"{kind}\",\"param\":{param},\"source_path\":[").as_bytes(),
+                    format!("{{\"kind\":\"{kind}\",\"param\":{param},\"source_path\":").as_bytes(),
                 );
-                for (j, step) in path.iter().enumerate() {
-                    if j > 0 {
-                        out.push(b',');
-                    }
-                    out.extend_from_slice(format!("{{\"i\":{step},\"k\":\"field\"}}").as_bytes());
-                }
-                out.extend_from_slice(b"]}");
+                put_path(out, path);
+                out.push(b'}');
             }
         }
     }
@@ -1295,28 +1638,10 @@ fn read_borrows(json: &Json, number: usize) -> Res<Vec<Borrow>> {
                 else {
                     return bad();
                 };
-                let (Some(param), Json::Arr(steps)) = (int(param), path) else {
+                let Some(param) = int(param) else {
                     return bad();
                 };
-                let mut path = Vec::new();
-                for step in steps {
-                    match field(step, "k").and_then(string) {
-                        Some(b"field") => {
-                            let Some(i) =
-                                fields(step, &["i", "k"]).and_then(|values| int(values[0]))
-                            else {
-                                return bad();
-                            };
-                            path.push(i);
-                        }
-                        Some(b"some" | b"heap" | b"variant" | b"elements") => {
-                            return unsupported(format!(
-                                "line {number}: only field steps are supported by Stage 0 here"
-                            ))
-                        }
-                        _ => return bad(),
-                    }
-                }
+                let path = read_path(path, number)?;
                 Borrow::Param {
                     param,
                     shared,
@@ -1463,6 +1788,7 @@ impl Interface {
             || self.types.iter().any(|t| !t.shape.droppable())
             || self.exports.iter().any(|e| {
                 !e.borrows.is_empty()
+                    || !e.ownership.is_empty()
                     || e.writes_default()
                     || !e.ret.droppable()
                     || e.params.iter().any(|p| !p.droppable())
@@ -1522,7 +1848,9 @@ impl Interface {
                 out.extend_from_slice(b"{\"effects\":[],\"kind\":\"fn\",\"name\":");
             }
             put_str(&mut out, &export.name);
-            out.extend_from_slice(b",\"ownership\":[],\"params\":[");
+            out.extend_from_slice(b",\"ownership\":");
+            put_ownership(&mut out, &export.ownership);
+            out.extend_from_slice(b",\"params\":[");
             for (i, param) in export.params.iter().enumerate() {
                 if i > 0 {
                     out.push(b',');
@@ -2018,6 +2346,11 @@ impl RawType {
             let Some(ty) = Shape::parse(ty, false, classes)? else {
                 return Ok(None);
             };
+            if ty.consumes() {
+                return semantic(format!(
+                    "line {number}: only by-value parameters consume capabilities"
+                ));
+            }
             members.push((name.clone(), ty, *private));
         }
         let all_copy = members.iter().all(|(_, ty, _)| ty.copy());
@@ -2275,13 +2608,15 @@ fn read_export(
     if string(visibility) != Some(b"pub") {
         return malformed(format!("line {number}: visibility must be \"pub\""));
     }
-    for (value, name) in [
-        (effects, "effects"),
-        (ownership, "ownership"),
-        (reads, "reads"),
-    ] {
+    for (value, name) in [(effects, "effects"), (reads, "reads")] {
         empty_summary(value, number, name)?;
     }
+    let ownership = if format == 2 {
+        read_ownership(ownership, number)?
+    } else {
+        empty_summary(ownership, number, "ownership")?;
+        Vec::new()
+    };
     let writes_default = if format == 2 {
         read_writes(writes, number)?
     } else {
@@ -2295,11 +2630,6 @@ fn read_export(
             .map(|param| Shape::parse_signature(param, false, classes))
             .collect::<Res<Vec<_>>>()?;
         let ret = Shape::parse_signature(ret, true, classes)?;
-        if !ret.droppable() || params.iter().any(|p| !p.droppable()) {
-            return unsupported(format!(
-                "line {number}: linear values in signatures need ownership summaries"
-            ));
-        }
         (params, ret)
     } else {
         let Some(params) = params
@@ -2319,8 +2649,10 @@ fn read_export(
         params,
         ret,
         borrows,
+        ownership,
     };
     check_borrows(&export, number)?;
+    check_ownership(&export, number)?;
     match (writes_default, export.writes_default()) {
         (true, false) => semantic(format!(
             "line {number}: the default write domain is empty without a '&mut' parameter"
@@ -2520,8 +2852,7 @@ fn classify(diagnostic: Diagnostic) -> Failure {
 /// Before checking: a type in a signature or field may only be a scalar or a
 /// named shape; which names are transparent shapes is settled after checking.
 fn named_or_scalar(ty: &Ty, allow_void: bool) -> bool {
-    Scalar::from_ty(ty, allow_void).is_some()
-        || matches!(ty, Ty::Resource(_, capabilities) if capabilities.is_empty())
+    Scalar::from_ty(ty, allow_void).is_some() || matches!(ty, Ty::Resource(..))
 }
 
 /// A signature type of the slices: a scalar or named type, a shared or
@@ -2577,14 +2908,12 @@ fn aggregate_scope(program: &Program) -> Result<(), Diagnostic> {
             || function.destructor.is_some()
             || !function.generics.is_empty()
             || !function.brands.is_empty()
-            || function.ownership.is_some()
-            || !function.contract.is_empty()
             || function.return_case.is_some()
             || !signature_type(&function.result, true)
             || function
                 .params
                 .iter()
-                .any(|param| !param.consumed.is_empty() || !signature_type(&param.ty, false));
+                .any(|param| !signature_type(&param.ty, false));
         if outside {
             return Err(Diagnostic::unsupported(
                 function.span,
@@ -2612,6 +2941,33 @@ impl Shapes<'_> {
     /// The canonical identity `<module>::<Name>` of a declaration.
     fn identity(&self, name: &str) -> Vec<u8> {
         [self.module, b"::", last_segment(name).as_bytes()].concat()
+    }
+
+    /// The canonical identity of a concept of this module.
+    fn concept(&self, name: &str) -> Option<Vec<u8>> {
+        self.concepts.contains(name).then(|| self.identity(name))
+    }
+
+    /// A resource class at a use site; `consumed` marks its `~C`.
+    fn resource(
+        &self,
+        name: &str,
+        capabilities: &std::collections::BTreeSet<String>,
+        consumed: &std::collections::BTreeSet<String>,
+    ) -> Option<Shape> {
+        let class = self.declaration(name, 0)?;
+        if !matches!(&class, Shape::Class(c) if c.fields.is_empty()) {
+            return None;
+        }
+        if capabilities.is_empty() {
+            return Some(class);
+        }
+        let mut caps = capabilities
+            .iter()
+            .map(|c| Some((self.concept(c)?, consumed.contains(c))))
+            .collect::<Option<Vec<_>>>()?;
+        caps.sort();
+        Some(Shape::Capped(Box::new(class), caps))
     }
 
     fn declaration(&self, name: &str, depth: usize) -> Option<Shape> {
@@ -2706,6 +3062,9 @@ impl Shapes<'_> {
             }
             Ty::Slice(inner) if **inner == Ty::Int(crate::scalar::IntTy::U8) => {
                 return Some(Shape::Bytes)
+            }
+            Ty::Resource(name, capabilities) => {
+                return self.resource(name, capabilities, &Default::default())
             }
             _ => {}
         }
@@ -2802,6 +3161,8 @@ impl Shapes<'_> {
                 }
                 ExprKind::Unary { value, .. } | ExprKind::Field { value, .. } => self.expr(value),
                 ExprKind::Binary { left, right, .. } => self.expr(left) && self.expr(right),
+                // An exchange through `&mut`: a write the default domain covers.
+                ExprKind::Replace { target, value } => self.expr(target) && self.expr(value),
                 ExprKind::Record { fields, .. } => fields.iter().all(|(_, value)| self.expr(value)),
                 ExprKind::Construct { types, fields, .. } => {
                     types.is_empty() && fields.iter().all(|(_, value)| self.expr(value))
@@ -2930,7 +3291,13 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
                 params: function
                     .params
                     .iter()
-                    .map(|param| shapes.ty(&param.ty, false))
+                    .map(|param| match &param.ty {
+                        Ty::Resource(name, capabilities) => {
+                            shapes.resource(name, capabilities, &param.consumed)
+                        }
+                        _ if !param.consumed.is_empty() => None,
+                        ty => shapes.ty(ty, false),
+                    })
                     .collect::<Option<Vec<_>>>()?,
                 ret: shapes.ty(&function.result, true)?,
                 borrows: match &function.borrow_contract {
@@ -2949,6 +3316,51 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
                                 .collect::<Option<Vec<_>>>()?,
                         }]
                     }
+                },
+                ownership: {
+                    let fields = |path: &[crate::ownership::Step]| {
+                        path.iter()
+                            .map(|step| match step {
+                                crate::ownership::Step::Field(i) => Some(*i),
+                                _ => None,
+                            })
+                            .collect::<Option<Vec<_>>>()
+                    };
+                    let mut entries = function
+                        .contract
+                        .iter()
+                        .map(|leaf| {
+                            let mut consumed = leaf
+                                .consumed
+                                .iter()
+                                .map(|c| shapes.concept(c))
+                                .collect::<Option<Vec<_>>>()?;
+                            consumed.sort();
+                            Some(Ownership {
+                                param: leaf.param,
+                                path: fields(&leaf.path)?,
+                                consumed,
+                                dest: match &leaf.output {
+                                    None => None,
+                                    Some(crate::ownership::Destination::Return(path)) => {
+                                        Some(Dest::Return(fields(path)?))
+                                    }
+                                    Some(crate::ownership::Destination::Storage {
+                                        param,
+                                        path,
+                                    }) => Some(Dest::Storage {
+                                        param: *param,
+                                        path: fields(path)?,
+                                    }),
+                                    Some(crate::ownership::Destination::ReturnCases(_)) => {
+                                        return None
+                                    }
+                                },
+                            })
+                        })
+                        .collect::<Option<Vec<_>>>()?;
+                    entries.sort_by(|a, b| (a.param, &a.path).cmp(&(b.param, &b.path)));
+                    entries
                 },
             })
         })();
@@ -3066,6 +3478,43 @@ mod tests {
             let failure = read(text).unwrap_err();
             assert_eq!(failure.kind, kind, "{}", String::from_utf8_lossy(text));
         }
+    }
+
+    /// Stage 0 cannot emit consumption without extern or trusted
+    /// primitives yet, so the reader's acceptance of `~` is checked here.
+    #[test]
+    fn consumed_capabilities_read_back_canonically() {
+        let word = std::mem::size_of::<usize>();
+        let text = format!(
+            concat!(
+                r#"{{"deps":[],"features":["aggregate-v1","resource-v1","scalar-v1"],"format":2,"kind":"header","module":"root::main","package":"root","spec":"0.4","target":{{"abi":"c11-v1","endian":"little","layout":"c11-v1","ptr_bits":64}}}}"#,
+                "\n",
+                r#"{{"kind":"concept","linear":true,"name":"A","visibility":"pub"}}"#,
+                "\n",
+                r#"{{"kind":"concept","linear":true,"name":"B","visibility":"pub"}}"#,
+                "\n",
+                r#"{{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[],"kind":"type","layout":{{"align":{w},"size":{w}}},"name":"Ticket","shape":"class","tag":null,"visibility":"pub"}}"#,
+                "\n",
+                r#"{{"borrows":[],"effects":[],"kind":"fn","name":"close","ownership":[{{"consumed":["root::main::A","root::main::B"],"dest":null,"input_param":0,"input_path":[]}}],"params":["root::main::Ticket ~root::main::A ~root::main::B"],"reads":[],"ret":"void","visibility":"pub","writes":[]}}"#,
+                "\n",
+                r#"{{"borrows":[],"effects":[],"kind":"fn","name":"spend","ownership":[{{"consumed":["root::main::B"],"dest":{{"kind":"return","path":[]}},"input_param":0,"input_path":[]}}],"params":["root::main::Ticket +root::main::A ~root::main::B"],"reads":[],"ret":"root::main::Ticket +root::main::A","visibility":"pub","writes":[]}}"#,
+                "\n",
+            ),
+            w = word
+        );
+        let (interface, format) = Interface::read(text.as_bytes()).unwrap();
+        assert_eq!(format, 2);
+        assert_eq!(interface.canonical(), text.as_bytes());
+        // Partial consumption without `~` is stated by the entry alone, and
+        // a `~` capability the entry does not consume is a mismatch.
+        let explicit = text.replace(
+            "+root::main::A ~root::main::B\"]",
+            "+root::main::A +root::main::B\"]",
+        );
+        assert!(Interface::read(explicit.as_bytes()).is_ok());
+        let unconsumed = text.replace(r#""consumed":["root::main::B"]"#, r#""consumed":[]"#);
+        let failure = Interface::read(unconsumed.as_bytes()).err().unwrap();
+        assert_eq!(failure.kind, Rejection::Semantic);
     }
 
     #[test]
