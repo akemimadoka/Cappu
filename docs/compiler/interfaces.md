@@ -93,6 +93,7 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
   2. `["aggregate-v1","resource-v1","scalar-v1"]`
   （仅导出标量函数的模块继续使用 `format: 1`、`["scalar-v1"]`。）
 - **`"resource-v1"` 的确定性判定条件**（完全由导出记录决定，确保 F0 与 Stage 0 逐字节一致）：当且仅当以下任一条件成立时必须使用 `["aggregate-v1","resource-v1","scalar-v1"]`，否则使用 `["aggregate-v1","scalar-v1"]`：
+  - 存在任一导出 `concept` 记录；
   - 任一导出 `type` 记录的 `capabilities` 非空或 `destructor` 非 `null`；
   - 任一导出 `fn` 记录的 `ownership`、`borrows`、`reads`、`writes` 或 `effects` 非空；
   - 任一导出 `type` 或 `fn` 的规范类型表达式中包含引用（`&` / `&mut`，含 `&[u8]`）或能力修饰（`+` / `~`）。（注：v2 中 `&[u8]` 计入 `resource-v1`，与 v1 标量子集的划分相互独立，由导出记录本身确定性判定。）
@@ -103,14 +104,15 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
 
 `.cappui` v2 记录按以下固定分段顺序排列，段内按 `name` ASCII 字节序严格递增：
 1. `header`（必需，1 条，位于第 1 行）
-2. `type`（0 条或多条，覆盖公开的 D065 `type Name = { ... };`、`type Name = union { ... };` 与名义 `class Name { ... }`）
-3. `fn`（0 条或多条，覆盖公开函数）
+2. `concept`（0 条或多条，覆盖公开的无成员 `[pub] [linear] concept Name {}` 声明；每条固定 4 键 ASCII 序 `{"kind":"concept","linear":bool,"name":str,"visibility":"pub"}`，定义身份绑定到 `header.module + "::" + name`。仅 `pub` 概念产出记录；只在函数体内使用的私有概念不触发 `concept` 记录或 `resource-v1`，若泄漏到公开签名或公开类型字段则报 `unsupported_feature` / `E0002`；带方法或约束的概念在阶段 1 双端报 `E0002`）
+3. `type`（0 条或多条，覆盖公开的 D065 `type Name = { ... };`、`type Name = union { ... };` 与名义 `class Name { ... }`）
+4. `fn`（0 条或多条，覆盖公开函数）
 
 规范类型字符串（用于 `fields[].ty`、`params[]`、`ret`）不包含多余空白，按以下规则规范化：
 - **标量与空返回**：`"bool"`、`"i32"`、`"u8"`、`"u32"`、`"usize"`、`"void"`（仅 `ret` 允许 `"void"`）；
 - **字节切片与引用**：`"&[u8]"`、共享引用 `"&<T>"`、独占引用 `"&mut <T>"`；
 - **已知单态容器构造**：`"Option<<T>>"`、`"Owned<<T>>"`、`"Vec<<T>>"`；
-- **名义 `class` 与使用点能力集合**：名义类一律写成完整规范身份 `"<canon_package>::<module_path>::<ClassName>"`（禁止裸名、导入别名或 `$p{序号}::`）。若该使用点带有能力修饰，在规范名后以单个空格连接按能力名 ASCII 升序排列的修饰项，如 `"root::net::Ticket +Extra +Live"` 或 `"root::net::Ticket ~Live"`；其中 `~<Cap>` 仅允许出现在按值 `fn` 形参上；
+- **名义 `class` 与使用点能力集合**：名义类与概念一律写成完整规范身份 `"<canon_package>::<module_path>::<Name>"`（禁止裸名、导入别名或 `$p{序号}::`）。若该使用点带有能力修饰，在规范类名后以单个空格连接按规范概念名 ASCII 升序排列的修饰项，如 `"root::net::Ticket +root::net::Extra +root::net::Live"` 或 `"root::net::Ticket ~root::net::Live"`；其中 `~<CanonConcept>` 仅允许出现在按值 `fn` 形参上；读端核对本模块概念须有对应 `concept` 记录（未声明报 `semantic_mismatch` / `E1012`，他模块概念在跨模块依赖读取接通前报 `E0002`）；
 - **透明形状结构展开（D065）**：透明 `type A = { ... };` 与 `type U = union { ... };` 在类型表达式中一律递归展开为规范结构，使跨模块同字段、同类型、同顺序的透明别名产生相同字节：
   - 透明结构形状：`"{<f0>:<T0>,<f1>:<T1>,...}"`（保持字段声明顺序，逗号与冒号前后无空格）；
   - 透明裸 union 形状：`"union{<f0>:<T0>,<f1>:<T1>,...}"`（保持字段声明顺序）。
@@ -123,9 +125,9 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
 
 | 序号 | 键名 | 类型 | 含义与约束 |
 | --- | --- | --- | --- |
-| 1 | `allow_drop` | `bool` | 是否满足可丢弃条件（含析构或全可丢弃字段） |
-| 2 | `capabilities` | `[{"linear": bool, "name": str}]` | 按 `name` 升序排列的声明能力/线性义务表（普通聚合为 `[]`） |
-| 3 | `copy` | `bool` | 是否满足 Copy 资格 |
+| 1 | `allow_drop` | `bool` | 是否满足可丢弃条件（含析构或全可丢弃字段；由字段类型串重算：任一字段携带线性概念则外层类型不可丢弃，不符报 `E1012`） |
+| 2 | `capabilities` | `[{"linear": bool, "name": str}]` | 按完整规范概念名 `name` 升序排列的类级声明能力/线性义务表；阶段 1 无类级能力声明，固定为 `[]`（非空报 `E0002`，预留给后续类级声明） |
+| 3 | `copy` | `bool` | 是否满足 Copy 资格（由字段类型串重算：任一字段携带线性概念则外层类型不可 Copy，不符报 `E1012`） |
 | 4 | `destructor` | `null \| {"deps": [str...], "writes": [str...]}` | 无用户析构时为 `null`；有析构时按 §2.3.1 记录 ASCII 升序的清理依赖与写域（缺失写域或清理资格须拒绝，不得默认为空） |
 | 5 | `fields` | `[{"align": int, "name": str, "offset": int, "size": int, "ty": str, "visibility": "priv"\|"pub"}]` | 严格保持**声明顺序**；所有可达存储字段均记录目标布局，私有字段标 `"priv"`（仅用于布局与清理，绝不授予调用方源码写权限）。**阶段 1 遇到 `pub read` 或 `priv(C)` 字段权限须双端报 `E0002`**，避免将来扩展读写门槛时破坏旧字节 |
 | 6 | `kind` | `"type"` | 记录类别 |
@@ -140,7 +142,7 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
 v2 `fn` 记录在 v1 的 9 个字段基础上增加 `borrows`（共 10 个必填字段，按 ASCII 键序为 `borrows`、`effects`、`kind`、`name`、`ownership`、`params`、`reads`、`ret`、`visibility`、`writes`）：
 
 - **`borrows`**（返回引用的借用来源列表）：每项为以下两种对象之一：
-  - 形参来源：`{"kind": "exclusive"|"shared", "param": int, "source_path": [Step...]}`，其中 `kind` 取**返回引用**的种类，`source_path` 为来源形参上的投影路径（返回同一参数的两个同型字段会产生不同字节）。返回 `&mut T` 时 `kind` 必须为 `"exclusive"` 且来源 `param` 必须为 `&mut` 独占形参（否则报 `semantic_mismatch` / `E1012`）；返回 `&T` 时 `kind` 为 `"shared"`，允许借用 `&` 共享形参或从 `&mut` 独占形参弱化借出；
+  - 形参来源：`{"kind": "exclusive"|"shared", "param": int, "source_path": [Step...]}`，其中 `kind` 取**返回引用**的种类，`source_path` 为来源形参上的投影路径（返回同一参数的两个同型字段会产生不同字节）。返回 `&mut T` 时 `kind` 必须为 `"exclusive"` 且来源 `param` 必须为 `&mut` 独占形参；返回 `&T` 时 `kind` 必须为 `"shared"`，允许借用 `&` 共享形参或从 `&mut` 独占形参弱化借出；违反上述任一规则一律报 `semantic_mismatch` / `E1012`；
   - 静态来源（如 §3.3 / D058 无摘要 `&[u8]` 返回或与形参来源混用的分支）：`{"kind": "static"}`。
   - **排序与核对规则**：若存在 `{"kind": "static"}`，固定排在首位；其余形参来源按 `(param, kind, source_path)` 严格升序排列（乱序或重复报 `malformed_format` / `E0001`）。返回类型为引用或 `&[u8]` 时 `borrows` 不可为空（缺失摘要一律报 `E1012`，不得与 `@static` 混淆）。读端须对多项 `borrows` 逐项核对形参范围、借用权限兼容、路径可达性与返回目标类型一致，不得仅核对排序。
 - **`writes` / `reads` / `effects`**（§4.2 调用摘要，保持为带 `"kind"` 标签的对象数组，零破坏性兼容 v1）：
@@ -153,7 +155,7 @@ v2 `fn` 记录在 v1 的 9 个字段基础上增加 `borrows`（共 10 个必填
   - **`effects`**：阶段 1 无效应子集内固定为 `[]`（非空报 `E0002`）。
 - **`ownership`**（逐叶能力核销与归宿列表）：每项为
   `{"consumed": [str...], "dest": Dest | null, "input_param": int, "input_path": [Step...]}`，按 `(input_param, input_path)` 升序排列：
-  - `consumed`：该输入叶被核销的能力名列表（ASCII 升序，无重复）；
+  - `consumed`：该输入叶被核销的完整规范概念名列表（`"<canon_package>::<module_path>::<ConceptName>"`，ASCII 升序，无重复）；
   - `dest`：剩余未核销能力的转交归宿（`Dest` 或 `null`）。当 `dest` 为 `null` 时，`consumed` 必须覆盖该叶的全部线性能力（完全核销，如返回 `void`）；当 `dest` 非 `null` 时，剩余能力原身份转交至 `dest`（支持部分核销后返回或独占存储原位保持）。非法双重归宿或剩余未核销义务缺失归宿须报 `semantic_mismatch`（`E1012`）；
   - 单函数摘要线性叶上限固定为 **256**（超限或出现线性裸 `union` 参数一律报 `unsupported_feature` / `E0002`）。
 - **路径步 `Step` 字母表**（对齐 Stage 0 `ownership::Step`）：
