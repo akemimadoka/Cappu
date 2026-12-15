@@ -576,6 +576,12 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
                 || case_member(&candidates[0].0).is_some()
                 || case_member(&leaf.path).is_some()
             {
+                if candidates.is_empty() && container_destination(function, &expected) {
+                    return Err(Diagnostic::unsupported(
+                        function.span,
+                        "moving an input into borrowed container storage needs a container destination summary (L58)",
+                    ));
+                }
                 return Err(invalid(
                     function.span,
                     "owned inputs need unique return leaves; write an explicit ownership summary",
@@ -642,4 +648,37 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
     }
     function.contract = inputs;
     Ok(())
+}
+
+/// L58: an owned input without a return leaf is not illegal when an exclusive
+/// parameter reaches dynamic storage that can hold it (stash / enqueue); Stage 0
+/// has no container destination summary to route it there yet.
+fn container_destination(function: &Function, leaf: &Ty) -> bool {
+    fn holds(ty: &Ty, leaf: &Ty, visited: &mut BTreeSet<usize>) -> bool {
+        ty.same_shape(leaf)
+            || match ty {
+                Ty::Option(inner, _) | Ty::Owned(inner) | Ty::Vector(inner, _) => {
+                    holds(inner, leaf, visited)
+                }
+                Ty::Record(record) if visited.insert(record.id) => {
+                    record.fields.iter().any(|f| holds(&f.ty, leaf, visited))
+                }
+                _ => false,
+            }
+    }
+    fn reaches(ty: &Ty, leaf: &Ty, visited: &mut BTreeSet<usize>) -> bool {
+        match ty {
+            Ty::Vector(item, _) | Ty::SliceMut(item) => holds(item, leaf, &mut BTreeSet::new()),
+            Ty::Option(inner, _) | Ty::Owned(inner) => reaches(inner, leaf, visited),
+            Ty::Record(record) if visited.insert(record.id) => {
+                record.fields.iter().any(|f| reaches(&f.ty, leaf, visited))
+            }
+            _ => false,
+        }
+    }
+    function.params.iter().any(|param| match &param.ty {
+        Ty::MutRef(inner) => reaches(inner, leaf, &mut BTreeSet::new()),
+        Ty::SliceMut(_) => reaches(&param.ty, leaf, &mut BTreeSet::new()),
+        _ => false,
+    })
 }

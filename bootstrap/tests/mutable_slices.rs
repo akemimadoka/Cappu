@@ -310,24 +310,40 @@ fn misuse_and_deferred_forms_are_reported() {
             "zero-storage element",
         ),
         (
-            "fn count<T>(s: &mut [T]) -> usize { return slice_len(s); } fn main() -> u32 { return 0; }",
-            "complete allow drop type",
-        ),
-        (
             "type Holder = { s: &mut [u32] }; fn main() -> u32 { return 0; }",
             "stored references",
-        ),
-        // A whole non-Copy element cannot yet be handed to an `&mut T`
-        // parameter: the element is an untracked root without a storage
-        // summary.
-        (
-            "fn add(b: &mut Bag) { push(&mut b.items, 1); } fn main() -> u32 { let mut v = vec_new::<Bag>(); match vec_try_push(&mut v, Bag { items: vec_new::<u32>() }) { Some(_) => {}, None => {} }; let r = slice_get_mut(vec_as_mut_slice(&mut v), 0); add(r); return 0; }",
-            "complete-type interface",
         ),
     ] {
         let message = rejects(&program(source), Category::Unsupported, "E0002");
         assert!(message.contains(fragment), "{source}: {message}");
     }
+}
+
+/// A non-Copy element is a fixed-element-type place (L21): an `&mut T`
+/// parameter updates it in place, `replace` hands back the old element whole,
+/// and generic helpers take `&mut [T]` of any element type.
+#[test]
+fn non_copy_elements_are_updated_and_exchanged_in_place() {
+    let result = parity(
+        &program(
+            "fn add(b: &mut Bag) { push(&mut b.items, 7); }
+fn flip<T>(s: &mut [T]) { let n = slice_len(s); slice_swap(s, 0, n - 1); }
+fn main() -> u32 {
+    let mut v = vec_new::<Bag>();
+    match vec_try_push(&mut v, Bag { items: pair() }) { Some(_) => {}, None => {} };
+    match vec_try_push(&mut v, Bag { items: vec_new::<u32>() }) { Some(_) => {}, None => {} };
+    let s = vec_as_mut_slice(&mut v);
+    add(slice_get_mut(s, 0));
+    flip(s);
+    // [Bag [], Bag [1, 2, 7]]: the old element comes back whole.
+    let old = replace(slice_get_mut(s, 1), Bag { items: pair() });
+    let kept = slice_get(vec_as_slice(&v), 0);
+    return (vec_len(&old.items) * 10 + vec_len(&kept.items)) as u32;
+}",
+        ),
+        "mutable slices non-copy",
+    );
+    assert!(result.contains("\"value\":30"), "{result}");
 }
 
 /// Shared operations take a shared reborrow of any `&mut [T]` expression,

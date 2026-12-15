@@ -49,6 +49,9 @@ struct Checker<'a> {
     locals: &'a [(String, Span)],
     contract: &'a [crate::ownership::Leaf],
     storage_params: BTreeMap<usize, Ty>,
+    /// Untracked roots of exclusive views of non-Copy vector elements, with
+    /// the fixed element type each keeps on every exit (L21).
+    element_roots: BTreeMap<usize, Ty>,
     mutable_storage: BTreeMap<usize, Ty>,
     types_only: bool,
     destructor_receiver: Option<usize>,
@@ -520,6 +523,18 @@ impl Checker<'_> {
         self.env = joined;
         Ok(true)
     }
+    /// L58: moving an input identity into a borrowed vector or one of its
+    /// elements (stash / enqueue) is not illegal, but its route needs a
+    /// container destination summary that Stage 0 does not have yet.
+    fn no_container_destination(value: &ValueInfo, span: Span) -> Result<(), Diagnostic> {
+        if value.origins().is_empty() {
+            return Ok(());
+        }
+        Err(Diagnostic::unsupported(
+            span,
+            "moving an input into borrowed container storage needs a container destination summary (L58)",
+        ))
+    }
     fn complete_storage(
         &self,
         reference: &Reference,
@@ -545,6 +560,7 @@ impl Checker<'_> {
         if !expected.copyable()
             && reference.indirect
             && !self.storage_params.contains_key(&reference.local)
+            && !self.element_roots.contains_key(&reference.local)
         {
             if !expected.has_linear() {
                 return Err(Diagnostic::unsupported(
@@ -1522,7 +1538,10 @@ impl Checker<'_> {
         }
         match op {
             Op::TryPush => {
-                self.expr(&mut args[1], Some(item))?;
+                let pushed = self.expr(&mut args[1], Some(item))?;
+                if !self.types_only && owner.reference.as_ref().is_some_and(|r| r.indirect) {
+                    Self::no_container_destination(&pushed, span)?;
+                }
             }
             Op::GetCopy | Op::SetCopy => {
                 if !item.copyable() {
@@ -1595,7 +1614,7 @@ impl Checker<'_> {
             }
         }
         if matches!(op, Op::AsSlice | Op::AsMutSlice) {
-            crate::vector::validate_slice(item, span)?;
+            crate::vector::validate_slice(item, span, op == Op::AsMutSlice)?;
         }
         let item = item.clone();
         self.loans.truncate(before);
@@ -1630,7 +1649,16 @@ impl Checker<'_> {
                     source.local = usize::MAX - self.next_loan;
                     source.path.clear();
                     source.indirect = true;
-                    if crate::records::contains_tagged(&item) {
+                    if exclusive && !item.copyable() {
+                        // L21: the element keeps its fixed type on every
+                        // exit, so a whole-element exchange may only install
+                        // a complete value of that type, and calls through
+                        // the view keep it in place.
+                        self.element_roots.insert(source.local, item.clone());
+                    }
+                    if crate::records::contains_tagged(&item)
+                        || self.element_roots.contains_key(&source.local)
+                    {
                         self.env.storage.insert(source.local, ValueInfo::new(item));
                     }
                 }
@@ -1925,6 +1953,9 @@ impl Checker<'_> {
                 } else {
                     let source = reference.reference.as_ref().expect("reference provenance");
                     self.complete_storage(source, inner, expr.span)?;
+                    if self.element_roots.contains_key(&source.local) {
+                        Self::no_container_destination(&replacement, expr.span)?;
+                    }
                     if source.indirect && !self.env.storage.contains_key(&source.local) {
                         ValueInfo::new(*inner.clone())
                     } else {
@@ -2633,7 +2664,11 @@ impl Checker<'_> {
                 }
                 if !self.types_only {
                     for (param, output) in storage_outputs {
-                        self.write_stored(values[param].reference.as_ref().unwrap(), output);
+                        let target = values[param].reference.as_ref().unwrap();
+                        if self.element_roots.contains_key(&target.local) {
+                            Self::no_container_destination(&output, expr.span)?;
+                        }
+                        self.write_stored(target, output);
                     }
                 }
                 result
@@ -3152,6 +3187,23 @@ impl Checker<'_> {
                 self.selected(*local, path, *indirect, stmt.span)?;
                 self.writable(*local, *indirect, stmt.span)?;
                 let storage = self.storage_type(*local, path, *indirect);
+                if !storage.copyable() && !storage.droppable() {
+                    // Borrowed storage is always initialized, so overwriting
+                    // an old value that still carries an obligation would
+                    // drop it (§2.3.1, L96 ⑤): `replace` hands it back.
+                    if self.types_only {
+                        self.expr(value, Some(&storage))?;
+                        return Ok(true);
+                    }
+                    let target = self.canonical(*local, path, *indirect);
+                    let tracked = !target.indirect || self.env.storage.contains_key(&target.local);
+                    let old = if tracked {
+                        self.stored_unchecked(&target, stmt.span)?
+                    } else {
+                        ValueInfo::new(storage.clone())
+                    };
+                    self.drop_value(&old, stmt.span, "old referent")?;
+                }
                 if !storage.copyable() {
                     return Err(Diagnostic::unsupported(
                         stmt.span,
@@ -3960,6 +4012,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
                     (function.params[*param].local, *inner.clone())
                 })
                 .collect(),
+            element_roots: BTreeMap::new(),
             mutable_storage: BTreeMap::new(),
             types_only: true,
             destructor_receiver: function

@@ -119,9 +119,13 @@ impl Context {
             | Ty::Vector(t, _) => self.expand(t, scope, span)?,
             // `&[T]` is parsed directly rather than from `Vec<T>`, so check
             // its element like a vector element here.
-            Ty::Slice(t) | Ty::SliceMut(t) => {
+            Ty::Slice(t) => {
                 self.expand(t, scope, span)?;
-                crate::vector::validate_slice(t, span)?;
+                crate::vector::validate_slice(t, span, false)?;
+            }
+            Ty::SliceMut(t) => {
+                self.expand(t, scope, span)?;
+                crate::vector::validate_slice(t, span, true)?;
             }
             Ty::Apply(name, args)
                 if matches!(name.as_str(), "Arena" | "ArenaHandle")
@@ -818,12 +822,12 @@ pub fn substitute(
             }
             Ty::Slice(t) => {
                 let item = go(t, map, context, span, memo)?;
-                crate::vector::validate_slice(&item, span)?;
+                crate::vector::validate_slice(&item, span, false)?;
                 Ty::Slice(Box::new(item))
             }
             Ty::SliceMut(t) => {
                 let item = go(t, map, context, span, memo)?;
-                crate::vector::validate_slice(&item, span)?;
+                crate::vector::validate_slice(&item, span, true)?;
                 Ty::SliceMut(Box::new(item))
             }
             Ty::SharedRef(t) => Ty::SharedRef(Box::new(go(t, map, context, span, memo)?)),
