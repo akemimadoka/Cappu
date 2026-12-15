@@ -475,9 +475,13 @@ EMIT_DEP = (
     "pub fn set(c: &mut C, v: i32) { c.v = v; }\n"
     "pub fn at(c: &C) -> &i32 ensures borrows { return <- c.v; } { return &c.v; }\n"
     "pub fn pick(a: &C, b: &mut C) -> &i32 ensures borrows { return <- b.v; } { return &b.v; }\n"
+    "pub fn lit() -> &[u8] { return b\"hi\"; }\n"
     "pub fn keep(t: Ticket +Live) -> Ticket +Live { return t; }\n"
 )
 ROOT_DEP = ("root", "root", "root::dep")
+MULTI_BORROW = ('"borrows":[{"kind":"shared","param":1,"source_path":[{"i":0,"k":"field"}]}],"effects":[],"kind":"fn","name":"pick"',
+                '"borrows":[{"kind":"shared","param":0,"source_path":[{"i":0,"k":"field"}]},'
+                '{"kind":"shared","param":1,"source_path":[{"i":0,"k":"field"}]}],"effects":[],"kind":"fn","name":"pick"')
 ALPHA_DEP = ("alpha", "dep:alpha", "dep:alpha::core")
 FOREIGN_EMITS = (
     ("emit-foreign-class", ROOT_DEP,
@@ -507,6 +511,15 @@ FOREIGN_EMITS = (
     ("emit-foreign-call-ownership", ROOT_DEP,
      "import root::dep as d;\npub fn f(t: d::Ticket +d::Live) -> d::Ticket +d::Live { return d::keep(t); }\n",
      "unsupported_feature"),
+    ("emit-foreign-call-static", ROOT_DEP,
+     "import root::dep as d;\npub fn f() -> &[u8] { return d::lit(); }\n", "unsupported_feature"),
+    # A J1 v2 reader accepts several borrow sources; Stage 0 states one, so a
+    # stub defers the function without affecting importers that do not call it.
+    ("emit-foreign-multi-borrow-unused", ROOT_DEP, "import root::dep as d;\npub fn f() -> i32 { return d::g(); }\n",
+     ['"name":"f"'], MULTI_BORROW),
+    ("emit-foreign-multi-borrow", ROOT_DEP,
+     "import root::dep as d;\npub fn f(a: &d::C, b: &mut d::C) -> i32 { return *d::pick(a, b); }\n",
+     "unsupported_feature", MULTI_BORROW),
     ("emit-foreign-absent", ROOT_DEP, "import root::dep as d;\npub fn f(x: d::Nope) -> i32 { return 1; }\n",
      "semantic_mismatch"),
     ("emit-foreign-private-field", ROOT_DEP, "import root::dep as d;\npub fn f(c: d::C) -> i32 { return c.w.x; }\n",
@@ -799,10 +812,15 @@ def accept(recorder, binary):
                 raise LexerFailure("outcome_mismatch", f"{name}: expected the interface read back: {payload}")
         else:
             _expect_error(payload, category, name)
-    for name, (alias, package, module), source, expected in FOREIGN_EMITS:
+    for name, (alias, package, module), source, expected, *edit in FOREIGN_EMITS:
         dep = _run(recorder, binary, root, f"{name}-dep",
                    build_bundle("emit", {**c1300["context"], "package": package, "module": module}, source=EMIT_DEP), 0)
-        block = dep["cappui"].encode("utf-8")
+        block = dep["cappui"]
+        for old, new in edit:
+            if block.count(old) != 1:
+                raise LexerFailure("outcome_mismatch", f"{name}: dependency edit anchor is not unique")
+            block = block.replace(old, new)
+        block = block.encode("utf-8")
         sha = digest_bytes(block)
         mapping = None if alias == "root" else (alias, package)
         context = {**c1300["context"], "deps": [{"module": module, "sha256": sha}]}
