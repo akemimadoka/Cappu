@@ -127,11 +127,11 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
 | --- | --- | --- | --- |
 | 1 | `allow_drop` | `bool` | 是否满足可丢弃条件（含析构或全可丢弃字段；由字段类型串重算：任一字段携带线性概念则外层类型不可丢弃，不符报 `E1012`） |
 | 2 | `capabilities` | `[{"linear": bool, "name": str}]` | 按完整规范概念名 `name` 升序排列的类级声明能力/线性义务表；阶段 1 无类级能力声明，固定为 `[]`（非空报 `E0002`，预留给后续类级声明） |
-| 3 | `copy` | `bool` | 是否满足 Copy 资格（由字段类型串重算：任一字段携带线性概念则外层类型不可 Copy，不符报 `E1012`） |
+| 3 | `copy` | `bool` | 是否满足 Copy 资格（由字段类型串重算：任一字段携带线性概念则外层类型不可 Copy；无字段 `class` 为资源句柄且恒不可 Copy，写出端遇到 `copy` 声明报 `E0002`，读端不符报 `E1012`） |
 | 4 | `destructor` | `null \| {"deps": [str...], "writes": [str...]}` | 无用户析构时为 `null`；有析构时按 §2.3.1 记录 ASCII 升序的清理依赖与写域（缺失写域或清理资格须拒绝，不得默认为空） |
 | 5 | `fields` | `[{"align": int, "name": str, "offset": int, "size": int, "ty": str, "visibility": "priv"\|"pub"}]` | 严格保持**声明顺序**；所有可达存储字段均记录目标布局，私有字段标 `"priv"`（仅用于布局与清理，绝不授予调用方源码写权限）。**阶段 1 遇到 `pub read` 或 `priv(C)` 字段权限须双端报 `E0002`**，避免将来扩展读写门槛时破坏旧字节 |
 | 6 | `kind` | `"type"` | 记录类别 |
-| 7 | `layout` | `{"align": int, "size": int}` | 当前 `target` 下的整体对齐与字节大小（与 C11 静态断言一致） |
+| 7 | `layout` | `{"align": int, "size": int}` | 当前 `target` 下的整体对齐与字节大小（与 C11 静态断言一致；无字段 `class` 为资源句柄，其布局等于目标指针宽度与对齐，如 64 位 `c11-v1` 为 `{"align": 8, "size": 8}`，而非空记录 `{"align": 1, "size": 0}`，不符报 `E1012`） |
 | 8 | `name` | `str` | 公开类型名（名义 `class` 的定义身份绑定到 `header.module + "::" + name`） |
 | 9 | `shape` | `"class"\|"record"\|"union"` | 区分名义类（`"class"`）、透明结构形状（`"record"`）与透明裸 union 形状（`"union"`） |
 | 10 | `tag` | `null \| {"field": str, "members": [{"member": str, "name": str\|null, "tag_value": int}], "payload": str}` | 有限标签类的标签与匹配表（键按 ASCII 序 `field` / `members` / `payload`）：`field` 为整数标签字段名、`payload` 为 union 载荷字段名（两者均为 `fields[]` 中的字段名，其 `0`-based 序号分别对应下节 `Step.variant.tag` 与 `Step.variant.payload`）；`members` 按 `invariant` 分支顺序排列，每项的 `member` 为 `payload` union 的成员名、`tag_value` 为对应整数标签值、`name` 为 `pub match` 公开成员名（仅具 `invariant` 而无 `pub match` 映射时为 `null`，仅供布局与清理核对、不授予调用方公开匹配权）。非有限标签类型为 `null` |
@@ -158,15 +158,19 @@ v2 `fn` 记录在 v1 的 9 个字段基础上增加 `borrows`（共 10 个必填
   - `consumed`：该输入叶被核销的完整规范概念名列表（`"<canon_package>::<module_path>::<ConceptName>"`，ASCII 升序，无重复）；
   - `dest`：剩余未核销能力的转交归宿（`Dest` 或 `null`）。当 `dest` 为 `null` 时，`consumed` 必须覆盖该叶的全部线性能力（完全核销，如返回 `void`）；当 `dest` 非 `null` 时，剩余能力原身份转交至 `dest`（支持部分核销后返回或独占存储原位保持）。非法双重归宿或剩余未核销义务缺失归宿须报 `semantic_mismatch`（`E1012`）；
   - 单函数摘要线性叶上限固定为 **256**（超限或出现线性裸 `union` 参数一律报 `unsupported_feature` / `E0002`）。
-- **路径步 `Step` 字母表**（对齐 Stage 0 `ownership::Step`）：
+- **路径步 `Step` 字母表与规范排序**（对齐 Stage 0 `ownership::Step` 及其派生 `Ord`）：
   - 具名字段步（`fields[]` 的 `0`-based 声明序号）：`{"i": int, "k": "field"}`
   - 可选载荷步：`{"k": "some"}`
   - 堆载荷步：`{"k": "heap"}`
   - 有限标签变体成员步：`{"k": "variant", "member": int, "payload": int, "tag": int, "value": int}`，其中 `tag` / `payload` 为 `fields[]` 的 `0`-based 序号（对应 `tag.field` / `tag.payload`），`member` 为 `payload` union 形状中的 `0`-based 成员声明序号（与 Stage 0 `Step::Variant.member` 一致），`value` 为有符号十进制整数（匹配 Stage 0 `i128`，取值范围受标签字段类型约束）。Stage 0 解释器专用的 `Step::Element` 绝不进入接口文件。
   - **为 D074（[#257](https://github.com/akemimadoka/Cappu/pull/257)）预留的路径步**：预留末尾步 `{"k": "elements"}`（对应借用容器元素池 `q[*]`），在 D074 采纳前的阶段 1 双端一律报 `unsupported_feature`（`E0002`），避免将来扩展破坏现有步类型编码。
+  - **路径与步的规范次序**（适用于 `ownership[].input_path`、`borrows[].source_path` 与 `return_cases.paths`）：
+    - 路径按步逐项字典序比较，较短的前缀排在前；
+    - 步的种类次序固定为 `field` < `some` < `heap` < `variant` < `elements`；
+    - 同种步之间：`field` 按 `i` 升序；`variant` 依次按 `(tag, payload, value [有符号整数], member)` 升序（注意此顺序对齐 `Step::Variant` 语义序，而非 JSON 键序）。
 - **归宿 `Dest` 编码**（对齐 Stage 0 `ownership::Destination`）：
   - 直接返回叶：`{"kind": "return", "path": [Step...]}`
-  - 互斥变体分支返回叶：`{"kind": "return_cases", "paths": [[Step...], ...]}`
+  - 互斥变体分支返回叶：`{"kind": "return_cases", "paths": [[Step...], ...]}`：`paths` 至少包含 2 条路径，按上述路径规范次序严格升序排列（少于 2 条、乱序或重复报 `malformed_format` / `E0001`）；各条路径的首步须为同一标签载荷上互不相同的 `member`（否则报 `semantic_mismatch` / `E1012`）
   - 独占存储参数写回叶：`{"kind": "storage", "param": int, "path": [Step...]}`
 
 ### 5. `.cappui.check` v2 与 A5.5 / B6 差分要求
