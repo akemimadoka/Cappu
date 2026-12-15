@@ -43,7 +43,10 @@ PROBES = (
     ("probe-generic-fn", "pub fn id<T>(x: T) -> T { return x; }\n", "unsupported_feature", {}),
     ("probe-linear-concept", "linear concept Live {}\nclass Ticket {}\npub fn f() -> i32 { return 1; }\n",
      "unsupported_feature", {}),
-    ("probe-exclusive-reference", "pub fn inc(p: &mut i32) { *p = *p + 1; }\n", "unsupported_feature", {}),
+    ("probe-exclusive-slice", "pub fn zero(s: &mut [u8]) {}\n", "unsupported_feature", {}),
+    ("probe-private-exclusive-only",
+     "fn inc(p: &mut i32) { *p = *p + 1; }\npub fn f() -> i32 { let mut x: i32 = 1; inc(&mut x); return x; }\n",
+     "unsupported_feature", {}),
     ("probe-private-reference-only", "fn len(s: &[u8]) -> usize { return 0; }\npub fn f() -> usize { return len(b\"x\"); }\n",
      "unsupported_feature", {}),
     ("probe-pub-read-field", "pub class R { pub read v: i32 }\npub fn f() -> i32 { return 1; }\n",
@@ -101,6 +104,13 @@ AGGREGATE_PROBES = (
      "pub fn sum(p: &P) -> i32 { return p.x + p.y.b; }\n"
      "pub fn first(s: &[u8]) -> &[u8] ensures borrows { return <- s; } { return s; }\n"
      "pub fn hello() -> &[u8] { return b\"hi\"; }\n"),
+    ("aggregate-exclusive-references", 2,
+     "type Q = { a: u8, b: i32 };\npub type P = { x: i32, y: Q };\npub class C { priv n: u32 }\n"
+     "pub fn bump(p: &mut P) { p.x = p.x + 1; }\npub fn set(p: &mut i32, v: i32) { *p = v; }\n"
+     "pub fn yb(p: &mut P) -> &mut i32 ensures borrows { return <- p.y.b; } { return &mut p.y.b; }\n"
+     "pub fn peek(p: &mut P) -> &Q ensures borrows { return <- p.y; } { return &p.y; }\n"
+     "pub fn twice(p: &mut P) { bump(p); set(&mut p.x, 3); }\n"
+     "pub fn tick(c: &mut C) { c.n = c.n + 1; }\npub fn read(p: &P) -> i32 { return p.x; }\n"),
     ("aggregate-class-forward-reference", 2,
      "pub class A { pub z: Z }\npub class Z { priv v: i32 }\npub fn a(x: A) -> i32 { return 1; }\n"),
 )
@@ -179,12 +189,39 @@ REFERENCE_CONTROLS = (
      "malformed_format"),
     ("ref-exclusive-source", '"borrows":[{"kind":"shared","param":0,"source_path":[]}],"effects":[],"kind":"fn","name":"first"',
      '"borrows":[{"kind":"exclusive","param":0,"source_path":[]}],"effects":[],"kind":"fn","name":"first"',
-     "unsupported_feature"),
+     "semantic_mismatch"),
     ("ref-variant-step", '"source_path":[{"i":1,"k":"field"},{"i":1,"k":"field"}]', '"source_path":[{"k":"some"}]',
      "unsupported_feature"),
     ("ref-exclusive-param", '"params":["&[u8]"]', '"params":["&mut [u8]"]', "unsupported_feature"),
     ("ref-missing-resource-feature", '"features":["aggregate-v1","resource-v1","scalar-v1"]',
      '"features":["aggregate-v1","scalar-v1"]', "semantic_mismatch"),
+)
+
+# Mutations of the exclusive-reference interface: borrow kinds follow the
+# returned reference, and `writes` is the §4.2 default domain exactly when a
+# parameter is `&mut` (Stage 0 has no `writes(...)` and no writable globals).
+TICK_WRITES = '"params":["&mut root::main::C"],"reads":[],"ret":"void","visibility":"pub","writes":'
+YB_SIGNATURE = '"reads":[],"ret":"&mut i32","visibility":"pub","writes":[{"kind":"default"}]'
+EXCLUSIVE_CONTROLS = (
+    ("excl-default-without-mut", '"ret":"i32","visibility":"pub","writes":[]}',
+     '"ret":"i32","visibility":"pub","writes":[{"kind":"default"}]}', "semantic_mismatch"),
+    ("excl-empty-writes-with-mut", TICK_WRITES + '[{"kind":"default"}]', TICK_WRITES + '[]', "unsupported_feature"),
+    ("excl-duplicate-default", TICK_WRITES + '[{"kind":"default"}]',
+     TICK_WRITES + '[{"kind":"default"},{"kind":"default"}]', "malformed_format"),
+    ("excl-default-extra-field", TICK_WRITES + '[{"kind":"default"}]',
+     TICK_WRITES + '[{"kind":"default","param":0}]', "malformed_format"),
+    ("excl-explicit-write-domain", TICK_WRITES + '[{"kind":"default"}]',
+     TICK_WRITES + '[{"kind":"param","param":0}]', "unsupported_feature"),
+    ("excl-writes-not-array", TICK_WRITES + '[{"kind":"default"}]', TICK_WRITES + '{}', "malformed_format"),
+    ("excl-shared-kind-for-mut-result", '{"kind":"exclusive","param":0', '{"kind":"shared","param":0',
+     "semantic_mismatch"),
+    ("excl-exclusive-kind-for-shared-result",
+     '{"borrows":[{"kind":"shared","param":0,"source_path":[{"i":1,"k":"field"}]}]',
+     '{"borrows":[{"kind":"exclusive","param":0,"source_path":[{"i":1,"k":"field"}]}]', "semantic_mismatch"),
+    ("excl-mut-result-from-shared-param", '"params":["&mut {x:i32,y:{a:u8,b:i32}}"],' + YB_SIGNATURE,
+     '"params":["&{x:i32,y:{a:u8,b:i32}}"],' + YB_SIGNATURE.replace('[{"kind":"default"}]', '[]'),
+     "semantic_mismatch"),
+    ("excl-mut-slice-param", '"params":["&mut i32","i32"]', '"params":["&mut [u8]","i32"]', "unsupported_feature"),
 )
 
 # Mutations of the tag tables in aggregate-tagged-classes (§2.6 invariants).
@@ -356,6 +393,7 @@ def accept(recorder, binary):
         *((control, aggregate["aggregate-classes"]) for control in CLASS_CONTROLS),
         *((control, tagged) for control in TAG_CONTROLS),
         *((control, aggregate["aggregate-shared-references"]) for control in REFERENCE_CONTROLS),
+        *((control, aggregate["aggregate-exclusive-references"]) for control in EXCLUSIVE_CONTROLS),
     ]:
         if payload["cappui"].count(old) != 1:
             raise LexerFailure("outcome_mismatch", f"{name}: control anchor is not unique")
@@ -384,7 +422,8 @@ def accept(recorder, binary):
     return {"status": "passed", "cases": records, "controls": len(controls), "probes": len(PROBES),
             "aggregate_probes": len(AGGREGATE_PROBES), "v2_controls": len(V2_CONTROLS),
             "class_controls": len(CLASS_CONTROLS), "tag_controls": len(TAG_CONTROLS),
-            "reference_controls": len(REFERENCE_CONTROLS), "stage0_ahead": sorted(STAGE0_AHEAD),
+            "reference_controls": len(REFERENCE_CONTROLS), "exclusive_controls": len(EXCLUSIVE_CONTROLS),
+            "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 
 
