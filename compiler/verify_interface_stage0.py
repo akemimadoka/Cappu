@@ -477,6 +477,21 @@ EMIT_DEP = (
     "pub fn pick(a: &C, b: &mut C) -> &i32 ensures borrows { return <- b.v; } { return &b.v; }\n"
     "pub fn lit() -> &[u8] { return b\"hi\"; }\n"
     "pub fn keep(t: Ticket +Live) -> Ticket +Live { return t; }\n"
+    "pub type Hold = { t: Ticket +Live, n: i32 };\n"
+    "unsafe extern fn issue_raw() -> Ticket +Live;\nunsafe extern fn release_raw(t: Ticket ~Live);\n"
+    "pub fn issue() -> Ticket +Live { unsafe { return issue_raw(); } }\n"
+    "pub fn release(t: Ticket ~Live) { unsafe { release_raw(t); } }\n"
+    "pub fn swap(p: &mut Hold, t: Ticket +Live) -> Ticket +Live ensures ownership { return <- p.t; p.t <- t; }"
+    " { return replace(&mut p.t, t); }\n"
+    "pub fn eat(h: Hold) ensures ownership { consume h.t ~Live; } { release(h.t); }\n"
+    "type V = union { a: Ticket +Live, b: Ticket +Live };\n"
+    "pub class Either { priv tag: i32, priv payload: V,"
+    " invariant((self.tag == 2 && active(self.payload.a)) || (self.tag == -1 && active(self.payload.b)))"
+    " pub match { A: a, B: b } }\n"
+    "pub fn left(t: Ticket +Live) -> Either ensures ownership { return.payload.a <- t; }"
+    " { return Either { tag: 2, payload: V { a: t } }; }\n"
+    "pub fn unwrap(e: Either) -> Ticket +Live ensures ownership { return <- e.payload.a; return <- e.payload.b; }"
+    " { match e { A(x) => { return x; }, B(y) => { return y; } }; }\n"
 )
 ROOT_DEP = ("root", "root", "root::dep")
 MULTI_BORROW = ('"borrows":[{"kind":"shared","param":1,"source_path":[{"i":0,"k":"field"}]}],"effects":[],"kind":"fn","name":"pick"',
@@ -509,8 +524,13 @@ FOREIGN_EMITS = (
      "pub fn g(a: &d::C, b: &mut d::C) -> &i32 ensures borrows { return <- a.v; } { return d::pick(a, b); }\n",
      "semantic_mismatch"),
     ("emit-foreign-call-ownership", ROOT_DEP,
-     "import root::dep as d;\npub fn f(t: d::Ticket +d::Live) -> d::Ticket +d::Live { return d::keep(t); }\n",
-     "unsupported_feature"),
+     "import root::dep as d;\npub fn f(t: d::Ticket +d::Live) -> d::Ticket +d::Live { return d::unwrap(d::left(d::keep(t))); }\n"
+     "pub fn g() { let mut h = d::Hold { t: d::issue(), n: 1 }; let old = d::swap(&mut h, d::issue()); d::release(old); d::eat(h); }\n"
+     "pub fn k(t: d::Ticket ~d::Live) { d::release(t); }\n",
+     ['"name":"f","ownership":[{"consumed":[],"dest":{"kind":"return","path":[]},"input_param":0,"input_path":[]}]',
+      '"name":"k","ownership":[{"consumed":["root::dep::Live"],"dest":null,"input_param":0,"input_path":[]}]']),
+    ("emit-foreign-call-leak", ROOT_DEP,
+     "import root::dep as d;\npub fn f(t: d::Ticket +d::Live) { let x = d::keep(t); }\n", "semantic_mismatch"),
     ("emit-foreign-call-static", ROOT_DEP,
      "import root::dep as d;\npub fn f() -> &[u8] { return d::lit(); }\n", "unsupported_feature"),
     # A J1 v2 reader accepts several borrow sources; Stage 0 states one, so a
@@ -814,7 +834,8 @@ def accept(recorder, binary):
             _expect_error(payload, category, name)
     for name, (alias, package, module), source, expected, *edit in FOREIGN_EMITS:
         dep = _run(recorder, binary, root, f"{name}-dep",
-                   build_bundle("emit", {**c1300["context"], "package": package, "module": module}, source=EMIT_DEP), 0)
+                   build_bundle("emit", {**c1300["context"], "package": package, "module": module,
+                                                  "trust_binding": "linear-cap-v1"}, source=EMIT_DEP), 0)
         block = dep["cappui"]
         for old, new in edit:
             if block.count(old) != 1:

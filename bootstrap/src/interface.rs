@@ -1431,6 +1431,7 @@ fn empty_summary(json: &Json, line: usize, name: &str) -> Res<()> {
 
 // ---------- The interface model and its canonical bytes ----------
 
+#[derive(PartialEq, Debug)]
 struct Export {
     name: Vec<u8>,
     params: Vec<Shape>,
@@ -3650,9 +3651,9 @@ fn owned_by(module: &[u8], identity: &[u8]) -> bool {
 
 /// Source declarations of a dependency interface for an EMIT stub, in the
 /// supported slice: its concepts, transparent shapes and classes (with their
-/// tag tables) whose fields stay in the dependency, and its functions without
-/// ownership summaries. Other public names are deferred: using them is outside the
-/// slice rather than absent.
+/// tag tables) whose fields stay in the dependency, and its functions with
+/// their borrow and ownership summaries. Other public names are deferred:
+/// using them is outside the slice rather than absent.
 fn stub_source(dependency: &Interface) -> crate::project::Stub {
     fn ty(shape: &Shape, module: &[u8], aliases: &mut String, next: &mut usize) -> Option<String> {
         let local = |identity: &[u8]| {
@@ -3664,11 +3665,9 @@ fn stub_source(dependency: &Interface) -> crate::project::Stub {
             Shape::Class(class) => local(&class.identity)?,
             Shape::Capped(inner, caps) => {
                 let mut text = ty(inner, module, aliases, next)?;
+                // `~C` appears only on by-value parameters (§2.2).
                 for (concept, consumed) in caps {
-                    if *consumed {
-                        return None;
-                    }
-                    text.push_str(" +");
+                    text.push_str(if *consumed { " ~" } else { " +" });
                     text.push_str(&local(concept)?);
                 }
                 text
@@ -3768,45 +3767,101 @@ fn stub_source(dependency: &Interface) -> crate::project::Stub {
             }
         }
     }
-    /// The field names along a borrow source path, from the parameter's
-    /// shape: `.a.b`.
-    fn source(mut shape: &Shape, path: &[usize]) -> Option<String> {
-        let mut text = String::new();
-        for &index in path {
+    /// The names along a path from a parameter or result shape: `.a.b`,
+    /// a variant step as its union field and member.
+    fn named(mut shape: &Shape, path: &[PathStep]) -> Option<String> {
+        fn step(shape: &Shape, index: usize) -> Option<(&[u8], &Shape)> {
+            let mut shape = shape;
             while let Shape::Ref(inner) | Shape::MutRef(inner) | Shape::Capped(inner, _) = shape {
                 shape = inner;
             }
-            let (name, next) = match shape {
-                Shape::Record { fields, .. } => fields.get(index).map(|(n, s)| (n, s))?,
-                Shape::Class(class) => class.fields.get(index).map(|(n, s, _)| (n, s))?,
-                _ => return None,
+            match shape {
+                Shape::Record { fields, .. } => fields.get(index).map(|(n, s)| (&n[..], s)),
+                Shape::Class(class) => class.fields.get(index).map(|(n, s, _)| (&n[..], s)),
+                _ => None,
+            }
+        }
+        let mut text = String::new();
+        for step_at in path {
+            let names = match *step_at {
+                PathStep::Field(index) => vec![index],
+                PathStep::Variant {
+                    payload, member, ..
+                } => vec![payload, member],
             };
-            text.push('.');
-            text.push_str(&String::from_utf8_lossy(name));
-            shape = next;
+            for index in names {
+                let (name, next) = step(shape, index)?;
+                text.push('.');
+                text.push_str(&String::from_utf8_lossy(name));
+                shape = next;
+            }
         }
         Some(text)
     }
-    // A function without ownership summaries is stated by its signature and
-    // borrow source; its stub body never returns, so it checks for any
-    // result. Functions with ownership summaries are deferred.
+    // A function is stated by its signature, borrow source and ownership
+    // summary; its stub body never returns, so it checks for any result.
+    // Emit re-derives each stub's summary and rejects one that differs.
     for export in &dependency.exports {
         let name = String::from_utf8_lossy(&export.name).into_owned();
         let mut aliases = String::new();
         let declaration = (|| {
-            if !export.ownership.is_empty() {
-                return None;
-            }
             // Stage 0 states one parameter source; several sources, or a
             // static one only a body can establish, stay deferred.
-            let ensures = match export.borrows.as_slice() {
+            let mut ensures = match export.borrows.as_slice() {
                 [] => String::new(),
                 [Borrow::Param { param, path, .. }] => {
-                    let path = source(export.params.get(*param)?, path)?;
+                    let path = named(export.params.get(*param)?, &field_path(path))?;
                     format!(" ensures borrows {{ return <- p{param}{path}; }}")
                 }
                 _ => return None,
             };
+            let mut clauses = String::new();
+            for entry in &export.ownership {
+                let shape = export.params.get(entry.param)?;
+                let input = format!("p{}{}", entry.param, named(shape, &entry.path)?);
+                match &entry.dest {
+                    None => {}
+                    Some(Dest::Return(path)) => {
+                        let output = named(&export.ret, path)?;
+                        clauses.push_str(&format!(" return{output} <- {input};"));
+                    }
+                    Some(Dest::Cases(paths)) => {
+                        for path in paths {
+                            let output = named(&export.ret, path)?;
+                            clauses.push_str(&format!(" return{output} <- {input};"));
+                        }
+                    }
+                    Some(Dest::Storage { param, path }) => {
+                        let output = named(export.params.get(*param)?, path)?;
+                        clauses.push_str(&format!(" p{param}{output} <- {input};"));
+                    }
+                }
+                // A by-value root states its consumption as `~C` on its type.
+                let stated: Vec<&Vec<u8>> = match shape {
+                    Shape::Capped(_, caps) if entry.path.is_empty() => caps
+                        .iter()
+                        .filter(|(_, consumed)| *consumed)
+                        .map(|(concept, _)| concept)
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                let mut consume = String::new();
+                for concept in entry.consumed.iter().filter(|c| !stated.contains(c)) {
+                    if !owned_by(module, concept) {
+                        return None;
+                    }
+                    consume.push_str(&format!(
+                        " ~{}",
+                        String::from_utf8_lossy(&concept[module.len() + 2..])
+                    ));
+                }
+                if !consume.is_empty() {
+                    clauses.push_str(&format!(" consume {input}{consume};"));
+                }
+            }
+            if !clauses.is_empty() {
+                ensures.push_str(&format!(" ensures ownership {{{clauses} }}"));
+            }
             let mut params = Vec::new();
             for (index, shape) in export.params.iter().enumerate() {
                 params.push(format!(
@@ -3979,11 +4034,26 @@ fn emit(bundle: &Bundle, dependencies: &[Interface]) -> Res<Vec<u8>> {
     }
     let mut exports = Vec::new();
     for function in &checked.program.functions {
-        if !shapes.own(&function.name) {
-            continue;
-        }
+        let own = shapes.own(&function.name);
         let name = last_segment(&function.name);
-        if !function.trusted
+        // A dependency stub function must restate its interface record:
+        // Stage 0 re-derives its summary below and the two must agree.
+        let stated = if own {
+            None
+        } else {
+            let identity = shapes.identity(&function.name);
+            let record = dependencies
+                .iter()
+                .filter(|dependency| owned_by(&dependency.module, &identity))
+                .flat_map(|dependency| dependency.exports.iter())
+                .find(|export| export.name == name.as_bytes());
+            let Some(record) = record else {
+                continue;
+            };
+            Some(record)
+        };
+        if own
+            && !function.trusted
             && !function
                 .body
                 .as_deref()
@@ -4088,6 +4158,14 @@ fn emit(bundle: &Bundle, dependencies: &[Interface]) -> Res<Vec<u8>> {
                 },
             })
         })();
+        if let Some(record) = stated {
+            if signature.as_ref() != Some(record) {
+                return unsupported(format!(
+                    "the stub of dependency function '{name}' does not restate its interface record"
+                ));
+            }
+            continue;
+        }
         let Some(export) = signature else {
             return unsupported(format!("the signature of '{name}' is outside aggregate-v1"));
         };
