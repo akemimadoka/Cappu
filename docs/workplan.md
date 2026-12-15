@@ -107,9 +107,9 @@ A5.1–A5.3 是工作单元，不预先规定接口编码、文件名或新增�
 | B6 | **Claude 主责** Stage 0 侧的独立接口检查（R16 / F09），与 Gemini 的 A5.2 对齐格式及固定反例；不以 F0 自读写代替两端独立核对。单态标量首轮的 Stage 0 读写器已接通（[边界](bootstrap/interface.md)），泛型 / 聚合 / 资源接口待做 | J1 | L |
 | B7 | 字节字面量 `b'c'`（R3-F13，v0.4.28 / L92）。**Stage 0 已实现**（#47，[边界](bootstrap/m1.md#标量与求值)）；F0 前端（解码值、固定 u8 类型与原始位置）已实现（[F0 词法](compiler/f0-components.md#f0-词法组件)） | S3 | S |
 | B8 | 扁平 `import` 语法：省略 `as` 与单层 `{items}`（v0.4.29 / L93，[D053](design-discussions.md#d053)）。**Stage 0 已实现**（[边界](bootstrap/module-authority.md#已接通的项目入口)）；F0 在 A5 后续阶段按规范接通，不阻塞 A5.1 | S4 | S–M |
-| B9 | **F0 引用执行**：直接引用参数的 C11 与资源执行，包括共享读取、独占写入、字段投影和重借用，与 Stage 0 解释器及实际本机程序对照。可先按 Stage 0 冻结执行先验，执行接入依赖 A4c-R | A4c-R | L |
-| B10 | F0 视图执行：共享 / 可变元素视图的 C11（标准库池 P0“视图增量”的执行侧） | B9；A 的 F0 视图静态检查 | M–L |
-| B11 | 容器归宿摘要：为 stash / enqueue 定义公开摘要（D011 / L58 后续）。先出设计，经采纳后出规范 PR 与 Stage 0 实现 | 用户采纳 | M–L，低优先级 |
+| B9 | **F0 引用执行**：直接引用参数的 C11 与资源执行，包括共享读取、独占写入、字段投影和重借用，与 Stage 0 解释器及实际本机程序对照。可先按 Stage 0 冻结执行先验，执行接入依赖 A4c-R。**Stage 0 先验 C5100–C5113 已开 PR**（[#256](https://github.com/akemimadoka/Cappu/pull/256)） | A4c-R | L |
+| B10 | F0 视图执行：共享 / 可变元素视图的 C11（标准库池 P0“视图增量”的执行侧）。Copy 元素视图的 Stage 0 先验 C5114–C5122 随 #256 提交，非 Copy 元素待补 | B9；A 的 F0 视图静态检查 | M–L |
+| B11 | 容器归宿摘要：为 stash / enqueue 定义公开摘要（D011 / L58 后续）。先出设计，经采纳后出规范 PR 与 Stage 0 实现。**设计建议 D074 已开 PR**（[#257](https://github.com/akemimadoka/Cappu/pull/257)） | 用户采纳 | M–L，低优先级 |
 
 ### 车道 C：模块与构建、形式化、验收设施与审查
 
@@ -202,8 +202,8 @@ flowchart LR
     class A4c,A5,B4,B5 active
     class J1,B6,A6 blocked
     classDef planned stroke-dasharray: 4 3
-    class A4cR,B9,B10,A55,A7,C7 planned
-    class S7 active
+    class A4cR,B10,A55,A7,C7 planned
+    class S7,B9 active
 ```
 
 图中绿色为已完成，黄色为进行中，红色为受阻或等待上游，虚线框为本轮新增的任务：A5 的单态标量范围（A5.1–A5.4）已合入，剩余泛型 / 聚合 / 资源接口与 B6 都等 J1 扩展；A4c 的静态检查继续推进，B 的执行侧在其支持范围内跟进；B4 / B5 的 Stage 0 部分基本完成，剩余不相交拆分、容器归宿摘要及 F0 接入。A6 等待上述各项。
