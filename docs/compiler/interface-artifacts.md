@@ -1,11 +1,11 @@
-# F0 A5.2：模块接口产物（`.cappui` / `.cappui.check`）读写与独立核对
+# F0 A5.2 / A5.5：模块接口产物（`.cappui` / `.cappui.check`）读写与独立核对
 
-本文件记录 F0 编译器 **A5.2**（J1 v1 单态标量接口产物读写、纯 Cappu SHA-256 完整性计算、来源检查记录核对及黄金正反例套件）的实现范围、错误分类与验收入口。工程契约见 [J1 / J2 模块接口与构建契约](interfaces.md)，上游模块图与规范身份基线见 [A5.1 模块依赖图](module-graph.md)。
+本文件记录 F0 编译器 **A5.2**（J1 v1 单态标量接口产物读写、纯 Cappu SHA-256 完整性计算、来源检查记录核对及黄金正反例套件）与 **A5.5 第一片**（J1 v2 `aggregate-v1` 透明形状读写及与 Stage 0 B6 的跨工具互读与逐字节差分）的实现范围、错误分类与验收入口。工程契约见 [J1 / J2 模块接口与构建契约](interfaces.md)，上游模块图与规范身份基线见 [A5.1 模块依赖图](module-graph.md)。
 
 ## 组件清单
 
 - **`compiler/src/sha256.cappu`**：纯 Cappu 实现的 FIPS 180-4 SHA-256（仅使用受检 `u32` 算术与 4-bit 查表，无位运算原语依赖、无溢出 Trap），供 A5.2 计算 `.cappui` 与源码 SHA-256 摘要，并复用于后续 A5.3 构建驱动。
-- **`compiler/src/interface.cappu`**：纯 Cappu 实现的 J1 v1（`scalar-v1`）接口产物解析器、单态标量全模块语义检查与导出提取器（覆盖全部公开与私有函数体、重复参数/函数名、类型与全路径返回检查，未通过语义检查绝不签发 `.cappui.check`）、规范 JSON Lines 写出器及 `.cappui.check` 来源核对器（含 `EXPECT_SOURCE_SHA` 源码摘要强绑定）。
+- **`compiler/src/interface.cappu`**：纯 Cappu 实现的 J1 v1（`scalar-v1`）与 J1 v2 第一片（`aggregate-v1` 透明记录 / 裸 union 形状）接口产物解析器、全模块语义检查与导出提取器（覆盖全部公开与私有函数体、D065 `[pub] type Name = [union] { ... };` 透明形状解析与循环检测、C11 布局计算与结构展开、记录/union 构造与字段投影/写入、未通过语义检查绝不签发 `.cappui.check`）、规范 JSON Lines 写出器及 `.cappui.check` 来源核对器（含 `EXPECT_SOURCE_SHA` 源码摘要强绑定）。仅在函数体内使用私有透明形状、无公开类型且公开函数均为标量签名的模块仍写出冻结的 v1 字节。
 - **`compiler/interface-driver/`**：独立 A5.2 驱动入口，接受 `CAPPU-INTERFACE-BUNDLE 1` 输入（支持 `MODE EMIT` 与 `MODE CHECK`），向 `--output` 写出严格 ASCII 键序紧凑 JSON 并设置进程退出码（0 通过、1 格式/语义/来源拒绝、2 范围不支持、11/14 I/O 失败）。
 
 ## 错误分类与协议约束
@@ -29,7 +29,8 @@
 
 ## 当前边界与后续步骤
 
-- 本交付覆盖单态标量首轮（`scalar-v1`）的 F0 侧 `.cappui` / `.cappui.check` 读写、纯 Cappu SHA-256 与独立参考核对，**不宣称已完成完整的 B05 泛型/聚合/资源接口或 Stage 0 B6 联调**；Stage 0 读写器（[B6](../bootstrap/interface.md)）共用本套黄金字节与正反例矩阵，由 `stage0-interface` 门槛核对。
+- 本交付已覆盖 J1 v1 单态标量（`scalar-v1`）与 **A5.5 第一片** J1 v2 `aggregate-v1` 透明记录 / 裸 union 形状（含 C11 布局重算、规范结构展开、v1 私有形状保底、与 Stage 0 B6 逐字节差分及双向跨工具 `MODE CHECK` 互读，加 3 项源码负例差分与 15 项 v2 变异对照）。
+- 尚未接通：名义 `class` 与有限标签表（A5.5 第二片）、`resource-v1` 共享/独占引用与 `borrows` / `writes` / `ownership` / 能力 / 析构（A5.5 第三片），以及第二阶段泛型模板（`generic-v1`）；Stage 0 读写器见 [B6](../bootstrap/interface.md)。
 - 独立运行方式：
 
 ```powershell
