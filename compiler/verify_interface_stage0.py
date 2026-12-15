@@ -184,7 +184,7 @@ CLASS_CONTROLS = (
      '"name":"v","offset":0,"size":4,"ty":"root::main::Plain","visibility":"priv"', "semantic_mismatch"),
     ("class-foreign-class", '"params":["root::main::Counter"]', '"params":["root::other::Counter"]',
      "unsupported_feature"),
-    ("class-capability-modifier", '"params":["root::main::Counter"]', '"params":["root::main::Counter +Live"]',
+    ("class-capability-modifier", '"params":["root::main::Counter"]', '"params":["root::main::Counter +root::other::Live"]',
      "unsupported_feature"),
     ("class-tag-on-public-field", '"name":"Pair","shape":"class","tag":null',
      '"name":"Pair","shape":"class","tag":{"field":"a","members":[],"payload":"b"}', "semantic_mismatch"),
@@ -252,6 +252,7 @@ PAIR_TICKET = '"ty":"root::main::Ticket +root::main::Live","visibility":"pub"'
 CAPABILITY_CONTROLS = (
     ("cap-unknown-concept", PAIR_TICKET, PAIR_TICKET.replace("main::Live", "main::Dead"), "semantic_mismatch"),
     ("cap-foreign-concept", PAIR_TICKET, PAIR_TICKET.replace("main::Live", "other::Live"), "unsupported_feature"),
+    ("cap-bare-concept", PAIR_TICKET, PAIR_TICKET.replace("+root::main::Live", "+Live"), "malformed_format"),
     ("cap-consumed-modifier", PAIR_TICKET, PAIR_TICKET.replace("+root", "~root"), "semantic_mismatch"),
     ("cap-linear-record-droppable", '{"allow_drop":false,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":8,"name":"t"',
      '{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":8,"name":"t"', "semantic_mismatch"),

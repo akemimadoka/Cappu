@@ -738,14 +738,19 @@ impl ShapeParser<'_> {
             };
             self.at += 2;
             let start = self.at;
+            let mut segments = 0;
             loop {
                 if !is_ident(self.ident()) {
                     return malformed("invalid capability modifier");
                 }
+                segments += 1;
                 if !self.s[self.at..].starts_with(b"::") {
                     break;
                 }
                 self.at += 2;
+            }
+            if segments < 2 {
+                return malformed("a capability modifier needs a canonical concept identity");
             }
             let concept = self.s[start..self.at].to_vec();
             if caps.last().is_some_and(|(last, _)| *last >= concept) {
@@ -3637,7 +3642,10 @@ mod tests {
             (&b"&i32"[..], Rejection::Unsupported),
             (b"Option<i32>", Rejection::Unsupported),
             (b"root::main::C", Rejection::Unsupported),
-            (b"root::geo::Point +Live", Rejection::Unsupported),
+            (
+                b"root::geo::Point +root::other::Live",
+                Rejection::Unsupported,
+            ),
             (b"root::geo::inner::C", Rejection::Unsupported),
             (b"void", Rejection::Unsupported),
             (b"{x:i32", Rejection::Malformed),
