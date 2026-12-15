@@ -466,8 +466,11 @@ def _foreign_check(context, payload, dep_block, class_name, supplied):
 EMIT_DEP = (
     "pub linear concept Live {}\npub class Ticket {}\npub type P = { x: i32, y: u8 };\n"
     "pub class C { pub v: i32, priv w: P, pub copy }\npub class Guard { priv n: i32, drop(&mut self) { self.n = 0; } }\n"
-    "pub class E { priv tag: u8, priv payload: U,"
-    " invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b))) }\n"
+    "pub class E { priv tag: i32, priv payload: U,"
+    " invariant((self.tag == 2 && active(self.payload.a)) || (self.tag == -1 && active(self.payload.b)))"
+    " pub match { A: a, B: b } pub copy }\n"
+    "pub class F { priv tag: u8, priv payload: U,"
+    " invariant((self.tag == 0 && active(self.payload.b)) || (self.tag == 1 && active(self.payload.a))) }\n"
     "type U = union { a: i32, b: u32 };\npub fn g() -> i32 { return 1; }\n"
 )
 ROOT_DEP = ("root", "root", "root::dep")
@@ -482,8 +485,10 @@ FOREIGN_EMITS = (
      ['"ty":"root::dep::Ticket +root::dep::Live"']),
     ("emit-foreign-alias", ALPHA_DEP, "import alpha::core as c;\npub fn f(x: c::C) -> i32 { return x.v; }\n",
      ['"params":["dep:alpha::core::C"]']),
-    ("emit-foreign-tagged", ROOT_DEP, "import root::dep as d;\npub fn f(e: d::E) -> i32 { return 1; }\n",
-     "unsupported_feature"),
+    ("emit-foreign-tagged", ROOT_DEP,
+     "import root::dep as d;\npub fn f(e: d::E) -> i32 { match e { A(x) => { return x; }, B(y) => { return 0; } }; }\n"
+     "pub fn h(x: d::F) -> d::F { return x; }\n",
+     ['"params":["root::dep::E"]', '"ret":"root::dep::F"']),
     ("emit-foreign-call", ROOT_DEP, "import root::dep as d;\npub fn f() -> i32 { return d::g(); }\n",
      "unsupported_feature"),
     ("emit-foreign-absent", ROOT_DEP, "import root::dep as d;\npub fn f(x: d::Nope) -> i32 { return 1; }\n",
