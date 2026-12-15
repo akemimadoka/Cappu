@@ -113,8 +113,12 @@
       "source": "fn f(a:&mut usize,b:usize)->usize{return b;} fn test(p:&mut usize,q:&usize)->usize{return f(p,*q);}",
       "source_sha256": "df2b7d5e80cdd39a77f76e5b4b36241afbee819eca93bdfe4f7b7a4797753f8e",
       "expected": {
-        "code": 10,
-        "at": 94
+        "counts": {
+          "calls": 1,
+          "shared": 0,
+          "exclusive": 1,
+          "peak": 1
+        }
       }
     },
     {
@@ -936,6 +940,124 @@
       "expected": {
         "code": 11,
         "at": 315
+      }
+    },
+    {
+      "id": "C5061",
+      "source": "fn pair(a:&mut usize,b:&usize){} fn pass(p:&mut usize,q:&usize){pair(p,q);} ",
+      "source_sha256": "dc24214409af758a507e81b36f74f7d9d0d4f2706f5ebfecacc41f204383a08d",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 1,
+          "exclusive": 1,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C5062",
+      "source": "fn both(a:&mut usize,b:&mut usize){} fn pass(p:&mut usize,q:&mut usize){both(p,q);}",
+      "source_sha256": "04aae4956067e072507bd251da81121701fde1928a4795ef1ccc5bd8239f3efe",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 0,
+          "exclusive": 2,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C5063",
+      "source": "fn pair(a:&mut usize,b:&usize){} fn pass(p:&mut usize,q:&usize){pair(&mut *p,&*q);}",
+      "source_sha256": "b04022db6e317758e3b5777749bb8917a688fb8c726f1d5f135dfffa9b843146",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 1,
+          "exclusive": 1,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C5064",
+      "source": "fn pair(a:&mut usize,b:&usize){} fn pass(p:&mut usize,q:&usize){pair(p,q);} fn main(){let mut x:usize=0;pass(&mut x,&x);}",
+      "source_sha256": "c172c72117abfe0b03cfb629116e55634d944237057c794099e7744be45217d2",
+      "expected": {
+        "code": 11,
+        "at": 116
+      }
+    },
+    {
+      "id": "C5065",
+      "source": "type P = {x:usize,y:usize}; fn pair(a:&mut usize,b:&usize){} fn pass(p:&mut usize,q:&usize){pair(p,q);} fn main(){let mut v=P{x:0,y:1};pass(&mut v.x,&v.y);}",
+      "source_sha256": "3673eeab3c662d3225391a125224d1796af9ea4a6dc2ed8a45c717091fca3963",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 2,
+          "exclusive": 2,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C5066",
+      "source": "type P = {x:usize,y:usize}; fn pair(a:&mut usize,b:&usize){} fn pass(p:&mut usize,q:&usize){pair(p,q);} fn main(){let mut v=P{x:0,y:1};pass(&mut v.x,&v.x);}",
+      "source_sha256": "6fcb89a65dab5b891828800ab49da70e516a2acaeef682788e1002b3f6ffdd93",
+      "expected": {
+        "code": 11,
+        "at": 149
+      }
+    },
+    {
+      "id": "C5067",
+      "source": "fn pair(a:&mut usize,b:&usize){} fn pass(p:&mut usize,q:&usize){pair(p,&*p);}",
+      "source_sha256": "37b3527e01d8d8def92a3782ae3a9941108c804fe53821d547826ec714bb8fa9",
+      "expected": {
+        "code": 11,
+        "at": 71
+      }
+    },
+    {
+      "id": "C5068",
+      "source": "fn pair(a:&mut usize,b:&usize){} fn pass(p:&mut usize,q:&usize){let r=q;pair(p,r);}",
+      "source_sha256": "736660af4357d453800221d92ab78864b4ee73e98b48051829afe2dd5d0ce25f",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 1,
+          "exclusive": 1,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C5069",
+      "source": "type P = {x:usize,y:usize}; fn pair(a:&mut usize,b:&usize){} fn pass(p:&mut P,q:&P){pair(&mut p.x,&q.x);}",
+      "source_sha256": "ae1091144fb6356434c35663b41a9f22024e706ae6d68f5d8933355c65a7f24c",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 1,
+          "exclusive": 1,
+          "peak": 2
+        }
+      }
+    },
+    {
+      "id": "C5070",
+      "source": "fn pair(a:&mut usize,b:&usize){} fn pass(p:&mut usize,q:&mut usize){pair(q,p);}",
+      "source_sha256": "9f647c75bec57f5bd1cde1021beecbe595c94858fc6413108cb229d97b60409b",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 1,
+          "exclusive": 1,
+          "peak": 2
+        }
       }
     }
   ]
