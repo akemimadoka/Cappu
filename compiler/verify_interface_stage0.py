@@ -41,13 +41,55 @@ PROBES = (
     ("probe-heap-body", "pub fn f() -> usize { let v = vec_new::<u8>(); return vec_len(&v); }\n",
      "unsupported_feature", {}),
     ("probe-generic-fn", "pub fn id<T>(x: T) -> T { return x; }\n", "unsupported_feature", {}),
-    ("probe-struct-decl", "type P = { x: i32 };\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", {}),
+    ("probe-class-decl", "class P { x: i32 }\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", {}),
+    ("probe-shape-option-field", "pub type P = { x: Option<i32> };\npub fn f() -> i32 { return 1; }\n",
+     "unsupported_feature", {}),
+    ("probe-shape-generic", "pub type Cell<T> = { value: T };\npub fn f() -> i32 { return 1; }\n",
+     "unsupported_feature", {}),
     ("probe-dependency-item-use", "import dep_a::core as a;\npub fn f() -> i32 { return a::g(); }\n",
      "unsupported_feature", {}),
     ("probe-dependency-item-import", "import dep_a::core::{g};\npub fn f() -> i32 { return g(); }\n",
      "unsupported_feature", {}),
     ("probe-undeclared-alias", "pub fn f() -> i32 { return b::g(); }\n", "semantic_mismatch", {}),
     ("probe-empty-spec", "pub fn f() -> i32 { return 1; }\n", "malformed_format", {"spec": ""}),
+)
+
+# J1 v2 first slice (aggregate-v1): transparent record / union shapes over
+# scalars. Each source must emit format 2 (or v1 when only private shapes are
+# used) and read back unchanged through MODE CHECK.
+AGGREGATE_PROBES = (
+    ("aggregate-records", 2,
+     "pub type P = { x: i32, y: u8 };\ntype Q = { p: P, z: usize };\npub type U = union { a: u32, b: u8 };\n"
+     "pub fn f(p: P, q: Q) -> Q { let r = Q { p: p, z: q.z + 1 }; return r; }\npub fn g(x: i32) -> i32 { return x; }\n"),
+    ("aggregate-private-shape-stays-v1", 1,
+     "type P = { x: i32 };\npub fn f() -> i32 { let p = P { x: 1 }; return p.x; }\n"),
+    ("aggregate-empty-shape", 2, "pub type E = {};\npub fn f(e: E) -> i32 { return 1; }\n"),
+)
+
+# Mutations of the aggregate-records interface that the reader must classify
+# before it consults the production record.
+V2_CONTROLS = (
+    ("v2-resource-feature", '"features":["aggregate-v1","scalar-v1"]',
+     '"features":["aggregate-v1","resource-v1","scalar-v1"]', "unsupported_feature"),
+    ("v2-unknown-feature", '"features":["aggregate-v1","scalar-v1"]',
+     '"features":["aggregate-v1","generic-v1","scalar-v1"]', "unsupported_feature"),
+    ("v2-wrong-offset", '"name":"y","offset":4', '"name":"y","offset":5', "semantic_mismatch"),
+    ("v2-wrong-layout", '"layout":{"align":4,"size":8}', '"layout":{"align":4,"size":12}', "semantic_mismatch"),
+    ("v2-not-copy", '"allow_drop":true,"capabilities":[],"copy":true,"destructor":null,"fields":[{"align":4,"name":"x"',
+     '"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":4,"name":"x"',
+     "semantic_mismatch"),
+    ("v2-class-shape", '"shape":"record"', '"shape":"class"', "unsupported_feature"),
+    ("v2-capabilities", '"capabilities":[],"copy":true,"destructor":null,"fields":[{"align":4,"name":"x"',
+     '"capabilities":[{"linear":true,"name":"Live"}],"copy":true,"destructor":null,"fields":[{"align":4,"name":"x"',
+     "unsupported_feature"),
+    ("v2-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"f"',
+     '{"borrows":[{"kind":"static"}],"effects":[],"kind":"fn","name":"f"', "unsupported_feature"),
+    ("v2-reference-param", '"params":["i32"]', '"params":["&i32"]', "unsupported_feature"),
+    ("v2-nominal-param", '"params":["i32"]', '"params":["root::main::C"]', "unsupported_feature"),
+    ("v2-broken-shape", '"params":["i32"]', '"params":["{x:i32"]', "malformed_format"),
+    ("v2-missing-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"g"', '{"effects":[],"kind":"fn","name":"g"',
+     "malformed_format"),
+    ("v2-type-after-fn", None, None, "malformed_format"),
 )
 
 # EMIT checks the module under its requested identity: the same source must be
@@ -161,6 +203,29 @@ def accept(recorder, binary):
     for name, source, category, overrides in PROBES:
         bundle = build_bundle("emit", {**c1300["context"], **overrides}, source=source)
         _expect_error(_run(recorder, binary, root, name, bundle, expected_exit(category)), category, name)
+    aggregate = {}
+    for name, fmt, source in AGGREGATE_PROBES:
+        payload = _run(recorder, binary, root, name, build_bundle("emit", c1300["context"], source=source), 0)
+        lines = payload.get("cappui", "").split("\n")
+        if payload.get("status") != "ok" or json.loads(lines[0])["format"] != fmt:
+            raise LexerFailure("outcome_mismatch", f"{name}: expected a format {fmt} interface: {payload}")
+        context = {**c1300["context"], "source_sha256": payload["source_sha256"]}
+        back = _run(recorder, binary, root, f"{name}-roundtrip",
+                    build_bundle("check", context, cappui=payload["cappui"], check=payload["check"]), 0)
+        if back.get("canonical_cappui") != payload["cappui"] or back.get("interface_sha256") != payload["interface_sha256"]:
+            raise LexerFailure("outcome_mismatch", f"{name}: Stage 0 v2 round trip differs: {back}")
+        aggregate[name] = (payload, context)
+    payload, context = aggregate["aggregate-records"]
+    for name, old, new, category in V2_CONTROLS:
+        if old is None:
+            lines = payload["cappui"].split("\n")
+            mutated = "\n".join([lines[0], lines[3], lines[1], lines[2], *lines[4:]])
+        else:
+            if payload["cappui"].count(old) != 1:
+                raise LexerFailure("outcome_mismatch", f"{name}: control anchor is not unique")
+            mutated = payload["cappui"].replace(old, new)
+        bundle = build_bundle("check", context, cappui=mutated, check=payload["check"])
+        _expect_error(_run(recorder, binary, root, name, bundle, expected_exit(category)), category, name)
     for name, path, source, category in PROJECT_PROBES:
         context = {**c1300["context"], "module": f"root::{path}"}
         payload = _run(recorder, binary, root, name, build_bundle("emit", context, source=source),
@@ -182,6 +247,7 @@ def accept(recorder, binary):
         recorder.run([binary, "check", project / "cappu.toml"], expected=0 if category is None else 1,
                      kind="decision_mismatch")
     return {"status": "passed", "cases": records, "controls": len(controls), "probes": len(PROBES),
+            "aggregate_probes": len(AGGREGATE_PROBES), "v2_controls": len(V2_CONTROLS),
             "project_probes": len(PROJECT_PROBES)}
 
 

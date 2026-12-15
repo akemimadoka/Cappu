@@ -1,4 +1,5 @@
-//! B6: Stage 0 reader and writer for J1 v1 (`scalar-v1`) module interfaces.
+//! B6: Stage 0 reader and writer for J1 module interfaces: v1 (`scalar-v1`)
+//! and the first J1 v2 slice (`aggregate-v1` over transparent shapes).
 //!
 //! This is an implementation independent of the F0 A5.2 one
 //! (`compiler/src/interface.cappu`). Both read the same
@@ -9,7 +10,8 @@
 //! EMIT checks the module with the full Stage 0 frontend (project-mode parse,
 //! name resolution and type checking), not with the F0 subset checker.
 use crate::{
-    syntax::{ExprKind, Function, Program, StmtKind, Ty},
+    layout::Layout,
+    syntax::{DeclKind, ExprKind, FieldVisibility, Program, StmtKind, Ty, TypeDecl},
     Category, Diagnostic, IntTy,
 };
 
@@ -292,6 +294,17 @@ impl Scalar {
         })
     }
 
+    fn ty(self) -> Ty {
+        match self {
+            Self::Bool => Ty::Bool,
+            Self::I32 => Ty::Int(IntTy::I32),
+            Self::U8 => Ty::Int(IntTy::U8),
+            Self::U32 => Ty::Int(IntTy::U32),
+            Self::Usize => Ty::Int(IntTy::Usize),
+            Self::Void => Ty::Unit,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Bool => "bool",
@@ -300,6 +313,161 @@ impl Scalar {
             Self::U32 => "u32",
             Self::Usize => "usize",
             Self::Void => "void",
+        }
+    }
+}
+
+// ---------- aggregate-v1 canonical type expressions ----------
+
+/// A J1 v2 type expression in the first slice: a scalar, or a transparent
+/// record / bare union shape expanded structurally (D065), so equal shapes
+/// from different modules produce equal bytes.
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum Shape {
+    Scalar(Scalar),
+    Record {
+        union: bool,
+        fields: Vec<(Vec<u8>, Shape)>,
+    },
+}
+
+/// Shapes deeper than this are outside the first slice rather than unbounded.
+const SHAPE_DEPTH: usize = 64;
+
+impl Shape {
+    fn put(&self, out: &mut Vec<u8>) {
+        match self {
+            Self::Scalar(scalar) => out.extend_from_slice(scalar.name().as_bytes()),
+            Self::Record { union, fields } => {
+                out.extend_from_slice(if *union { b"union{" } else { b"{" });
+                for (i, (name, ty)) in fields.iter().enumerate() {
+                    if i > 0 {
+                        out.push(b',');
+                    }
+                    out.extend_from_slice(name);
+                    out.push(b':');
+                    ty.put(out);
+                }
+                out.push(b'}');
+            }
+        }
+    }
+
+    fn text(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        self.put(&mut out);
+        out
+    }
+
+    fn is_scalar(&self) -> bool {
+        matches!(self, Self::Scalar(_))
+    }
+
+    /// The host-target C11 layout, as Stage 0 lays out the same shape.
+    fn layout(&self) -> Option<Layout> {
+        match self {
+            Self::Scalar(scalar) => Layout::of(&scalar.ty()),
+            Self::Record { union, fields } => {
+                let layouts = fields
+                    .iter()
+                    .map(|(_, ty)| ty.layout())
+                    .collect::<Option<Vec<_>>>()?;
+                if *union {
+                    Layout::union(layouts)
+                } else {
+                    Layout::record(layouts)
+                }
+            }
+        }
+    }
+
+    /// Parse a whole canonical type string. Well-formed J1 v2 forms outside
+    /// this slice (references, containers, nominal names) are unsupported.
+    fn parse(s: &[u8], allow_void: bool) -> Res<Self> {
+        if allow_void && s == b"void" {
+            return Ok(Self::Scalar(Scalar::Void));
+        }
+        let mut parser = ShapeParser { s, at: 0 };
+        let shape = parser.ty(0)?;
+        if parser.at != s.len() {
+            return malformed("trailing bytes in a type expression");
+        }
+        Ok(shape)
+    }
+}
+
+struct ShapeParser<'a> {
+    s: &'a [u8],
+    at: usize,
+}
+
+impl ShapeParser<'_> {
+    fn ident(&mut self) -> &[u8] {
+        let start = self.at;
+        while self
+            .s
+            .get(self.at)
+            .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+        {
+            self.at += 1;
+        }
+        &self.s[start..self.at]
+    }
+
+    fn ty(&mut self, depth: usize) -> Res<Shape> {
+        if depth > SHAPE_DEPTH {
+            return unsupported("type expression nests too deeply");
+        }
+        let rest = &self.s[self.at..];
+        if rest.starts_with(b"union{") {
+            self.at += 6;
+            return self.record(true, depth);
+        }
+        if rest.starts_with(b"{") {
+            self.at += 1;
+            return self.record(false, depth);
+        }
+        if rest.starts_with(b"&") {
+            return unsupported("reference types are outside aggregate-v1");
+        }
+        let word = self.ident().to_vec();
+        if let Some(scalar) = Scalar::parse(&word, false) {
+            return Ok(Shape::Scalar(scalar));
+        }
+        if is_ident(&word) {
+            return unsupported(format!(
+                "type '{}' is outside aggregate-v1",
+                String::from_utf8_lossy(&word)
+            ));
+        }
+        malformed("invalid type expression")
+    }
+
+    fn record(&mut self, union: bool, depth: usize) -> Res<Shape> {
+        let mut fields: Vec<(Vec<u8>, Shape)> = Vec::new();
+        if self.s.get(self.at) == Some(&b'}') {
+            self.at += 1;
+            return Ok(Shape::Record { union, fields });
+        }
+        loop {
+            let name = self.ident().to_vec();
+            if !is_ident(&name) || self.s.get(self.at) != Some(&b':') {
+                return malformed("invalid shape field");
+            }
+            if fields.iter().any(|(seen, _)| *seen == name) {
+                return malformed("repeated shape field");
+            }
+            self.at += 1;
+            let ty = self.ty(depth + 1)?;
+            fields.push((name, ty));
+            match self.s.get(self.at) {
+                Some(b',') => self.at += 1,
+                Some(b'}') => {
+                    self.at += 1;
+                    return Ok(Shape::Record { union, fields });
+                }
+                _ => return malformed("unterminated shape"),
+            }
         }
     }
 }
@@ -764,7 +932,7 @@ fn empty_summary(json: &Json, line: usize, name: &str) -> Res<()> {
     match json {
         Json::Arr(items) if items.is_empty() => Ok(()),
         Json::Arr(_) => unsupported(format!(
-            "line {line}: non-empty '{name}' is outside scalar-v1"
+            "line {line}: non-empty '{name}' is outside this Stage 0 slice"
         )),
         _ => malformed(format!("line {line}: '{name}' must be an array")),
     }
@@ -774,8 +942,14 @@ fn empty_summary(json: &Json, line: usize, name: &str) -> Res<()> {
 
 struct Export {
     name: Vec<u8>,
-    params: Vec<Scalar>,
-    ret: Scalar,
+    params: Vec<Shape>,
+    ret: Shape,
+}
+
+/// A public transparent `type` record of the first aggregate-v1 slice.
+struct TypeRecord {
+    name: Vec<u8>,
+    shape: Shape,
 }
 
 struct Interface {
@@ -784,6 +958,7 @@ struct Interface {
     spec: Vec<u8>,
     target: Target,
     deps: Vec<Dep>,
+    types: Vec<TypeRecord>,
     exports: Vec<Export>,
 }
 
@@ -827,13 +1002,30 @@ fn put_deps(out: &mut Vec<u8>, deps: &[Dep]) {
 }
 
 impl Interface {
+    /// Modules exporting only scalar signatures keep the frozen v1 bytes.
+    fn format(&self) -> i64 {
+        let aggregate = !self.types.is_empty()
+            || self
+                .exports
+                .iter()
+                .any(|e| !e.ret.is_scalar() || e.params.iter().any(|p| !p.is_scalar()));
+        if aggregate {
+            2
+        } else {
+            1
+        }
+    }
+
     fn canonical(&self) -> Vec<u8> {
+        let v2 = self.format() == 2;
         let mut out = Vec::new();
         out.extend_from_slice(b"{\"deps\":");
         put_deps(&mut out, &self.deps);
-        out.extend_from_slice(
-            b",\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":",
-        );
+        out.extend_from_slice(if v2 {
+            &b",\"features\":[\"aggregate-v1\",\"scalar-v1\"],\"format\":2,\"kind\":\"header\",\"module\":"[..]
+        } else {
+            &b",\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":"[..]
+        });
         put_str(&mut out, &self.module);
         out.extend_from_slice(b",\"package\":");
         put_str(&mut out, &self.package);
@@ -842,25 +1034,33 @@ impl Interface {
         out.extend_from_slice(b",\"target\":");
         put_target(&mut out, &self.target);
         out.extend_from_slice(b"}\n");
+        for record in &self.types {
+            put_type_record(&mut out, record);
+        }
         for export in &self.exports {
-            out.extend_from_slice(b"{\"effects\":[],\"kind\":\"fn\",\"name\":");
+            out.extend_from_slice(if v2 {
+                &b"{\"borrows\":[],\"effects\":[],\"kind\":\"fn\",\"name\":"[..]
+            } else {
+                &b"{\"effects\":[],\"kind\":\"fn\",\"name\":"[..]
+            });
             put_str(&mut out, &export.name);
             out.extend_from_slice(b",\"ownership\":[],\"params\":[");
             for (i, param) in export.params.iter().enumerate() {
                 if i > 0 {
                     out.push(b',');
                 }
-                put_str(&mut out, param.name().as_bytes());
+                put_str(&mut out, &param.text());
             }
             out.extend_from_slice(b"],\"reads\":[],\"ret\":");
-            put_str(&mut out, export.ret.name().as_bytes());
+            put_str(&mut out, &export.ret.text());
             out.extend_from_slice(b",\"visibility\":\"pub\",\"writes\":[]}\n");
         }
         out
     }
 
-    /// Parse `.cappui` bytes; the first line is the header.
-    fn read(bytes: &[u8]) -> Res<Self> {
+    /// Parse `.cappui` bytes; the first line is the header. Also returns
+    /// the stated format, which the check record must repeat.
+    fn read(bytes: &[u8]) -> Res<(Self, i64)> {
         if bytes.is_empty() || bytes.starts_with(b"\xef\xbb\xbf") {
             return malformed("interface is empty or starts with a BOM");
         }
@@ -875,15 +1075,24 @@ impl Interface {
         }
         let mut lines = body.split(|b| *b == b'\n');
         let header = lines.next().expect("split yields one line");
-        let mut interface = Self::read_header(header)?;
+        let (mut interface, format) = Self::read_header(header)?;
         for (index, line) in lines.enumerate() {
-            let export = read_export(line, index + 2, interface.exports.last())?;
+            let number = index + 2;
+            if format == 2 && record_kind(line) == Some(b"type") {
+                if !interface.exports.is_empty() {
+                    return malformed(format!("line {number}: type record after fn records"));
+                }
+                let record = read_type(line, number, interface.types.last())?;
+                interface.types.push(record);
+                continue;
+            }
+            let export = read_export(line, number, format, interface.exports.last())?;
             interface.exports.push(export);
         }
-        Ok(interface)
+        Ok((interface, format))
     }
 
-    fn read_header(line: &[u8]) -> Res<Self> {
+    fn read_header(line: &[u8]) -> Res<(Self, i64)> {
         if line.is_empty() {
             return malformed("line 1: empty line");
         }
@@ -903,11 +1112,15 @@ impl Interface {
         let Some(features) = features.iter().map(string).collect::<Option<Vec<_>>>() else {
             return malformed("line 1: 'features' must hold strings");
         };
-        if *format != 1 {
-            return unsupported(format!("unsupported interface format {format}"));
-        }
-        if features != [b"scalar-v1"] {
-            return unsupported("required features other than [\"scalar-v1\"]");
+        match *format {
+            1 if features == [b"scalar-v1"] => {}
+            1 => return unsupported("required features other than [\"scalar-v1\"]"),
+            2 if features == [&b"aggregate-v1"[..], b"scalar-v1"] => {}
+            2 if features == [&b"aggregate-v1"[..], b"resource-v1", b"scalar-v1"] => {
+                return unsupported("resource-v1 is not yet supported by Stage 0");
+            }
+            2 => return unsupported("required features outside aggregate-v1"),
+            _ => return unsupported(format!("unsupported interface format {format}")),
         }
         let keys = [
             "deps", "features", "format", "kind", "module", "package", "spec", "target",
@@ -915,7 +1128,7 @@ impl Interface {
         let Some([dep_list, _, _, _, module, package, spec, target_json]) =
             fields(&json, &keys).and_then(|values| <[&Json; 8]>::try_from(values).ok())
         else {
-            return malformed("line 1: header fields differ from scalar-v1");
+            return malformed("line 1: header fields differ from the J1 header");
         };
         let (Some(module), Some(package)) = (string(module), string(package)) else {
             return malformed("line 1: module and package must be strings");
@@ -932,18 +1145,230 @@ impl Interface {
         let Some(deps) = deps(dep_list) else {
             return malformed("line 1: invalid or unsorted deps");
         };
-        Ok(Self {
+        let interface = Self {
             package: package.to_vec(),
             module: module.to_vec(),
             spec: spec.to_vec(),
             target,
             deps,
+            types: Vec::new(),
             exports: Vec::new(),
-        })
+        };
+        Ok((interface, *format))
     }
 }
 
-fn read_export(line: &[u8], number: usize, previous: Option<&Export>) -> Res<Export> {
+/// The `kind` of a record line when it parses; errors are reported later.
+fn record_kind(line: &[u8]) -> Option<&[u8]> {
+    let kind = b"\"kind\":\"";
+    let start = line.windows(kind.len()).position(|w| w == kind)? + kind.len();
+    let end = line[start..].iter().position(|b| *b == b'"')?;
+    Some(&line[start..start + end])
+}
+
+fn put_int(out: &mut Vec<u8>, key: &str, value: usize) {
+    out.extend_from_slice(format!("\"{key}\":{value}").as_bytes());
+}
+
+fn put_type_record(out: &mut Vec<u8>, record: &TypeRecord) {
+    let Shape::Record { union, fields } = &record.shape else {
+        unreachable!("type records hold shapes")
+    };
+    let layout = record.shape.layout().expect("validated layout");
+    out.extend_from_slice(
+        b"{\"allow_drop\":true,\"capabilities\":[],\"copy\":true,\"destructor\":null,\"fields\":[",
+    );
+    for (i, (name, ty)) in fields.iter().enumerate() {
+        let field = ty.layout().expect("validated layout");
+        if i > 0 {
+            out.push(b',');
+        }
+        out.push(b'{');
+        put_int(out, "align", field.align);
+        out.extend_from_slice(b",\"name\":");
+        put_str(out, name);
+        out.push(b',');
+        put_int(out, "offset", layout.offsets[i]);
+        out.push(b',');
+        put_int(out, "size", field.size);
+        out.extend_from_slice(b",\"ty\":");
+        put_str(out, &ty.text());
+        out.extend_from_slice(b",\"visibility\":\"pub\"}");
+    }
+    out.extend_from_slice(b"],\"kind\":\"type\",\"layout\":{");
+    put_int(out, "align", layout.align);
+    out.push(b',');
+    put_int(out, "size", layout.size);
+    out.extend_from_slice(b"},\"name\":");
+    put_str(out, &record.name);
+    out.extend_from_slice(if *union {
+        &b",\"shape\":\"union\",\"tag\":null,\"visibility\":\"pub\"}\n"[..]
+    } else {
+        &b",\"shape\":\"record\",\"tag\":null,\"visibility\":\"pub\"}\n"[..]
+    });
+}
+
+fn int(json: &Json) -> Option<usize> {
+    match json {
+        Json::Int(n) => usize::try_from(*n).ok(),
+        _ => None,
+    }
+}
+
+/// One `type` record. Fields and layout must agree with the type strings:
+/// a reader recomputes them rather than trusting the stated offsets.
+fn read_type(line: &[u8], number: usize, previous: Option<&TypeRecord>) -> Res<TypeRecord> {
+    let Some(json) = parse_json(line) else {
+        return malformed(format!("line {number}: not canonical compact JSON"));
+    };
+    let keys = [
+        "allow_drop",
+        "capabilities",
+        "copy",
+        "destructor",
+        "fields",
+        "kind",
+        "layout",
+        "name",
+        "shape",
+        "tag",
+        "visibility",
+    ];
+    let Some(
+        [allow_drop, capabilities, copy, destructor, field_list, _, layout, name, shape, tag, visibility],
+    ) = fields(&json, &keys).and_then(|values| <[&Json; 11]>::try_from(values).ok())
+    else {
+        return malformed(format!("line {number}: type fields differ from J1 v2"));
+    };
+    let Some(name) = string(name).filter(|name| is_ident(name)) else {
+        return malformed(format!("line {number}: invalid type name"));
+    };
+    if previous.is_some_and(|previous| previous.name.as_slice() >= name) {
+        return malformed(format!("line {number}: type records not strictly sorted"));
+    }
+    if string(visibility) != Some(b"pub") {
+        return malformed(format!("line {number}: visibility must be \"pub\""));
+    }
+    let union = match string(shape) {
+        Some(b"record") => false,
+        Some(b"union") => true,
+        Some(b"class") => {
+            return unsupported(format!(
+                "line {number}: class records are not yet supported"
+            ))
+        }
+        _ => return malformed(format!("line {number}: invalid type shape")),
+    };
+    let (Json::Bool(allow_drop), Json::Bool(copy)) = (allow_drop, copy) else {
+        return malformed(format!(
+            "line {number}: copy and allow_drop must be booleans"
+        ));
+    };
+    match capabilities {
+        Json::Arr(items) if items.is_empty() => {}
+        Json::Arr(_) => {
+            return unsupported(format!("line {number}: capabilities need resource-v1"))
+        }
+        _ => return malformed(format!("line {number}: 'capabilities' must be an array")),
+    }
+    match (destructor, tag) {
+        (Json::Null, Json::Null) => {}
+        (Json::Obj(_) | Json::Null, Json::Obj(_) | Json::Null) => {
+            return unsupported(format!(
+                "line {number}: destructors and tags are not yet supported"
+            ));
+        }
+        _ => return malformed(format!("line {number}: invalid destructor or tag")),
+    }
+    let Json::Arr(items) = field_list else {
+        return malformed(format!("line {number}: 'fields' must be an array"));
+    };
+    let mut stated = Vec::new();
+    let mut members: Vec<(Vec<u8>, Shape)> = Vec::new();
+    for item in items {
+        let keys = ["align", "name", "offset", "size", "ty", "visibility"];
+        let Some([align, field_name, offset, size, ty, field_visibility]) =
+            fields(item, &keys).and_then(|values| <[&Json; 6]>::try_from(values).ok())
+        else {
+            return malformed(format!("line {number}: field entries differ from J1 v2"));
+        };
+        let (Some(align), Some(offset), Some(size)) = (int(align), int(offset), int(size)) else {
+            return malformed(format!(
+                "line {number}: field layout must be non-negative integers"
+            ));
+        };
+        let Some(field_name) = string(field_name).filter(|n| is_ident(n)) else {
+            return malformed(format!("line {number}: invalid field name"));
+        };
+        if members
+            .iter()
+            .any(|(seen, _)| seen.as_slice() == field_name)
+        {
+            return malformed(format!("line {number}: repeated field name"));
+        }
+        match string(field_visibility) {
+            Some(b"pub") => {}
+            Some(b"priv") => {
+                return semantic(format!(
+                    "line {number}: transparent shapes have no private fields"
+                ))
+            }
+            _ => return malformed(format!("line {number}: invalid field visibility")),
+        }
+        let Some(ty) = nonempty_string(ty) else {
+            return malformed(format!(
+                "line {number}: field type must be a non-empty string"
+            ));
+        };
+        members.push((field_name.to_vec(), Shape::parse(ty, false)?));
+        stated.push((align, offset, size));
+    }
+    let Some([layout_align, layout_size]) = fields(layout, &["align", "size"])
+        .and_then(|values| <[&Json; 2]>::try_from(values).ok())
+        .and_then(|[a, s]| Some([int(a)?, int(s)?]))
+    else {
+        return malformed(format!("line {number}: invalid layout"));
+    };
+    let shape = Shape::Record {
+        union,
+        fields: members,
+    };
+    let Some(computed) = shape.layout() else {
+        return semantic(format!("line {number}: shape has no target layout"));
+    };
+    let Shape::Record {
+        fields: members, ..
+    } = &shape
+    else {
+        unreachable!()
+    };
+    let agrees =
+        computed.align == layout_align
+            && computed.size == layout_size
+            && members.iter().zip(&stated).enumerate().all(
+                |(i, ((_, ty), (align, offset, size)))| {
+                    ty.layout()
+                        .is_some_and(|field| field.align == *align && field.size == *size)
+                        && computed.offsets[i] == *offset
+                },
+            );
+    if !agrees {
+        return semantic(format!(
+            "line {number}: stated layout differs from the target layout"
+        ));
+    }
+    if !copy || !allow_drop {
+        return semantic(format!(
+            "line {number}: scalar shapes are Copy and droppable"
+        ));
+    }
+    Ok(TypeRecord {
+        name: name.to_vec(),
+        shape,
+    })
+}
+
+fn read_export(line: &[u8], number: usize, format: i64, previous: Option<&Export>) -> Res<Export> {
     if line.is_empty() {
         return malformed(format!("line {number}: empty line"));
     }
@@ -959,13 +1384,14 @@ fn read_export(line: &[u8], number: usize, previous: Option<&Export>) -> Res<Exp
     if kind != b"fn" {
         if is_ident(kind) {
             return unsupported(format!(
-                "line {number}: record kind '{}' is outside scalar-v1",
+                "line {number}: record kind '{}' is not supported here",
                 String::from_utf8_lossy(kind)
             ));
         }
         return malformed(format!("line {number}: invalid record kind"));
     }
     let keys = [
+        "borrows",
         "effects",
         "kind",
         "name",
@@ -976,11 +1402,20 @@ fn read_export(line: &[u8], number: usize, previous: Option<&Export>) -> Res<Exp
         "visibility",
         "writes",
     ];
-    let Some([effects, _, name, ownership, params, reads, ret, visibility, writes]) =
-        fields(&json, &keys).and_then(|values| <[&Json; 9]>::try_from(values).ok())
-    else {
-        return malformed(format!("line {number}: fn fields differ from scalar-v1"));
+    let keys = if format == 2 { &keys[..] } else { &keys[1..] };
+    let Some(values) = fields(&json, keys) else {
+        return malformed(format!(
+            "line {number}: fn fields differ from the J1 format"
+        ));
     };
+    let values = if format == 2 {
+        empty_summary(values[0], number, "borrows")?;
+        &values[1..]
+    } else {
+        &values[..]
+    };
+    let [effects, _, name, ownership, params, reads, ret, visibility, writes] =
+        <[&Json; 9]>::try_from(values).expect("nine fn fields");
     let Some(name) = string(name).filter(|name| is_ident(name)) else {
         return malformed(format!("line {number}: invalid fn name"));
     };
@@ -1011,15 +1446,25 @@ fn read_export(line: &[u8], number: usize, previous: Option<&Export>) -> Res<Exp
     ] {
         empty_summary(value, number, name)?;
     }
-    let Some(params) = params
-        .iter()
-        .map(|param| Scalar::parse(param, false))
-        .collect::<Option<Vec<_>>>()
-    else {
-        return unsupported(format!("line {number}: non-scalar parameter type"));
-    };
-    let Some(ret) = Scalar::parse(ret, true) else {
-        return unsupported(format!("line {number}: non-scalar return type"));
+    // v1 keeps its frozen classification: any non-scalar type is unsupported.
+    let (params, ret) = if format == 2 {
+        let params = params
+            .iter()
+            .map(|param| Shape::parse(param, false))
+            .collect::<Res<Vec<_>>>()?;
+        (params, Shape::parse(ret, true)?)
+    } else {
+        let Some(params) = params
+            .iter()
+            .map(|param| Scalar::parse(param, false).map(Shape::Scalar))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return unsupported(format!("line {number}: non-scalar parameter type"));
+        };
+        let Some(ret) = Scalar::parse(ret, true) else {
+            return unsupported(format!("line {number}: non-scalar return type"));
+        };
+        (params, Shape::Scalar(ret))
     };
     Ok(Export {
         name: name.to_vec(),
@@ -1032,6 +1477,7 @@ fn read_export(line: &[u8], number: usize, previous: Option<&Export>) -> Res<Exp
 
 struct CheckRecord<'b> {
     bundle: &'b Bundle,
+    format: i64,
     interface_sha256: String,
     source_sha256: String,
 }
@@ -1042,7 +1488,7 @@ impl CheckRecord<'_> {
         let mut out = Vec::new();
         out.extend_from_slice(b"{\"deps\":");
         put_deps(&mut out, &bundle.deps);
-        out.extend_from_slice(b",\"format\":1,\"graph_digest\":");
+        out.extend_from_slice(format!(",\"format\":{},\"graph_digest\":", self.format).as_bytes());
         put_str(&mut out, &bundle.graph);
         out.extend_from_slice(b",\"interface_sha256\":");
         put_str(&mut out, self.interface_sha256.as_bytes());
@@ -1066,7 +1512,7 @@ impl CheckRecord<'_> {
 }
 
 /// Validate the companion `.cappui.check` against the bundle's expectations.
-fn validate_check_record(bundle: &Bundle, interface_sha256: &str) -> Res<()> {
+fn validate_check_record(bundle: &Bundle, interface_sha256: &str, format: i64) -> Res<()> {
     let Some(record) = &bundle.check else {
         return provenance("interface has no .cappui.check production record");
     };
@@ -1092,18 +1538,18 @@ fn validate_check_record(bundle: &Bundle, interface_sha256: &str) -> Res<()> {
     ];
     let json = parse_json(line);
     let Some(
-        [dep_list, format, graph, iface, kind, manifest, module, package, source, target_json, tool, trust],
+        [dep_list, format_json, graph, iface, kind, manifest, module, package, source, target_json, tool, trust],
     ) = json
         .as_ref()
         .and_then(|json| fields(json, &keys))
         .and_then(|values| <[&Json; 12]>::try_from(values).ok())
     else {
-        return provenance("check record is not a canonical scalar-v1 record");
+        return provenance("check record is not a canonical J1 check record");
     };
     let shape = (|| {
         Some((
             deps(dep_list)?,
-            (*format == Json::Int(1)).then_some(())?,
+            (*format_json == Json::Int(format)).then_some(())?,
             digest(graph)?,
             digest(iface)?,
             (string(kind)? == b"check").then_some(())?,
@@ -1151,7 +1597,7 @@ fn validate_check_record(bundle: &Bundle, interface_sha256: &str) -> Res<()> {
 // ---------- MODE CHECK ----------
 
 fn check(bundle: &Bundle) -> Res<Vec<u8>> {
-    let interface = Interface::read(&bundle.interface)?;
+    let (interface, format) = Interface::read(&bundle.interface)?;
     if interface.target != bundle.target {
         return semantic("interface target differs from the build target");
     }
@@ -1165,7 +1611,7 @@ fn check(bundle: &Bundle) -> Res<Vec<u8>> {
         return semantic("interface dependency hashes differ from the consumed ones");
     }
     let interface_sha256 = sha256_hex(&bundle.interface);
-    validate_check_record(bundle, &interface_sha256)?;
+    validate_check_record(bundle, &interface_sha256, format)?;
     let canonical = interface.canonical();
     if canonical != bundle.interface {
         return malformed("interface bytes are not canonical");
@@ -1212,12 +1658,35 @@ fn classify(diagnostic: Diagnostic) -> Failure {
     }
 }
 
-/// Signatures outside `scalar-v1` cannot be summarized by empty records.
-fn scalar_scope(program: &Program) -> Result<(), Diagnostic> {
-    if let Some(declaration) = program.types.first() {
+/// Before checking: a type in a signature or field may only be a scalar or a
+/// named shape; which names are transparent shapes is settled after checking.
+fn named_or_scalar(ty: &Ty, allow_void: bool) -> bool {
+    Scalar::from_ty(ty, allow_void).is_some()
+        || matches!(ty, Ty::Resource(_, capabilities) if capabilities.is_empty())
+}
+
+/// Only transparent record / union shapes over scalars and other such shapes
+/// can be summarized by the first aggregate-v1 slice.
+fn plain_declaration(declaration: &TypeDecl) -> bool {
+    matches!(declaration.kind, DeclKind::Struct | DeclKind::Union)
+        && declaration.generics.is_empty()
+        && declaration.destructor.is_none()
+        && declaration.copy.is_none()
+        && declaration.invariant.is_none()
+        && declaration.patterns.is_none()
+        && declaration.fields.iter().all(|field| {
+            field.visibility == FieldVisibility::Public
+                && !field.embedded
+                && named_or_scalar(&field.ty, false)
+        })
+}
+
+/// Signatures outside the slice cannot be summarized by empty records.
+fn aggregate_scope(program: &Program) -> Result<(), Diagnostic> {
+    if let Some(declaration) = program.types.iter().find(|d| !plain_declaration(d)) {
         return Err(Diagnostic::unsupported(
             declaration.span,
-            "type declarations are outside scalar-v1",
+            format!("type '{}' is outside aggregate-v1", declaration.name),
         ));
     }
     for function in &program.functions {
@@ -1225,67 +1694,129 @@ fn scalar_scope(program: &Program) -> Result<(), Diagnostic> {
             || function.body.is_none()
             || function.destructor.is_some()
             || !function.generics.is_empty()
+            || !function.brands.is_empty()
             || function.ownership.is_some()
             || !function.contract.is_empty()
             || function.borrow_return.is_some()
             || function.borrow_contract.is_some()
             || function.return_case.is_some()
-            || Scalar::from_ty(&function.result, true).is_none()
-            || function.params.iter().any(|param| {
-                !param.consumed.is_empty() || Scalar::from_ty(&param.ty, false).is_none()
-            });
+            || !named_or_scalar(&function.result, true)
+            || function
+                .params
+                .iter()
+                .any(|param| !param.consumed.is_empty() || !named_or_scalar(&param.ty, false));
         if outside {
             return Err(Diagnostic::unsupported(
                 function.span,
-                format!("function '{}' is outside scalar-v1", function.name),
+                format!("function '{}' is outside aggregate-v1", function.name),
             ));
         }
     }
     Ok(())
 }
 
-/// After checking, every body may use only scalar values, locals, operators,
-/// control flow and calls of this module's functions; anything else could
-/// carry effects or ownership that an empty summary would hide.
-fn scalar_body(block: &[crate::syntax::Stmt]) -> bool {
-    block.iter().all(|stmt| match &stmt.kind {
-        StmtKind::Let {
-            annotation, value, ..
-        } => {
-            annotation
-                .as_ref()
-                .is_none_or(|ty| Scalar::from_ty(ty, true).is_some())
-                && scalar_expr(value)
+/// Checked declarations of this module by qualified name.
+struct Shapes<'p>(std::collections::BTreeMap<&'p str, &'p TypeDecl>);
+
+impl Shapes<'_> {
+    fn declaration(&self, name: &str, depth: usize) -> Option<Shape> {
+        let declaration = self.0.get(name)?;
+        if depth > SHAPE_DEPTH {
+            return None;
         }
-        StmtKind::Eval(value) | StmtKind::Return(value) => scalar_expr(value),
-        StmtKind::Assign { value, .. } | StmtKind::AssignName { value, .. } => scalar_expr(value),
-        StmtKind::If {
-            condition,
-            then_body,
-            else_body,
-        } => scalar_expr(condition) && scalar_body(then_body) && scalar_body(else_body),
-        StmtKind::While { condition, body } => scalar_expr(condition) && scalar_body(body),
-        StmtKind::Block(body) => scalar_body(body),
-        _ => false,
-    })
+        let fields = declaration
+            .fields
+            .iter()
+            .map(|field| {
+                let ty = match &field.ty {
+                    Ty::Resource(name, capabilities) if capabilities.is_empty() => {
+                        self.declaration(name, depth + 1)?
+                    }
+                    ty => Shape::Scalar(Scalar::from_ty(ty, false)?),
+                };
+                Some((field.name.as_bytes().to_vec(), ty))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(Shape::Record {
+            union: declaration.kind == DeclKind::Union,
+            fields,
+        })
+    }
+
+    /// A checked type of the slice; the shape must lay out as Stage 0 does.
+    fn ty(&self, ty: &Ty, allow_void: bool) -> Option<Shape> {
+        if let Some(scalar) = Scalar::from_ty(ty, allow_void) {
+            return Some(Shape::Scalar(scalar));
+        }
+        let Ty::Record(record) = ty else {
+            return None;
+        };
+        if record.nominal.is_some()
+            || record.parameter.is_some()
+            || record.invariant.is_some()
+            || record.destructor.is_some()
+        {
+            return None;
+        }
+        let shape = self.declaration(&record.name, 0)?;
+        (shape.layout().as_ref() == Some(&record.layout)).then_some(shape)
+    }
+
+    /// After checking, every body may use only scalars and shapes, locals,
+    /// operators, construction, field access, control flow and calls of this
+    /// module's functions; anything else could carry effects or ownership
+    /// that an empty summary would hide.
+    fn body(&self, block: &[crate::syntax::Stmt]) -> bool {
+        block.iter().all(|stmt| match &stmt.kind {
+            StmtKind::Let { value, .. }
+            | StmtKind::Eval(value)
+            | StmtKind::Return(value)
+            | StmtKind::Assign { value, .. }
+            | StmtKind::AssignName { value, .. } => self.expr(value),
+            StmtKind::Store {
+                indirect: false,
+                value,
+                ..
+            } => self.expr(value),
+            StmtKind::If {
+                condition,
+                then_body,
+                else_body,
+            } => self.expr(condition) && self.body(then_body) && self.body(else_body),
+            StmtKind::While { condition, body } => self.expr(condition) && self.body(body),
+            StmtKind::Block(body) => self.body(body),
+            _ => false,
+        })
+    }
+
+    fn expr(&self, expr: &crate::syntax::Expr) -> bool {
+        let typed = expr
+            .checked_ty
+            .as_ref()
+            .is_none_or(|ty| self.ty(ty, true).is_some());
+        typed
+            && match &expr.kind {
+                ExprKind::Unit
+                | ExprKind::Boolean(_)
+                | ExprKind::Integer { .. }
+                | ExprKind::Read { .. }
+                | ExprKind::ReadPlace { .. } => true,
+                ExprKind::Unary { value, .. } | ExprKind::Field { value, .. } => self.expr(value),
+                ExprKind::Binary { left, right, .. } => self.expr(left) && self.expr(right),
+                ExprKind::Record { fields, .. } => fields.iter().all(|(_, value)| self.expr(value)),
+                ExprKind::Construct { types, fields, .. } => {
+                    types.is_empty() && fields.iter().all(|(_, value)| self.expr(value))
+                }
+                ExprKind::Call { types, args, .. } => {
+                    types.is_empty() && args.iter().all(|arg| self.expr(arg))
+                }
+                _ => false,
+            }
+    }
 }
 
-fn scalar_expr(expr: &crate::syntax::Expr) -> bool {
-    let typed = expr
-        .checked_ty
-        .as_ref()
-        .is_none_or(|ty| Scalar::from_ty(ty, true).is_some());
-    typed
-        && match &expr.kind {
-            ExprKind::Unit
-            | ExprKind::Boolean(_)
-            | ExprKind::Integer { .. }
-            | ExprKind::Read { .. } => true,
-            ExprKind::Unary { value, .. } => scalar_expr(value),
-            ExprKind::Binary { left, right, .. } => scalar_expr(left) && scalar_expr(right),
-            ExprKind::Call { types, args, .. } => types.is_empty() && args.iter().all(scalar_expr),
-            _ => false,
-        }
+fn last_segment(name: &str) -> &str {
+    name.rsplit("::").next().unwrap_or(name)
 }
 
 fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
@@ -1331,29 +1862,68 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
         return malformed("source is not UTF-8");
     };
     let (functions, checked) =
-        crate::project::check_module_source(source, &module_path, scalar_scope)
+        crate::project::check_module_source(source, &module_path, aggregate_scope)
             .map_err(classify)?;
-    for function in &checked.program.functions {
-        if !function.body.as_deref().is_some_and(scalar_body) {
+    let shapes = Shapes(
+        checked
+            .program
+            .types
+            .iter()
+            .map(|declaration| (declaration.name.as_str(), declaration))
+            .collect(),
+    );
+    let mut types = Vec::new();
+    for declaration in &checked.program.types {
+        let Some(shape) = shapes.declaration(&declaration.name, 0) else {
             return unsupported(format!(
-                "a body of '{}' uses values outside scalar-v1",
-                function.name.rsplit("::").next().unwrap_or(&function.name)
+                "type '{}' is outside aggregate-v1",
+                last_segment(&declaration.name)
+            ));
+        };
+        if shape.layout().is_none() {
+            return unsupported(format!(
+                "type '{}' has no target layout",
+                last_segment(&declaration.name)
             ));
         }
+        if declaration.public {
+            types.push(TypeRecord {
+                name: last_segment(&declaration.name).as_bytes().to_vec(),
+                shape,
+            });
+        }
     }
-    let mut exports: Vec<Export> = functions
-        .iter()
-        .filter(|function: &&Function| function.public)
-        .map(|function| Export {
-            name: function.name.as_bytes().to_vec(),
-            params: function
-                .params
-                .iter()
-                .map(|param| Scalar::from_ty(&param.ty, false).expect("scalar scope"))
-                .collect(),
-            ret: Scalar::from_ty(&function.result, true).expect("scalar scope"),
-        })
-        .collect();
+    let mut exports = Vec::new();
+    for function in &checked.program.functions {
+        let name = last_segment(&function.name);
+        if !function
+            .body
+            .as_deref()
+            .is_some_and(|body| shapes.body(body))
+        {
+            return unsupported(format!(
+                "a body of '{name}' uses values outside aggregate-v1"
+            ));
+        }
+        let signature = (|| {
+            Some(Export {
+                name: name.as_bytes().to_vec(),
+                params: function
+                    .params
+                    .iter()
+                    .map(|param| shapes.ty(&param.ty, false))
+                    .collect::<Option<Vec<_>>>()?,
+                ret: shapes.ty(&function.result, true)?,
+            })
+        })();
+        let Some(export) = signature else {
+            return unsupported(format!("the signature of '{name}' is outside aggregate-v1"));
+        };
+        if functions.iter().any(|f| f.public && f.name == name) {
+            exports.push(export);
+        }
+    }
+    types.sort_by(|a, b| a.name.cmp(&b.name));
     exports.sort_by(|a, b| a.name.cmp(&b.name));
     let interface = Interface {
         package: bundle.package.clone(),
@@ -1361,11 +1931,13 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
         spec: bundle.spec.clone(),
         target: bundle.target.clone(),
         deps: bundle.deps.clone(),
+        types,
         exports,
     };
     let cappui = interface.canonical();
     let record = CheckRecord {
         bundle,
+        format: interface.format(),
         interface_sha256: sha256_hex(&cappui),
         source_sha256: sha256_hex(&bundle.source),
     };
@@ -1436,6 +2008,44 @@ mod tests {
                 "{}",
                 String::from_utf8_lossy(bad)
             );
+        }
+    }
+
+    #[test]
+    fn shapes_round_trip_and_classify_out_of_scope_types() {
+        for text in [
+            &b"i32"[..],
+            b"{}",
+            b"{x:i32,y:u8}",
+            b"union{a:u32,b:{c:bool}}",
+        ] {
+            let shape = Shape::parse(text, false).unwrap();
+            assert_eq!(shape.text(), text);
+        }
+        assert_eq!(
+            Shape::parse(b"void", true).unwrap(),
+            Shape::Scalar(Scalar::Void)
+        );
+        let layout = Shape::parse(b"{x:u8,y:usize}", false)
+            .unwrap()
+            .layout()
+            .unwrap();
+        assert_eq!(
+            (layout.size, layout.align, layout.offsets),
+            (16, 8, vec![0, 8])
+        );
+        for (text, kind) in [
+            (&b"&i32"[..], Rejection::Unsupported),
+            (b"Option<i32>", Rejection::Unsupported),
+            (b"root::main::C", Rejection::Unsupported),
+            (b"void", Rejection::Unsupported),
+            (b"{x:i32", Rejection::Malformed),
+            (b"{x:i32,x:u8}", Rejection::Malformed),
+            (b"{x:i32} ", Rejection::Malformed),
+            (b"", Rejection::Malformed),
+        ] {
+            let failure = Shape::parse(text, false).unwrap_err();
+            assert_eq!(failure.kind, kind, "{}", String::from_utf8_lossy(text));
         }
     }
 
