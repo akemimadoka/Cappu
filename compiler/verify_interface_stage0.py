@@ -547,6 +547,17 @@ FOREIGN_EMITS = (
 )
 
 
+# J1 v2 phase 1 attaches DEP_INTERFACE to direct dependencies only: a direct
+# dependency whose interface names a third module's class is outside the
+# subset (E0002) whether or not the caller uses that item.
+TWO_HOP_OTHER = "pub class X { pub v: i32, pub copy }\n"
+TWO_HOP_DEP = "import root::other as o;\npub fn f(x: o::X) -> i32 { return x.v; }\npub fn g() -> i32 { return 1; }\n"
+TWO_HOP = (
+    ("emit-two-hop-used", "import root::dep as d;\npub fn h(x: i32) -> i32 { return d::g() + x; }\n"),
+    ("emit-two-hop-unused", "import root::dep as d;\npub fn h(x: i32) -> i32 { return x; }\n"),
+)
+
+
 def _with_dep(bundle, module, sha, block, alias=None):
     expect = f"EXPECT_DEP {len(module)} 64\n{module}\n{sha}\n".encode("ascii")
     if bundle.count(expect) != 1:
@@ -860,6 +871,22 @@ def accept(recorder, binary):
                               module, sha, block), 0)
         if back.get("canonical_cappui") != payload["cappui"]:
             raise LexerFailure("outcome_mismatch", f"{name}: round trip differs: {back}")
+    other = _run(recorder, binary, root, "two-hop-other",
+                 build_bundle("emit", {**c1300["context"], "module": "root::other"}, source=TWO_HOP_OTHER), 0)
+    other_block = other["cappui"].encode("utf-8")
+    other_sha = digest_bytes(other_block)
+    dep = _run(recorder, binary, root, "two-hop-dep",
+               _with_dep(build_bundle("emit", {**c1300["context"], "module": "root::dep",
+                                               "deps": [{"module": "root::other", "sha256": other_sha}]},
+                                      source=TWO_HOP_DEP), "root::other", other_sha, other_block), 0)
+    dep_block = dep["cappui"].encode("utf-8")
+    dep_sha = digest_bytes(dep_block)
+    for name, source in TWO_HOP:
+        context = {**c1300["context"], "deps": [{"module": "root::dep", "sha256": dep_sha}]}
+        payload = _run(recorder, binary, root, name,
+                       _with_dep(build_bundle("emit", context, source=source), "root::dep", dep_sha, dep_block),
+                       expected_exit("unsupported_feature"))
+        _expect_error(payload, "unsupported_feature", name)
     for name, path, source, category in PROJECT_PROBES:
         context = {**c1300["context"], "module": f"root::{path}"}
         payload = _run(recorder, binary, root, name, build_bundle("emit", context, source=source),
@@ -888,7 +915,7 @@ def accept(recorder, binary):
             "variant_controls": len(VARIANT_CONTROLS), "trusted_probes": len(TRUSTED_PROBES),
             "destructor_controls": len(DESTRUCTOR_CONTROLS), "dependency_controls": len(DEP_CONTROLS),
             "alias_probes": len(ALIAS_PROBES), "foreign_checks": len(FOREIGN_CHECKS),
-            "foreign_emits": len(FOREIGN_EMITS),
+            "foreign_emits": len(FOREIGN_EMITS), "two_hop": len(TWO_HOP),
             "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 
