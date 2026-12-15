@@ -1,0 +1,549 @@
+{
+  "schema": 1,
+  "component": "reference-execution",
+  "scope": "stage0-reference-only",
+  "range": "C5100-C5149",
+  "cases": [
+    {
+      "id": "C5100",
+      "name": "loop-accumulate-through-exclusive-parameter",
+      "source": "fn add(acc:&mut usize,x:usize){*acc=*acc+x;} fn main()->usize{let mut s:usize=0;let mut i:usize=0;while i<5{add(&mut s,i);i=i+1;}return s;}",
+      "source_sha256": "474594d980b7aca061260355a7f6421c70639fb980b9ad3bfdfc0c377c457582",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 10,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5101",
+      "name": "nested-reborrow-chain",
+      "source": "fn inc(p:&mut usize){*p=*p+1;} fn twice(p:&mut usize){inc(p);inc(&mut *p);} fn four(p:&mut usize){twice(p);twice(p);} fn main()->usize{let mut x:usize=3;four(&mut x);return x;}",
+      "source_sha256": "4c9cd36362805dcb04a1d3e88670b19e88c2e0a68dc57dedee5aee4959ba19d0",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 7,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5102",
+      "name": "callee-field-writes-visible-to-caller",
+      "source": "type P={x:usize,y:usize}; fn set(p:&mut P,a:usize,b:usize){p.x=a;(*p).y=b;} fn main()->usize{let mut p=P{x:0,y:0};set(&mut p,4,9);return p.x*10+p.y;}",
+      "source_sha256": "29555803a4373e0e03fa2f21735733ee61268b3ba429dd969f0b6a2e0264c93d",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 49,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5103",
+      "name": "disjoint-field-exclusive-arguments",
+      "source": "type P={x:usize,y:usize}; fn bump(a:&mut usize,b:&mut usize){*a=*a+1;*b=*b+2;} fn main()->usize{let mut p=P{x:1,y:1};bump(&mut p.x,&mut p.y);return p.x*10+p.y;}",
+      "source_sha256": "dfd8b991b7fb9f763ac4a88448ec6286109dfa1cf1ea7e71fc8fbb5a6abfff10",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 23,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5104",
+      "name": "shared-read-of-embedded-subobject",
+      "source": "type In={a:usize,b:usize}; type Out={k:usize,..In}; fn sum(i:&In)->usize{return i.a+i.b;} fn main()->usize{let o=Out{k:5,In:In{a:2,b:3}};return sum(&o.In)*10+o.k;}",
+      "source_sha256": "146e534065adb22e913deff8659dbec1a9c1076b5ab817d52e67b19477fb2209",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 55,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5105",
+      "name": "linear-host-copy-field-updates-in-loop",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn tick(s:&mut Slot){s.n=s.n+1;} fn main()->usize{let mut s=Slot{n:0,t:issue()};let mut i:usize=0;while i<3{tick(&mut s);i=i+1;}let n=s.n;release(s.t);return n;}",
+      "source_sha256": "842d724ce9a448fadc8ad7ea2668981e7ca256f404466d13fbbb2fb67f9656eb",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 3,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5106",
+      "name": "shared-borrow-each-iteration",
+      "source": "fn get(p:&usize)->usize{return *p;} fn main()->usize{let mut x:usize=1;let mut t:usize=0;while x<4{t=t+get(&x);x=x+1;}return t;}",
+      "source_sha256": "fcdf1ce5dfd86b64449b7e33d5d2e865de3241883fcb46a64cad802f853eefe1",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 6,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5107",
+      "name": "alternating-exclusive-and-shared-calls",
+      "source": "fn set(p:&mut usize,v:usize){*p=v;} fn get(p:&usize)->usize{return *p;} fn main()->usize{let mut x:usize=0;set(&mut x,5);let a=get(&x);set(&mut x,a*2);return get(&x)+a;}",
+      "source_sha256": "8c1b3ad1af213e6dfcf0cb8558f052d47127a009384285bf097514abf00538e1",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 15,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5108",
+      "name": "conditional-write-through-reference",
+      "source": "fn clamp(p:&mut usize,m:usize){if *p>m{*p=m;}} fn main()->usize{let mut a:usize=9;let mut b:usize=2;clamp(&mut a,5);clamp(&mut b,5);return a*10+b;}",
+      "source_sha256": "845527e43b1e2d75053d7875daac28e06f09cd129c58dc94918652a3a8b19a71",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 52,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5109",
+      "name": "observed-writes-follow-call-order",
+      "source": "extern fn observe(n:usize); fn put(p:&mut usize,v:usize){observe(v);*p=*p*10+v;} fn main()->usize{let mut x:usize=0;put(&mut x,1);put(&mut x,2);let mut i:usize=3;while i<5{put(&mut x,i);i=i+1;}return x;}",
+      "source_sha256": "e5825cd846765215a74dee439ac06875dc874297bad5eb9a9cd77cc799818075",
+      "bindings": {
+        "observe": "observe"
+      },
+      "events": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "expected": {
+        "status": "returned",
+        "value": 1234,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5110",
+      "name": "trap-in-callee-after-reference-write",
+      "source": "fn div(p:&mut usize,d:usize){*p=*p/d;} fn main()->usize{let mut x:usize=8;div(&mut x,2);div(&mut x,0);return x;}",
+      "source_sha256": "397e7d78a5204fbcf599e3428153cbef1de303ef65c52efb5317b5a5501ccc04",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "trapped",
+        "code": "E4010",
+        "byte_offset": 32
+      }
+    },
+    {
+      "id": "C5111",
+      "name": "exclusive-borrow-of-immutable-local",
+      "source": "fn inc(p:&mut usize){*p=*p+1;} fn main(){let x:usize=1;inc(&mut x);}",
+      "source_sha256": "aa327f726226e142cff36f6f70ed4b43e9765138f0d696cd53cb934542405055",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E2007"
+      }
+    },
+    {
+      "id": "C5112",
+      "name": "overwrite-linear-field-through-reference",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn put(s:&mut Slot){s.t=issue();} fn main(){}",
+      "source_sha256": "7c7768cfe860c986b8cca699c5942d199d7aad42f390647b79f0dc1d9b2962c8",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3002"
+      }
+    },
+    {
+      "id": "C5113",
+      "name": "borrow-whole-after-partial-move",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn tick(s:&mut Slot){s.n=s.n+1;} fn main(){let mut s=Slot{n:0,t:issue()};let t=s.t;tick(&mut s);release(t);}",
+      "source_sha256": "617050965f29e191ce43928ad8098415f0ec5e0f63710e2142e24e60f338dc1f",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3001"
+      }
+    },
+    {
+      "id": "C5114",
+      "name": "shared-view-sum-in-loop",
+      "source": "fn push(v:&mut Vec<usize>,x:usize){match vec_try_push(v,x){Some(_)=>{},None=>{}};} fn seq(n:usize)->Vec<usize>{let mut v=vec_new::<usize>();let mut i=1usize;while i<=n{push(&mut v,i);i=i+1;}return v;} fn sum(s:&[usize])->usize{let mut t=0usize;let mut i=0usize;while i<slice_len(s){t=t+*slice_get(s,i);i=i+1;}return t;} fn main()->usize{let v=seq(4);return sum(vec_as_slice(&v));}",
+      "source_sha256": "bfc71201ec97233840ba66e29e55cc4d534a8dc014fd0f2ff08da57fcae4d89f",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 10,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5115",
+      "name": "exclusive-view-doubles-elements",
+      "source": "fn push(v:&mut Vec<usize>,x:usize){match vec_try_push(v,x){Some(_)=>{},None=>{}};} fn seq(n:usize)->Vec<usize>{let mut v=vec_new::<usize>();let mut i=1usize;while i<=n{push(&mut v,i);i=i+1;}return v;} fn twice(s:&mut [usize]){let mut i=0usize;while i<slice_len(s){let r=slice_get_mut(s,i);*r=*r*2;i=i+1;}} fn main()->usize{let mut v=seq(3);twice(vec_as_mut_slice(&mut v));return vec_get_copy(&v,0)*100+vec_get_copy(&v,1)*10+vec_get_copy(&v,2);}",
+      "source_sha256": "15a50a21262d3158f26e1ed22ca8d50ef5cff279e84cbb9601388836f168af53",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 246,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5116",
+      "name": "subslice-writes-visible-in-vector",
+      "source": "fn push(v:&mut Vec<usize>,x:usize){match vec_try_push(v,x){Some(_)=>{},None=>{}};} fn seq(n:usize)->Vec<usize>{let mut v=vec_new::<usize>();let mut i=1usize;while i<=n{push(&mut v,i);i=i+1;}return v;} fn main()->usize{let mut v=seq(4);let s=vec_as_mut_slice(&mut v);let t=slice_subslice_mut(s,1,3);let a=slice_get_mut(t,0);*a=5;let b=slice_get_mut(t,1);*b=6;return vec_get_copy(&v,0)*1000+vec_get_copy(&v,1)*100+vec_get_copy(&v,2)*10+vec_get_copy(&v,3);}",
+      "source_sha256": "aa45b0f3fe99b69a7b9e9f0a4c823a3a25613898318db2aa07bba3d4a2faa7e9",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 1564,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5117",
+      "name": "swap-reverses-in-place",
+      "source": "fn push(v:&mut Vec<usize>,x:usize){match vec_try_push(v,x){Some(_)=>{},None=>{}};} fn seq(n:usize)->Vec<usize>{let mut v=vec_new::<usize>();let mut i=1usize;while i<=n{push(&mut v,i);i=i+1;}return v;} fn reverse(s:&mut [usize]){let n=slice_len(s);let mut i=0usize;while i<n/2{slice_swap(s,i,n-1-i);i=i+1;}} fn main()->usize{let mut v=seq(4);reverse(vec_as_mut_slice(&mut v));return vec_get_copy(&v,0)*1000+vec_get_copy(&v,1)*100+vec_get_copy(&v,2)*10+vec_get_copy(&v,3);}",
+      "source_sha256": "2d259f9f0b13967417d9637ddf98478cdd2a56f9a329e708dfe04405f122ad11",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 4321,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5118",
+      "name": "copy-record-field-through-element",
+      "source": "type Item = {n:usize,w:usize}; fn main()->usize{let mut v=vec_new::<Item>();match vec_try_push(&mut v,Item{n:1,w:2}){Some(_)=>{},None=>{}};match vec_try_push(&mut v,Item{n:3,w:4}){Some(_)=>{},None=>{}};let r=slice_get_mut(vec_as_mut_slice(&mut v),1);r.n=r.n+r.w;let s=vec_as_slice(&v);return slice_get(s,0).n*10+slice_get(s,1).n;}",
+      "source_sha256": "08f36cb65b39d7672701c1e37979bc7cc9cb3a7ea569d89754700ba253d1cb87",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 17,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5119",
+      "name": "nested-shared-subslice-reads",
+      "source": "fn push(v:&mut Vec<usize>,x:usize){match vec_try_push(v,x){Some(_)=>{},None=>{}};} fn seq(n:usize)->Vec<usize>{let mut v=vec_new::<usize>();let mut i=1usize;while i<=n{push(&mut v,i);i=i+1;}return v;} fn main()->usize{let v=seq(5);let s=vec_as_slice(&v);let t=slice_subslice(s,1,4);let u=slice_subslice(t,1,3);return slice_len(t)*100+*slice_get(u,0)*10+*slice_get(u,1);}",
+      "source_sha256": "a51756f4013ef0aa79cc7ecea1c51942e5df7d969674963bb058cc314c5debd6",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 334,
+        "issued": [],
+        "consumed": [],
+        "capabilities_consumed": [],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5120",
+      "name": "view-bounds-trap-after-write",
+      "source": "fn push(v:&mut Vec<usize>,x:usize){match vec_try_push(v,x){Some(_)=>{},None=>{}};} fn seq(n:usize)->Vec<usize>{let mut v=vec_new::<usize>();let mut i=1usize;while i<=n{push(&mut v,i);i=i+1;}return v;} fn main()->usize{let mut v=seq(2);let s=vec_as_mut_slice(&mut v);let r=slice_get_mut(s,0);*r=9;return *slice_get(s,2);}",
+      "source_sha256": "998409c8f912a8862539c968ff61c596ac55fafa4e16904146412230f762effc",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "trapped",
+        "code": "E4006",
+        "byte_offset": 304
+      }
+    },
+    {
+      "id": "C5121",
+      "name": "vector-push-while-view-live",
+      "source": "fn push(v:&mut Vec<usize>,x:usize){match vec_try_push(v,x){Some(_)=>{},None=>{}};} fn seq(n:usize)->Vec<usize>{let mut v=vec_new::<usize>();let mut i=1usize;while i<=n{push(&mut v,i);i=i+1;}return v;} fn main()->usize{let mut v=seq(2);let s=vec_as_mut_slice(&mut v);push(&mut v,3);let r=slice_get_mut(s,0);*r=1;return 0;}",
+      "source_sha256": "9e204ff69527b2866f1574793844c0da56e51c517fdd0a1ce6731552730c6bf6",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3006"
+      }
+    },
+    {
+      "id": "C5122",
+      "name": "exclusive-view-of-immutable-vector",
+      "source": "fn push(v:&mut Vec<usize>,x:usize){match vec_try_push(v,x){Some(_)=>{},None=>{}};} fn seq(n:usize)->Vec<usize>{let mut v=vec_new::<usize>();let mut i=1usize;while i<=n{push(&mut v,i);i=i+1;}return v;} fn main()->usize{let v=seq(2);let s=vec_as_mut_slice(&v);return 0;}",
+      "source_sha256": "fe5ac15ce5ab8b58a3e70116ae4df5ffd73998bf461e910c66efa6b9e60615b7",
+      "bindings": {},
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E2007"
+      }
+    },
+    {
+      "id": "C5123",
+      "name": "shared-view-reads-linear-elements",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn main()->usize{let mut v=vec_new::<Slot>();match vec_try_push(&mut v,Slot{n:4,t:issue()}){Some(x)=>{release(x.t);},None=>{}};match vec_try_push(&mut v,Slot{n:5,t:issue()}){Some(x)=>{release(x.t);},None=>{}};let s=vec_as_slice(&v);let a=slice_get(s,0).n+slice_get(s,1).n;while let Some(x)=vec_pop(&mut v){release(x.t);}vec_into_empty(v);return a;}",
+      "source_sha256": "068f86a8da4371fbdcbed992cc4519b028f7822681384ded04abbbb6a0ac6f8f",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 9,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          1,
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 1,
+            "capability": "Live"
+          },
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5124",
+      "name": "exclusive-view-updates-linear-elements",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn bump(s:&mut [Slot]){let mut i=0usize;while i<slice_len(s){let r=slice_get_mut(s,i);r.n=r.n*10;i=i+1;}} fn main()->usize{let mut v=vec_new::<Slot>();match vec_try_push(&mut v,Slot{n:1,t:issue()}){Some(x)=>{release(x.t);},None=>{}};match vec_try_push(&mut v,Slot{n:2,t:issue()}){Some(x)=>{release(x.t);},None=>{}};bump(vec_as_mut_slice(&mut v));let s=vec_as_slice(&v);let a=slice_get(s,0).n*100+slice_get(s,1).n;while let Some(x)=vec_pop(&mut v){release(x.t);}vec_into_empty(v);return a;}",
+      "source_sha256": "41cb8dfda60e2be7f8e457980d34b836d990bc257340576b525735bbb93788c9",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 1020,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          1,
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 1,
+            "capability": "Live"
+          },
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5125",
+      "name": "replace-linear-element-through-view",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn main()->usize{let mut v=vec_new::<Slot>();match vec_try_push(&mut v,Slot{n:1,t:issue()}){Some(x)=>{release(x.t);},None=>{}};let s=vec_as_mut_slice(&mut v);let r=slice_get_mut(s,0);let old=replace(r,Slot{n:7,t:issue()});release(old.t);let a=slice_get(vec_as_slice(&v),0).n*10+old.n;while let Some(x)=vec_pop(&mut v){release(x.t);}vec_into_empty(v);return a;}",
+      "source_sha256": "981136a56d1f39b464d95a3cc0f3144e069876ab9573685ad3764b4ed9d1aa71",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 71,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0,
+          1
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          },
+          {
+            "resource": 1,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5126",
+      "name": "overwrite-linear-element-through-view",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn main()->usize{let mut v=vec_new::<Slot>();match vec_try_push(&mut v,Slot{n:1,t:issue()}){Some(x)=>{release(x.t);},None=>{}};let s=vec_as_mut_slice(&mut v);let r=slice_get_mut(s,0);*r=Slot{n:7,t:issue()};while let Some(x)=vec_pop(&mut v){release(x.t);}vec_into_empty(v);return 0;}",
+      "source_sha256": "609691417aad04381e640b55941185a0121e0f6aba192d890cf0c33b4f506cf6",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3002"
+      }
+    },
+    {
+      "id": "C5127",
+      "name": "move-linear-element-out-of-shared-view",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn main()->usize{let mut v=vec_new::<Slot>();match vec_try_push(&mut v,Slot{n:1,t:issue()}){Some(x)=>{release(x.t);},None=>{}};let s=vec_as_slice(&v);let x=*slice_get(s,0);release(x.t);while let Some(x)=vec_pop(&mut v){release(x.t);}vec_into_empty(v);return 0;}",
+      "source_sha256": "65098a24b5456ca1876dfe98ccb44a9f6a9296d4af0703a268b068242b405348",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3005"
+      }
+    }
+  ]
+}
