@@ -94,7 +94,7 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
   （仅导出标量函数的模块继续使用 `format: 1`、`["scalar-v1"]`。）
 - **`"resource-v1"` 的确定性判定条件**（完全由导出记录决定，确保 F0 与 Stage 0 逐字节一致）：当且仅当以下任一条件成立时必须使用 `["aggregate-v1","resource-v1","scalar-v1"]`，否则使用 `["aggregate-v1","scalar-v1"]`：
   - 任一导出 `type` 记录的 `capabilities` 非空或 `destructor` 非 `null`；
-  - 任一导出 `fn` 记录的 `ownership` 或 `borrows` 非空；
+  - 任一导出 `fn` 记录的 `ownership`、`borrows`、`reads`、`writes` 或 `effects` 非空；
   - 任一导出 `type` 或 `fn` 的规范类型表达式中包含引用（`&` / `&mut`，含 `&[u8]`）或能力修饰（`+` / `~`）。（注：v2 中 `&[u8]` 计入 `resource-v1`，与 v1 标量子集的划分相互独立，由导出记录本身确定性判定。）
 - 阶段 1 遇到 `"generic-v1"` 或未知特性一律报 `unsupported_feature`（`E0002`），不得静默忽略。
 - 词法与规范化约束完全沿用 v1：UTF-8 无 BOM、单 LF 结尾、ASCII 严格递增键序、无重复键、无多余/可选字段、精确十进制整数文法与可打印 ASCII 唯一转义。
@@ -140,9 +140,17 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
 v2 `fn` 记录在 v1 的 9 个字段基础上增加 `borrows`（共 10 个必填字段，按 ASCII 键序为 `borrows`、`effects`、`kind`、`name`、`ownership`、`params`、`reads`、`ret`、`visibility`、`writes`）：
 
 - **`borrows`**（返回引用的借用来源列表）：每项为以下两种对象之一：
-  - 形参来源：`{"kind": "exclusive"|"shared", "param": int, "source_path": [Step...]}`，其中 `source_path` 为来源形参上的投影路径（返回同一参数的两个同型字段会产生不同字节）；
+  - 形参来源：`{"kind": "exclusive"|"shared", "param": int, "source_path": [Step...]}`，其中 `kind` 取**返回引用**的种类，`source_path` 为来源形参上的投影路径（返回同一参数的两个同型字段会产生不同字节）。返回 `&mut T` 时 `kind` 必须为 `"exclusive"` 且来源 `param` 必须为 `&mut` 独占形参（否则报 `semantic_mismatch` / `E1012`）；返回 `&T` 时 `kind` 为 `"shared"`，允许借用 `&` 共享形参或从 `&mut` 独占形参弱化借出；
   - 静态来源（如 §3.3 / D058 无摘要 `&[u8]` 返回或与形参来源混用的分支）：`{"kind": "static"}`。
-  - **排序规则**：若存在 `{"kind": "static"}`，固定排在首位；其余形参来源按 `(param, kind, source_path)` 升序排列。返回类型为引用或 `&[u8]` 时 `borrows` 不可为空（缺失摘要一律报 `E1012`，不得与 `@static` 混淆）。
+  - **排序与核对规则**：若存在 `{"kind": "static"}`，固定排在首位；其余形参来源按 `(param, kind, source_path)` 严格升序排列（乱序或重复报 `malformed_format` / `E0001`）。返回类型为引用或 `&[u8]` 时 `borrows` 不可为空（缺失摘要一律报 `E1012`，不得与 `@static` 混淆）。读端须对多项 `borrows` 逐项核对形参范围、借用权限兼容、路径可达性与返回目标类型一致，不得仅核对排序。
+- **`writes` / `reads` / `effects`**（§4.2 调用摘要，保持为带 `"kind"` 标签的对象数组，零破坏性兼容 v1）：
+  - **`writes`**：严格区分“无写”与“§4.2 默认保守写域”：
+    - `[]`：严格表示**无写**（§4.2 显式 `writes()`，或无可变实参且无可写全局时的精确空写域）；
+    - `[{"kind": "default"}]`：严格表示 **§4.2 省略 `writes` 时的默认保守写域**（覆盖所有可变实参可达存储及可写全局）。仅允许作为 `writes` 的唯一元素出现（重复或与其他项混排报 `malformed_format` / `E0001`）；
+    - **规范唯一性与阶段 1 边界**：当前无可写全局的阶段，无 `&mut` 形参的函数必须写 `[]`（写出 `[{"kind": "default"}]` 报 `semantic_mismatch` / `E1012`）；含 `&mut` 形参且未声明显式 `writes(...)` 的函数必须写 `[{"kind": "default"}]`。在显式 `writes(...)` 语法接通前，读端遇到含 `&mut` 形参却写 `[]` 或其他显式写域项一律报 `unsupported_feature` / `E0002`，不得将 `[]` 误作默认域；
+    - **消费者失效要求**：消费者读到 `[{"kind": "default"}]` 时，必须清除所有可变实参可达存储上的值事实、活跃成员（active-member）事实与关系事实，不得仅刷新单个字段而继续复用调用前事实。
+  - **`reads`**：沿用同一对称结构约定。当前非 `pure fn` 固定为 `[]`（非空在阶段 1 报 `E0002`）；后续引入 `pure fn` 时同样以 `[]`（显式 `reads()`）、`[{"kind": "default"}]`（§4.2 默认纯函数读域）与显式读域项区分，届时与 `pure` 标记及证明缓存共同核对。
+  - **`effects`**：阶段 1 无效应子集内固定为 `[]`（非空报 `E0002`）。
 - **`ownership`**（逐叶能力核销与归宿列表）：每项为
   `{"consumed": [str...], "dest": Dest | null, "input_param": int, "input_path": [Step...]}`，按 `(input_param, input_path)` 升序排列：
   - `consumed`：该输入叶被核销的能力名列表（ASCII 升序，无重复）；
