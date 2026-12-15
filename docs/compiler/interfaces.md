@@ -1,6 +1,6 @@
 # J1 / J2 模块接口产物与多文件构建工程契约（草案）
 
-状态：原由车道 A 在 [PR #35](https://github.com/akemimadoka/Cappu/pull/35) 提出、回应 [J1 讨论 #15](https://github.com/akemimadoka/Cappu/issues/15)，按新分工（[PR #54](https://github.com/akemimadoka/Cappu/pull/54)）由车道 C（Gemini）接续收敛并对齐 A5.1–A5.3 与车道 B（Claude）的 B6。本文保留 #35 已获车道 B 认可的全部方向与四项实现约束，并补入 B 车道对叶路径字母表与 256 叶上限的精确说明；具体 `.cappui` 字段编码与黄金字节预期仍待 A5.2 / B6 联合冻结。语言裁决沿用 [§2.9.1](../language-design.md#291-封闭模块与单独检查) 与 [D028](../design-discussions.md#d028)，本文不修改规范，也不表示 A5.2 / A5.3 / B6 已完成。
+状态：原由车道 A 在 [PR #35](https://github.com/akemimadoka/Cappu/pull/35) 提出、回应 [J1 讨论 #15](https://github.com/akemimadoka/Cappu/issues/15)，按分工（[PR #54](https://github.com/akemimadoka/Cappu/pull/54)）由车道 C（Gemini）组织收敛并对齐 A5 与车道 B（Claude）的 B6。**J1 v1（`scalar-v1`）与 J2 首版约定已冻结并由 A5.1–A5.4 / B6 双端实现**；下文新增的 **J1 v2（`aggregate-v1` / `resource-v1`）** 为供车道 A（语义与检查见证）及车道 B（Stage 0 / B6 兼容与私有边界）复审的工程草案，待三方收敛后进入 A5.5 / B6 黄金字节冻结。语言裁决沿用 [§2.9.1](../language-design.md#291-封闭模块与单独检查) 与 [D028](../design-discussions.md#d028)，本文不修改规范。
 
 ## 首版确定的四项工程边界
 
@@ -80,6 +80,94 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
   - **测试差分对照**：Stage 0（B6）与 F0（A5.2）对同一输入分别产出接口时，`.cappui` 字节与 `interface_sha256` 必须**逐字节完全一致**；`.cappui.check` 在各自通过完整来源校验的前提下，允许仅 `tool_fingerprint` 字段反映各自生产者指纹，其余 11 个字段必须逐一相同。
   - **跨工具互读（`MODE CHECK`）**：不得为了互读而忽略或放宽 `tool_fingerprint` 核对；调用方必须传入实际生产者的期望指纹/受信上下文，缺失、格式非法、不匹配或不受信的 `tool_fingerprint` 仍一律报 `provenance_mismatch`（`E1013`）。
 - **错误分类**：所需特性/版本不支持（`unsupported_feature`）、字节/语法/键序/重复键/非规范整数/非法字符串或转义/多余字段损坏（`malformed_format`）、目标或语义签名/身份不匹配（`semantic_mismatch`）、以及缺少或失效的生产检查记录（`provenance_mismatch`）须明确区分报告，不得静默忽略或混为一类。
+
+## J1 v2 扩展草案：聚合与资源接口（`aggregate-v1` / `resource-v1`）
+
+为解除 A5.5 与 B6 对非泛型聚合与资源多文件检查的阻塞，J1 v2 将接口扩展拆为两个可独立落地的阶段：**阶段 1（本草案）** 覆盖单态透明形状、名义类、有限标签变体、C11 布局、引用借用来源（含 `@static`）与逐叶全/部分能力核销归宿（`aggregate-v1`、`resource-v1`）；**阶段 2（后续扩展）** 再引入定义期已检查的导出泛型模板（`generic-v1`，并对齐 B3b 私有受信引用边界）。J1 v1（`format: 1`、`features: ["scalar-v1"]`）保持逐字节冻结不变。
+
+### 1. 版本与特性协商
+
+- `header.format` 固定为 `2`。
+- `header.features` 仅允许以下**两种**精确组合（ASCII 升序、无重复、禁止仅含 `["resource-v1","scalar-v1"]`）：
+  1. `["aggregate-v1","scalar-v1"]`
+  2. `["aggregate-v1","resource-v1","scalar-v1"]`
+  （仅导出标量函数的模块继续使用 `format: 1`、`["scalar-v1"]`。）
+- **`"resource-v1"` 的确定性判定条件**（完全由导出记录决定，确保 F0 与 Stage 0 逐字节一致）：当且仅当以下任一条件成立时必须使用 `["aggregate-v1","resource-v1","scalar-v1"]`，否则使用 `["aggregate-v1","scalar-v1"]`：
+  - 任一导出 `type` 记录的 `capabilities` 非空或 `destructor` 非 `null`；
+  - 任一导出 `fn` 记录的 `ownership` 或 `borrows` 非空；
+  - 任一导出 `type` 或 `fn` 的规范类型表达式中包含引用（`&` / `&mut`）或能力修饰（`+` / `~`）。
+- 阶段 1 遇到 `"generic-v1"` 或未知特性一律报 `unsupported_feature`（`E0002`），不得静默忽略。
+- 词法与规范化约束完全沿用 v1：UTF-8 无 BOM、单 LF 结尾、ASCII 严格递增键序、无重复键、无多余/可选字段、精确十进制整数文法与可打印 ASCII 唯一转义。
+
+### 2. 记录顺序、规范类型表达式与阶段 1 不支持边界
+
+`.cappui` v2 记录按以下固定分段顺序排列，段内按 `name` ASCII 字节序严格递增：
+1. `header`（必需，1 条，位于第 1 行）
+2. `type`（0 条或多条，覆盖公开的 D065 `type Name = { ... };`、`type Name = union { ... };` 与名义 `class Name { ... }`）
+3. `fn`（0 条或多条，覆盖公开函数）
+
+规范类型字符串（用于 `fields[].ty`、`params[]`、`ret`）不包含多余空白，按以下规则规范化：
+- **标量与空返回**：`"bool"`、`"i32"`、`"u8"`、`"u32"`、`"usize"`、`"void"`（仅 `ret` 允许 `"void"`）；
+- **字节切片与引用**：`"&[u8]"`、共享引用 `"&<T>"`、独占引用 `"&mut <T>"`；
+- **已知单态容器构造**：`"Option<<T>>"`、`"Owned<<T>>"`、`"Vec<<T>>"`；
+- **名义 `class` 与使用点能力集合**：名义类一律写成完整规范身份 `"<canon_package>::<module_path>::<ClassName>"`（禁止裸名、导入别名或 `$p{序号}::`）。若该使用点带有能力修饰，在规范名后以单个空格连接按能力名 ASCII 升序排列的修饰项，如 `"root::net::Ticket +Extra +Live"` 或 `"root::net::Ticket ~Live"`；其中 `~<Cap>` 仅允许出现在按值 `fn` 形参上；
+- **透明形状结构展开（D065）**：透明 `type A = { ... };` 与 `type U = union { ... };` 在类型表达式中一律递归展开为规范结构，使跨模块同字段、同类型、同顺序的透明别名产生相同字节：
+  - 透明结构形状：`"{<f0>:<T0>,<f1>:<T1>,...}"`（保持字段声明顺序，逗号与冒号前后无空格）；
+  - 透明裸 union 形状：`"union{<f0>:<T0>,<f1>:<T1>,...}"`（保持字段声明顺序）。
+  （公开的 `pub type` 声明仍输出独立 `type` 记录，供名称解析与目标布局核对。）
+- **阶段 1 显式拒绝的超出范围类型（双端均报 `unsupported_feature` / `E0002`）**：`&[T]` / `&mut [T]`（`T != u8`）、`Block<A>`、`Arena<@r>`、`ArenaHandle<@r>`、区域品牌参数 `<@r>`、自定义分配器 `Vec<T, A>`、导出泛型模板及未来带来源记录（B12）。
+
+### 3. `type` 记录格式（ASCII 键序）
+
+每条 `type` 记录包含以下 11 个必填字段（无可选/多余字段）：
+
+| 序号 | 键名 | 类型 | 含义与约束 |
+| --- | --- | --- | --- |
+| 1 | `allow_drop` | `bool` | 是否满足可丢弃条件（含析构或全可丢弃字段） |
+| 2 | `capabilities` | `[{"linear": bool, "name": str}]` | 按 `name` 升序排列的声明能力/线性义务表（普通聚合为 `[]`） |
+| 3 | `copy` | `bool` | 是否满足 Copy 资格 |
+| 4 | `destructor` | `null \| {"deps": [str...], "writes": [str...]}` | 无用户析构时为 `null`；有析构时按 §2.3.1 记录 ASCII 升序的清理依赖与写域（缺失写域或清理资格须拒绝，不得默认为空） |
+| 5 | `fields` | `[{"align": int, "name": str, "offset": int, "size": int, "ty": str, "visibility": "priv"\|"pub"}]` | 严格保持**声明顺序**；所有可达存储字段均记录目标布局，私有字段标 `"priv"`（仅用于布局与清理，绝不授予调用方源码写权限）。**阶段 1 遇到 `pub read` 或 `priv(C)` 字段权限须双端报 `E0002`**，避免将来扩展读写门槛时破坏旧字节 |
+| 6 | `kind` | `"type"` | 记录类别 |
+| 7 | `layout` | `{"align": int, "size": int}` | 当前 `target` 下的整体对齐与字节大小（与 C11 静态断言一致） |
+| 8 | `name` | `str` | 公开类型名（名义 `class` 的定义身份绑定到 `header.module + "::" + name`） |
+| 9 | `shape` | `"class"\|"record"\|"union"` | 区分名义类（`"class"`）、透明结构形状（`"record"`）与透明裸 union 形状（`"union"`） |
+| 10 | `tag` | `null \| {"field": str, "members": [{"name": str, "payload_field": str\|null, "tag_value": int}]}` | 有限标签类的公开匹配表，按成员声明顺序编码；无载荷成员的 `payload_field` 为 `null`；非空 `payload_field` 为 `fields[]` 中的字段名，其在 `fields[]` 中的 `0`-based 序号对应下节 `Step.variant.payload`。非有限标签类型为 `null` |
+| 11 | `visibility` | `"pub"` | 公开可见性 |
+
+### 4. `fn` 记录 v2 扩展：全/部分核销、256 叶路径与借用来源
+
+v2 `fn` 记录在 v1 的 9 个字段基础上增加 `borrows`（共 10 个必填字段，按 ASCII 键序为 `borrows`、`effects`、`kind`、`name`、`ownership`、`params`、`reads`、`ret`、`visibility`、`writes`）：
+
+- **`borrows`**（返回引用的借用来源列表）：每项为以下两种对象之一：
+  - 形参来源：`{"kind": "exclusive"|"shared", "param": int, "source_path": [Step...]}`，其中 `source_path` 为来源形参上的投影路径（返回同一参数的两个同型字段会产生不同字节）；
+  - 静态来源（如 §3.3 / D058 无摘要 `&[u8]` 返回或与形参来源混用的分支）：`{"kind": "static"}`。
+  - **排序规则**：若存在 `{"kind": "static"}`，固定排在首位；其余形参来源按 `(param, kind, source_path)` 升序排列。返回类型为引用或 `&[u8]` 时 `borrows` 不可为空（缺失摘要一律报 `E1012`，不得与 `@static` 混淆）。
+- **`ownership`**（逐叶能力核销与归宿列表）：每项为
+  `{"consumed": [str...], "dest": Dest | null, "input_param": int, "input_path": [Step...]}`，按 `(input_param, input_path)` 升序排列：
+  - `consumed`：该输入叶被核销的能力名列表（ASCII 升序，无重复）；
+  - `dest`：剩余未核销能力的转交归宿（`Dest` 或 `null`）。当 `dest` 为 `null` 时，`consumed` 必须覆盖该叶的全部线性能力（完全核销，如返回 `void`）；当 `dest` 非 `null` 时，剩余能力原身份转交至 `dest`（支持部分核销后返回或独占存储原位保持）。非法双重归宿或剩余未核销义务缺失归宿须报 `semantic_mismatch`（`E1012`）；
+  - 单函数摘要线性叶上限固定为 **256**（超限或出现线性裸 `union` 参数一律报 `unsupported_feature` / `E0002`）。
+- **路径步 `Step` 字母表**（对齐 Stage 0 `ownership::Step`）：
+  - 具名字段步（`fields[]` 的 `0`-based 声明序号）：`{"i": int, "k": "field"}`
+  - 可选载荷步：`{"k": "some"}`
+  - 堆载荷步：`{"k": "heap"}`
+  - 有限标签变体成员步：`{"k": "variant", "member": int, "payload": int, "tag": int, "value": int}`，其中 `tag` / `payload` 为 `fields[]` 的 `0`-based 序号，`member` 为 `tag.members[]` 序号，`value` 为有符号十进制整数（匹配 Stage 0 `i128`，取值范围受标签字段类型约束）。Stage 0 解释器专用的 `Step::Element` 绝不进入接口文件。
+  - **为 D074（[#257](https://github.com/akemimadoka/Cappu/pull/257)）预留的路径步**：预留末尾步 `{"k": "elements"}`（对应借用容器元素池 `q[*]`），在 D074 采纳前的阶段 1 双端一律报 `unsupported_feature`（`E0002`），避免将来扩展破坏现有步类型编码。
+- **归宿 `Dest` 编码**（对齐 Stage 0 `ownership::Destination`）：
+  - 直接返回叶：`{"kind": "return", "path": [Step...]}`
+  - 互斥变体分支返回叶：`{"kind": "return_cases", "paths": [[Step...], ...]}`
+  - 独占存储参数写回叶：`{"kind": "storage", "param": int, "path": [Step...]}`
+
+### 5. `.cappui.check` v2 与 A5.5 / B6 差分要求
+
+- `.cappui.check` 保持与 v1 相同的 12 个字段，仅 `format` 升为 `2`；`trust_binding` 在无线性能力原语绑定时为 `"none-v1"`，启用 B3a 线性能力原语时为 `"linear-cap-v1"`。
+- **A5.5（车道 C）与 B6（车道 B）冻结前必过差分与黄金样例清单**：
+  1. 同一含 `pub type`（含跨模块同形透明别名展开）、`pub class`（含使用点能力修饰与 `destructor`）、有限标签变体（含无载荷成员与负标签值）、`@static` 与形参混合借用返回、以及全核销 / 部分核销后返回 / 独占原位保持摘要的模块，Stage 0 B6 与 F0 A5.5 产出的 `.cappui` 与 `interface_sha256` 必须逐字节一致；
+  2. 更改字段声明顺序、`copy` / `allow_drop` / `destructor`（含 `deps` / `writes`）、有限标签成员、`borrows.source_path` 或 `ownership` 核销/归宿后，`interface_sha256` 必须变化且旧消费者缓存失效；
+  3. 仅修改私有函数体（不改变导出类型/布局/签名/摘要）时，`interface_sha256` 保持不变而 `source_sha256` 变化；
+  4. 私有字段虽出现在 `fields` 中供布局/清理核对，消费者源码读写该字段仍必须被拒绝；非法双重归宿与引用返回缺失 `borrows` 报 `E1012`；
+  5. 超过 256 线性叶、线性裸 union 参数、`pub read` / `priv(C)` 字段权限、`elements` 预留步、阶段 1 超出范围类型及 `generic-v1` 双端统一报 `E0002`（`unsupported_feature`）。
 
 语义接口哈希覆盖完整规范化 `.cappui` 字节，记录在同目录伴生生产检查记录（`.cappui.check`）中，避免把自身哈希写入自身输入。**身份与生产记录绑定规则**：
 
