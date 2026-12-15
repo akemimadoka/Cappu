@@ -339,6 +339,9 @@ enum Shape {
     MutRef(Box<Shape>),
     /// The shared byte slice `&[u8]` in a signature (resource-v1).
     Bytes,
+    /// A class at a use site with linear capabilities (resource-v1):
+    /// canonical concept identities in ASCII order; `true` marks `~C`.
+    Capped(Box<Shape>, Vec<(Vec<u8>, bool)>),
 }
 
 /// A nominal class without capabilities or destructor.
@@ -391,6 +394,14 @@ impl Shape {
                 inner.put(out);
             }
             Self::Bytes => out.extend_from_slice(b"&[u8]"),
+            Self::Capped(inner, caps) => {
+                inner.put(out);
+                for (concept, consumed) in caps {
+                    out.push(b' ');
+                    out.push(if *consumed { b'~' } else { b'+' });
+                    out.extend_from_slice(concept);
+                }
+            }
         }
     }
 
@@ -420,7 +431,9 @@ impl Shape {
     fn classes_inside(&self, out: &mut Vec<std::rc::Rc<Class>>) {
         match self {
             Self::Scalar(_) | Self::Bytes => {}
-            Self::Ref(inner) | Self::MutRef(inner) => inner.classes_of(out),
+            Self::Ref(inner) | Self::MutRef(inner) | Self::Capped(inner, _) => {
+                inner.classes_of(out)
+            }
             Self::Record { fields, .. } => fields.iter().for_each(|(_, t)| t.classes_of(out)),
             Self::Class(class) => class.fields.iter().for_each(|(_, t, _)| t.classes_of(out)),
         }
@@ -431,9 +444,34 @@ impl Shape {
     fn copy(&self) -> bool {
         match self {
             Self::Scalar(_) | Self::Ref(_) | Self::Bytes => true,
-            Self::MutRef(_) => false,
+            Self::MutRef(_) | Self::Capped(..) => false,
             Self::Record { fields, .. } => fields.iter().all(|(_, ty)| ty.copy()),
             Self::Class(class) => class.copy,
+        }
+    }
+
+    /// Without destructors a value may be dropped exactly when it holds no
+    /// linear capability; every concept Stage 0 declares is linear.
+    fn droppable(&self) -> bool {
+        match self {
+            Self::Scalar(_) | Self::Ref(_) | Self::MutRef(_) | Self::Bytes => true,
+            Self::Capped(..) => false,
+            Self::Record { fields, .. } => fields.iter().all(|(_, ty)| ty.droppable()),
+            Self::Class(class) => class.fields.iter().all(|(_, ty, _)| ty.droppable()),
+        }
+    }
+
+    /// Every concept named at a use site inside this type, transitively.
+    fn concepts_of(&self, out: &mut Vec<Vec<u8>>) {
+        match self {
+            Self::Scalar(_) | Self::Bytes => {}
+            Self::Ref(inner) | Self::MutRef(inner) => inner.concepts_of(out),
+            Self::Capped(inner, caps) => {
+                out.extend(caps.iter().map(|(concept, _)| concept.clone()));
+                inner.concepts_of(out);
+            }
+            Self::Record { fields, .. } => fields.iter().for_each(|(_, t)| t.concepts_of(out)),
+            Self::Class(class) => class.fields.iter().for_each(|(_, t, _)| t.concepts_of(out)),
         }
     }
 
@@ -448,6 +486,7 @@ impl Shape {
         match self {
             Self::Scalar(scalar) => Layout::of(&scalar.ty()),
             Self::Ref(_) | Self::MutRef(_) => Layout::of(&Ty::SharedRef(Box::new(Ty::Bool))),
+            Self::Capped(inner, _) => inner.layout(),
             Self::Bytes => Layout::of(&Ty::Slice(Box::new(Ty::Int(crate::scalar::IntTy::U8)))),
             Self::Record {
                 union,
@@ -526,6 +565,18 @@ impl Shape {
 struct Classes {
     module: Vec<u8>,
     known: std::collections::BTreeMap<Vec<u8>, Shape>,
+    /// Canonical identities of this module's concept records.
+    concepts: std::collections::BTreeSet<Vec<u8>>,
+}
+
+impl Classes {
+    /// `<module>::<Name>` of this module, as opposed to another module.
+    fn own(&self, word: &[u8]) -> bool {
+        word.len() > self.module.len() + 2
+            && word.starts_with(&self.module)
+            && &word[self.module.len()..self.module.len() + 2] == b"::"
+            && !word[self.module.len() + 2..].contains(&b':')
+    }
 }
 
 struct ShapeParser<'a> {
@@ -586,24 +637,55 @@ impl ShapeParser<'_> {
                 String::from_utf8_lossy(word)
             ));
         }
-        if self.s.get(self.at) == Some(&b' ') {
-            return unsupported("capability modifiers need resource-v1");
+        let Some(class) = self.classes.known.get(word).cloned() else {
+            if self.classes.own(word) {
+                self.missing = true;
+                return semantic("class without a type record");
+            }
+            return unsupported(format!(
+                "class '{}' of another module is outside aggregate-v1",
+                String::from_utf8_lossy(word)
+            ));
+        };
+        if self.s.get(self.at) != Some(&b' ') {
+            return Ok(class);
         }
-        if let Some(class) = self.classes.known.get(word) {
-            return Ok(class.clone());
+        let mut caps: Vec<(Vec<u8>, bool)> = Vec::new();
+        while self.s.get(self.at) == Some(&b' ') {
+            let consumed = match self.s.get(self.at + 1) {
+                Some(b'+') => false,
+                Some(b'~') => true,
+                _ => return malformed("invalid capability modifier"),
+            };
+            self.at += 2;
+            let start = self.at;
+            loop {
+                if !is_ident(self.ident()) {
+                    return malformed("invalid capability modifier");
+                }
+                if !self.s[self.at..].starts_with(b"::") {
+                    break;
+                }
+                self.at += 2;
+            }
+            let concept = self.s[start..self.at].to_vec();
+            if caps.last().is_some_and(|(last, _)| *last >= concept) {
+                return malformed("capability modifiers not strictly sorted");
+            }
+            caps.push((concept, consumed));
         }
-        let own = word.len() > self.classes.module.len() + 2
-            && word.starts_with(&self.classes.module)
-            && &word[self.classes.module.len()..self.classes.module.len() + 2] == b"::"
-            && !word[self.classes.module.len() + 2..].contains(&b':');
-        if own {
-            self.missing = true;
-            return semantic("class without a type record");
+        for (concept, consumed) in &caps {
+            if *consumed {
+                return unsupported("consumed capabilities need ownership summaries");
+            }
+            if !self.classes.concepts.contains(concept) {
+                if self.classes.own(concept) {
+                    return semantic("a capability names no concept record");
+                }
+                return unsupported("concepts of another module are outside this slice");
+            }
         }
-        unsupported(format!(
-            "class '{}' of another module is outside aggregate-v1",
-            String::from_utf8_lossy(word)
-        ))
+        Ok(Shape::Capped(Box::new(class), caps))
     }
 
     fn record(&mut self, union: bool, depth: usize) -> Res<Shape> {
@@ -1322,6 +1404,8 @@ struct Interface {
     spec: Vec<u8>,
     target: Target,
     deps: Vec<Dep>,
+    /// Public linear concepts by name, in ASCII order.
+    concepts: Vec<Vec<u8>>,
     types: Vec<TypeRecord>,
     exports: Vec<Export>,
 }
@@ -1370,16 +1454,21 @@ impl Interface {
     /// `resource-v1` is required exactly when a signature holds a reference
     /// or a function states borrow sources or writes.
     fn resource(&self) -> bool {
-        self.exports.iter().any(|e| {
-            !e.borrows.is_empty()
-                || e.writes_default()
-                || e.ret.is_reference()
-                || e.params.iter().any(Shape::is_reference)
-        })
+        !self.concepts.is_empty()
+            || self.types.iter().any(|t| !t.shape.droppable())
+            || self.exports.iter().any(|e| {
+                !e.borrows.is_empty()
+                    || e.writes_default()
+                    || !e.ret.droppable()
+                    || e.params.iter().any(|p| !p.droppable())
+                    || e.ret.is_reference()
+                    || e.params.iter().any(Shape::is_reference)
+            })
     }
 
     fn format(&self) -> i64 {
         let aggregate = !self.types.is_empty()
+            || !self.concepts.is_empty()
             || self
                 .exports
                 .iter()
@@ -1411,6 +1500,11 @@ impl Interface {
         out.extend_from_slice(b",\"target\":");
         put_target(&mut out, &self.target);
         out.extend_from_slice(b"}\n");
+        for concept in &self.concepts {
+            out.extend_from_slice(b"{\"kind\":\"concept\",\"linear\":true,\"name\":");
+            put_str(&mut out, concept);
+            out.extend_from_slice(b",\"visibility\":\"pub\"}\n");
+        }
         for record in &self.types {
             put_type_record(&mut out, record);
         }
@@ -1463,6 +1557,16 @@ impl Interface {
         let mut classes = None;
         for (index, line) in lines.enumerate() {
             let number = index + 2;
+            if format == 2 && record_kind(line) == Some(b"concept") {
+                if !raw.is_empty() || classes.is_some() {
+                    return malformed(format!(
+                        "line {number}: concept record after type or fn records"
+                    ));
+                }
+                let name = read_concept(line, number, interface.concepts.last())?;
+                interface.concepts.push(name);
+                continue;
+            }
             if format == 2 && record_kind(line) == Some(b"type") {
                 if classes.is_some() {
                     return malformed(format!("line {number}: type record after fn records"));
@@ -1545,6 +1649,7 @@ impl Interface {
             spec: spec.to_vec(),
             target,
             deps,
+            concepts: Vec::new(),
             types: Vec::new(),
             exports: Vec::new(),
         };
@@ -1584,12 +1689,16 @@ fn put_type_record(out: &mut Vec<u8>, record: &TypeRecord) {
                 .map(|(n, t, p)| (n.as_slice(), t, *p))
                 .collect(),
         ),
-        Shape::Scalar(_) | Shape::Ref(_) | Shape::MutRef(_) | Shape::Bytes => {
+        Shape::Scalar(_) | Shape::Ref(_) | Shape::MutRef(_) | Shape::Bytes | Shape::Capped(..) => {
             unreachable!("type records hold shapes or classes")
         }
     };
     let layout = record.shape.layout().expect("validated layout");
-    out.extend_from_slice(b"{\"allow_drop\":true,\"capabilities\":[],\"copy\":");
+    out.extend_from_slice(if record.shape.droppable() {
+        &b"{\"allow_drop\":true,\"capabilities\":[],\"copy\":"[..]
+    } else {
+        &b"{\"allow_drop\":false,\"capabilities\":[],\"copy\":"[..]
+    });
     out.extend_from_slice(if record.shape.copy() {
         b"true"
     } else {
@@ -1947,7 +2056,13 @@ impl RawType {
         let types: Vec<&Shape> = match &shape {
             Shape::Record { fields, .. } => fields.iter().map(|(_, t)| t).collect(),
             Shape::Class(class) => class.fields.iter().map(|(_, t, _)| t).collect(),
-            Shape::Scalar(_) | Shape::Ref(_) | Shape::MutRef(_) | Shape::Bytes => unreachable!(),
+            Shape::Scalar(_)
+            | Shape::Ref(_)
+            | Shape::MutRef(_)
+            | Shape::Bytes
+            | Shape::Capped(..) => {
+                unreachable!()
+            }
         };
         let agrees = computed.align == self.layout[0]
             && computed.size == self.layout[1]
@@ -1972,9 +2087,9 @@ impl RawType {
                 "line {number}: stated layout differs from the target layout"
             ));
         }
-        if !self.allow_drop {
+        if self.allow_drop != shape.droppable() {
             return semantic(format!(
-                "line {number}: aggregate-v1 types hold no linear obligations"
+                "line {number}: allow_drop differs from the linear capabilities of the fields"
             ));
         }
         Ok(Some(TypeRecord {
@@ -1991,7 +2106,18 @@ impl Interface {
         let mut classes = Classes {
             module: self.module.clone(),
             known: std::collections::BTreeMap::new(),
+            concepts: self
+                .concepts
+                .iter()
+                .map(|name| [&self.module[..], b"::", name].concat())
+                .collect(),
         };
+        if let Some(record) = raw.iter().find(|r| self.concepts.contains(&r.name)) {
+            return semantic(format!(
+                "line {}: a type and a concept share a name",
+                record.number
+            ));
+        }
         let mut records: Vec<Option<TypeRecord>> = raw.iter().map(|_| None).collect();
         loop {
             let mut progress = false;
@@ -2026,6 +2152,42 @@ impl Interface {
         self.types = records.into_iter().map(|r| r.expect("resolved")).collect();
         Ok(classes)
     }
+}
+
+/// A `concept` record: a public linear concept of this module.
+fn read_concept(line: &[u8], number: usize, previous: Option<&Vec<u8>>) -> Res<Vec<u8>> {
+    let Some(json) = parse_json(line) else {
+        return malformed(format!("line {number}: not canonical compact JSON"));
+    };
+    let Some([_, linear, name, visibility]) =
+        fields(&json, &["kind", "linear", "name", "visibility"])
+            .and_then(|values| <[&Json; 4]>::try_from(values).ok())
+    else {
+        return malformed(format!(
+            "line {number}: concept fields differ from the J1 format"
+        ));
+    };
+    let Some(name) = string(name).filter(|name| is_ident(name)) else {
+        return malformed(format!("line {number}: invalid concept name"));
+    };
+    if string(visibility) != Some(b"pub") {
+        return malformed(format!("line {number}: visibility must be \"pub\""));
+    }
+    match linear {
+        Json::Bool(true) => {}
+        Json::Bool(false) => {
+            return unsupported(format!(
+                "line {number}: non-linear concepts are outside this slice"
+            ))
+        }
+        _ => return malformed(format!("line {number}: 'linear' must be a boolean")),
+    }
+    if previous.is_some_and(|previous| previous.as_slice() >= name) {
+        return malformed(format!(
+            "line {number}: concept records not strictly sorted"
+        ));
+    }
+    Ok(name.to_vec())
 }
 
 fn read_export(
@@ -2122,7 +2284,13 @@ fn read_export(
             .iter()
             .map(|param| Shape::parse_signature(param, false, classes))
             .collect::<Res<Vec<_>>>()?;
-        (params, Shape::parse_signature(ret, true, classes)?)
+        let ret = Shape::parse_signature(ret, true, classes)?;
+        if !ret.droppable() || params.iter().any(|p| !p.droppable()) {
+            return unsupported(format!(
+                "line {number}: linear values in signatures need ownership summaries"
+            ));
+        }
+        (params, ret)
     } else {
         let Some(params) = params
             .iter()
@@ -2361,6 +2529,14 @@ fn signature_type(ty: &Ty, allow_void: bool) -> bool {
 /// aggregate-v1 slices Stage 0 summarizes. A class may keep private fields
 /// and declare unconditional Copy.
 fn plain_declaration(declaration: &TypeDecl) -> bool {
+    if declaration.kind == DeclKind::Linear {
+        return declaration.generics.is_empty()
+            && declaration.fields.is_empty()
+            && declaration.destructor.is_none()
+            && declaration.copy.is_none()
+            && declaration.invariant.is_none()
+            && declaration.patterns.is_none();
+    }
     let class = declaration.kind == DeclKind::Class;
     (class || matches!(declaration.kind, DeclKind::Struct | DeclKind::Union))
         && declaration.generics.is_empty()
@@ -2374,7 +2550,7 @@ fn plain_declaration(declaration: &TypeDecl) -> bool {
             (field.visibility == FieldVisibility::Public
                 || class && field.visibility == FieldVisibility::Private)
                 && !field.embedded
-                && named_or_scalar(&field.ty, false)
+                && (named_or_scalar(&field.ty, false) || matches!(field.ty, Ty::Resource(..)))
         })
 }
 
@@ -2415,6 +2591,8 @@ fn aggregate_scope(program: &Program) -> Result<(), Diagnostic> {
 struct Shapes<'p> {
     declarations: std::collections::BTreeMap<&'p str, &'p TypeDecl>,
     module: &'p [u8],
+    /// Qualified names of this module's linear concepts.
+    concepts: std::collections::BTreeSet<&'p str>,
     /// Some body borrows, dereferences or names bytes. The frozen v1
     /// classification keeps that unsupported unless the interface is
     /// resource-v1 anyway.
@@ -2422,9 +2600,14 @@ struct Shapes<'p> {
 }
 
 impl Shapes<'_> {
+    /// The canonical identity `<module>::<Name>` of a declaration.
+    fn identity(&self, name: &str) -> Vec<u8> {
+        [self.module, b"::", last_segment(name).as_bytes()].concat()
+    }
+
     fn declaration(&self, name: &str, depth: usize) -> Option<Shape> {
         let declaration = self.declarations.get(name)?;
-        if depth > SHAPE_DEPTH {
+        if depth > SHAPE_DEPTH || declaration.kind == DeclKind::Linear {
             return None;
         }
         let fields = declaration
@@ -2432,8 +2615,24 @@ impl Shapes<'_> {
             .iter()
             .map(|field| {
                 let ty = match &field.ty {
-                    Ty::Resource(name, capabilities) if capabilities.is_empty() => {
-                        self.declaration(name, depth + 1)?
+                    Ty::Resource(name, capabilities) => {
+                        let inner = self.declaration(name, depth + 1)?;
+                        if capabilities.is_empty() {
+                            inner
+                        } else {
+                            if !matches!(inner, Shape::Class(_)) {
+                                return None;
+                            }
+                            let mut caps = Vec::new();
+                            for capability in capabilities {
+                                if !self.concepts.contains(capability.as_str()) {
+                                    return None;
+                                }
+                                caps.push((self.identity(capability), false));
+                            }
+                            caps.sort();
+                            Shape::Capped(Box::new(inner), caps)
+                        }
                     }
                     ty => Shape::Scalar(Scalar::from_ty(ty, false)?),
                 };
@@ -2445,9 +2644,7 @@ impl Shapes<'_> {
             })
             .collect::<Option<Vec<_>>>()?;
         if declaration.kind == DeclKind::Class {
-            let mut identity = self.module.to_vec();
-            identity.extend_from_slice(b"::");
-            identity.extend_from_slice(last_segment(name).as_bytes());
+            let identity = self.identity(name);
             let tag = declaration.invariant.as_ref().map(|invariant| {
                 let (field, payload, cases) = invariant.parts();
                 let public = |member: &str| {
@@ -2518,8 +2715,8 @@ impl Shapes<'_> {
             && tagged == record.invariant.is_some()
             && shape.layout().as_ref() == Some(&record.layout)
             && shape.copy() == record.copyable
-            && record.droppable
-            && !record.has_linear;
+            && shape.droppable() == record.droppable
+            && shape.droppable() != record.has_linear;
         agrees.then_some(shape)
     }
 
@@ -2669,10 +2866,24 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
             .map(|declaration| (declaration.name.as_str(), declaration))
             .collect(),
         module: &bundle.module,
+        concepts: checked
+            .program
+            .types
+            .iter()
+            .filter(|d| d.kind == DeclKind::Linear)
+            .map(|d| d.name.as_str())
+            .collect(),
         references: std::cell::Cell::new(false),
     };
     let mut types = Vec::new();
+    let mut concepts = Vec::new();
     for declaration in &checked.program.types {
+        if declaration.kind == DeclKind::Linear {
+            if declaration.public {
+                concepts.push(last_segment(&declaration.name).as_bytes().to_vec());
+            }
+            continue;
+        }
         let Some(shape) = shapes.declaration(&declaration.name, 0) else {
             return unsupported(format!(
                 "type '{}' is outside aggregate-v1",
@@ -2741,6 +2952,22 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
     }
     types.sort_by(|a, b| a.name.cmp(&b.name));
     exports.sort_by(|a, b| a.name.cmp(&b.name));
+    concepts.sort();
+    // Likewise every concept a public type names must have a record.
+    let mut named = Vec::new();
+    for record in &types {
+        record.shape.concepts_of(&mut named);
+    }
+    if let Some(concept) = named.iter().find(|concept| {
+        !concepts
+            .iter()
+            .any(|c| [&bundle.module[..], b"::", c].concat() == **concept)
+    }) {
+        return unsupported(format!(
+            "private concept '{}' appears in the public interface",
+            String::from_utf8_lossy(concept)
+        ));
+    }
     // A reader resolves every class against the exported type records, so
     // a private class must not leak into the public interface.
     let exported: Vec<&Shape> = types.iter().map(|t| &t.shape).collect();
@@ -2769,6 +2996,7 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
         spec: bundle.spec.clone(),
         target: bundle.target.clone(),
         deps: bundle.deps.clone(),
+        concepts,
         types,
         exports,
     };
@@ -2887,6 +3115,7 @@ mod tests {
         let classes = Classes {
             module: b"root::geo".to_vec(),
             known: [(b"root::geo::Point".to_vec(), point.clone())].into(),
+            concepts: Default::default(),
         };
         let parse = |text: &[u8], allow_void| Shape::parse(text, allow_void, &classes);
         for text in [

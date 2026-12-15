@@ -41,7 +41,10 @@ PROBES = (
     ("probe-heap-body", "pub fn f() -> usize { let v = vec_new::<u8>(); return vec_len(&v); }\n",
      "unsupported_feature", {}),
     ("probe-generic-fn", "pub fn id<T>(x: T) -> T { return x; }\n", "unsupported_feature", {}),
-    ("probe-linear-concept", "linear concept Live {}\nclass Ticket {}\npub fn f() -> i32 { return 1; }\n",
+    ("probe-private-concept-leak", "linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live };\n",
+     "unsupported_feature", {}),
+    ("probe-linear-signature",
+     "pub linear concept Live {}\npub class Ticket {}\npub fn keep(t: Ticket +Live) -> Ticket +Live { return t; }\n",
      "unsupported_feature", {}),
     ("probe-exclusive-slice", "pub fn zero(s: &mut [u8]) {}\n", "unsupported_feature", {}),
     ("probe-private-exclusive-only",
@@ -111,6 +114,11 @@ AGGREGATE_PROBES = (
      "pub fn peek(p: &mut P) -> &Q ensures borrows { return <- p.y; } { return &p.y; }\n"
      "pub fn twice(p: &mut P) { bump(p); set(&mut p.x, 3); }\n"
      "pub fn tick(c: &mut C) { c.n = c.n + 1; }\npub fn read(p: &P) -> i32 { return p.x; }\n"),
+    ("aggregate-private-concept-stays-v1", 1,
+     "linear concept Live {}\nclass Ticket {}\npub fn f() -> i32 { return 1; }\n"),
+    ("aggregate-capabilities", 2,
+     "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live, n: i32 };\n"
+     "pub class Holder { priv p: Pair, pub k: u8 }\npub fn f(x: i32) -> i32 { return x; }\n"),
     ("aggregate-class-forward-reference", 2,
      "pub class A { pub z: Z }\npub class Z { priv v: i32 }\npub fn a(x: A) -> i32 { return 1; }\n"),
 )
@@ -222,6 +230,26 @@ EXCLUSIVE_CONTROLS = (
      '"params":["&{x:i32,y:{a:u8,b:i32}}"],' + YB_SIGNATURE.replace('[{"kind":"default"}]', '[]'),
      "semantic_mismatch"),
     ("excl-mut-slice-param", '"params":["&mut i32","i32"]', '"params":["&mut [u8]","i32"]', "unsupported_feature"),
+)
+
+# Mutations of the capability interface: concept records, use-site
+# modifiers and allow_drop recomputed from linear fields.
+CONCEPT_LINE = '{"kind":"concept","linear":true,"name":"Live","visibility":"pub"}'
+PAIR_TICKET = '"ty":"root::main::Ticket +root::main::Live","visibility":"pub"'
+CAPABILITY_CONTROLS = (
+    ("cap-unknown-concept", PAIR_TICKET, PAIR_TICKET.replace("main::Live", "main::Dead"), "semantic_mismatch"),
+    ("cap-foreign-concept", PAIR_TICKET, PAIR_TICKET.replace("main::Live", "other::Live"), "unsupported_feature"),
+    ("cap-consumed-modifier", PAIR_TICKET, PAIR_TICKET.replace("+root", "~root"), "unsupported_feature"),
+    ("cap-linear-record-droppable", '{"allow_drop":false,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":1,"name":"t"',
+     '{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":1,"name":"t"', "semantic_mismatch"),
+    ("cap-plain-class-not-droppable", '{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[],',
+     '{"allow_drop":false,"capabilities":[],"copy":false,"destructor":null,"fields":[],', "semantic_mismatch"),
+    ("cap-nonlinear-concept", CONCEPT_LINE, CONCEPT_LINE.replace("true", "false"), "unsupported_feature"),
+    ("cap-missing-concept-record", CONCEPT_LINE + "\n", "", "semantic_mismatch"),
+    ("cap-concept-extra-field", CONCEPT_LINE, CONCEPT_LINE[:-1] + ',"x":1}', "malformed_format"),
+    ("cap-missing-resource-feature", '"features":["aggregate-v1","resource-v1","scalar-v1"]',
+     '"features":["aggregate-v1","scalar-v1"]', "semantic_mismatch"),
+    ("cap-concept-after-type", None, None, "malformed_format"),
 )
 
 # Mutations of the tag tables in aggregate-tagged-classes (§2.6 invariants).
@@ -388,6 +416,17 @@ def accept(recorder, binary):
             mutated = payload["cappui"].replace(old, new)
         bundle = build_bundle("check", context, cappui=mutated, check=payload["check"])
         _expect_error(_run(recorder, binary, root, name, bundle, expected_exit(category)), category, name)
+    payload, context = aggregate["aggregate-capabilities"]
+    for name, old, new, category in CAPABILITY_CONTROLS:
+        if old is None:
+            lines = payload["cappui"].split("\n")
+            mutated = "\n".join([lines[0], lines[2], lines[1], *lines[3:]])
+        else:
+            if payload["cappui"].count(old) != 1:
+                raise LexerFailure("outcome_mismatch", f"{name}: control anchor is not unique")
+            mutated = payload["cappui"].replace(old, new)
+        bundle = build_bundle("check", context, cappui=mutated, check=payload["check"])
+        _expect_error(_run(recorder, binary, root, name, bundle, expected_exit(category)), category, name)
     tagged = aggregate["aggregate-tagged-classes"]
     for (name, old, new, category), (payload, context) in [
         *((control, aggregate["aggregate-classes"]) for control in CLASS_CONTROLS),
@@ -423,6 +462,7 @@ def accept(recorder, binary):
             "aggregate_probes": len(AGGREGATE_PROBES), "v2_controls": len(V2_CONTROLS),
             "class_controls": len(CLASS_CONTROLS), "tag_controls": len(TAG_CONTROLS),
             "reference_controls": len(REFERENCE_CONTROLS), "exclusive_controls": len(EXCLUSIVE_CONTROLS),
+            "capability_controls": len(CAPABILITY_CONTROLS),
             "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 
