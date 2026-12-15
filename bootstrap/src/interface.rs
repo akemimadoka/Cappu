@@ -319,9 +319,10 @@ impl Scalar {
 
 // ---------- aggregate-v1 canonical type expressions ----------
 
-/// A J1 v2 type expression in the first slice: a scalar, or a transparent
-/// record / bare union shape expanded structurally (D065), so equal shapes
-/// from different modules produce equal bytes.
+/// A J1 v2 type expression of the aggregate-v1 slices: a scalar, a
+/// transparent record / bare union shape expanded structurally (D065), so
+/// equal shapes from different modules produce equal bytes, or a nominal
+/// class written as its canonical identity.
 #[derive(Clone, PartialEq, Eq, Debug)]
 enum Shape {
     Scalar(Scalar),
@@ -329,9 +330,20 @@ enum Shape {
         union: bool,
         fields: Vec<(Vec<u8>, Shape)>,
     },
+    Class(std::rc::Rc<Class>),
 }
 
-/// Shapes deeper than this are outside the first slice rather than unbounded.
+/// A nominal class without capabilities, destructor or tag table.
+#[derive(PartialEq, Eq, Debug)]
+struct Class {
+    /// `<canonical module>::<Name>`.
+    identity: Vec<u8>,
+    /// Declaration order; `true` marks a private field.
+    fields: Vec<(Vec<u8>, Shape, bool)>,
+    copy: bool,
+}
+
+/// Shapes deeper than this are outside the slice rather than unbounded.
 const SHAPE_DEPTH: usize = 64;
 
 impl Shape {
@@ -350,6 +362,7 @@ impl Shape {
                 }
                 out.push(b'}');
             }
+            Self::Class(class) => out.extend_from_slice(&class.identity),
         }
     }
 
@@ -363,42 +376,104 @@ impl Shape {
         matches!(self, Self::Scalar(_))
     }
 
+    /// Every class this type expression names, itself included.
+    fn classes_of(&self, out: &mut Vec<std::rc::Rc<Class>>) {
+        if let Self::Class(class) = self {
+            out.push(class.clone());
+        }
+        self.classes_inside(out);
+    }
+
+    /// Every class named by the fields of this type.
+    fn classes_inside(&self, out: &mut Vec<std::rc::Rc<Class>>) {
+        match self {
+            Self::Scalar(_) => {}
+            Self::Record { fields, .. } => fields.iter().for_each(|(_, t)| t.classes_of(out)),
+            Self::Class(class) => class.fields.iter().for_each(|(_, t, _)| t.classes_of(out)),
+        }
+    }
+
+    /// Transparent shapes are Copy exactly when every field is; a class is
+    /// Copy only by declaration.
+    fn copy(&self) -> bool {
+        match self {
+            Self::Scalar(_) => true,
+            Self::Record { fields, .. } => fields.iter().all(|(_, ty)| ty.copy()),
+            Self::Class(class) => class.copy,
+        }
+    }
+
     /// The host-target C11 layout, as Stage 0 lays out the same shape.
     fn layout(&self) -> Option<Layout> {
+        let fields = |types: Vec<&Shape>| {
+            types
+                .into_iter()
+                .map(Shape::layout)
+                .collect::<Option<Vec<_>>>()
+        };
         match self {
             Self::Scalar(scalar) => Layout::of(&scalar.ty()),
-            Self::Record { union, fields } => {
-                let layouts = fields
-                    .iter()
-                    .map(|(_, ty)| ty.layout())
-                    .collect::<Option<Vec<_>>>()?;
+            Self::Record {
+                union,
+                fields: members,
+            } => {
+                let layouts = fields(members.iter().map(|(_, ty)| ty).collect())?;
                 if *union {
                     Layout::union(layouts)
                 } else {
                     Layout::record(layouts)
                 }
             }
+            Self::Class(class) => {
+                Layout::record(fields(class.fields.iter().map(|(_, ty, _)| ty).collect())?)
+            }
         }
     }
 
     /// Parse a whole canonical type string. Well-formed J1 v2 forms outside
-    /// this slice (references, containers, nominal names) are unsupported.
-    fn parse(s: &[u8], allow_void: bool) -> Res<Self> {
+    /// the slice (references, containers, foreign or modified classes) are
+    /// unsupported. `Ok(None)` means it names a class of this module that
+    /// has not been resolved yet.
+    fn parse(s: &[u8], allow_void: bool, classes: &Classes) -> Res<Option<Self>> {
         if allow_void && s == b"void" {
-            return Ok(Self::Scalar(Scalar::Void));
+            return Ok(Some(Self::Scalar(Scalar::Void)));
         }
-        let mut parser = ShapeParser { s, at: 0 };
-        let shape = parser.ty(0)?;
+        let mut parser = ShapeParser {
+            s,
+            at: 0,
+            classes,
+            missing: false,
+        };
+        let shape = match parser.ty(0) {
+            Err(_) if parser.missing => return Ok(None),
+            result => result?,
+        };
         if parser.at != s.len() {
             return malformed("trailing bytes in a type expression");
         }
-        Ok(shape)
+        Ok(Some(shape))
     }
+
+    /// Parse a type string whose classes must all be known already.
+    fn parse_known(s: &[u8], allow_void: bool, classes: &Classes) -> Res<Self> {
+        match Self::parse(s, allow_void, classes)? {
+            Some(shape) => Ok(shape),
+            None => semantic("a type names a class without a type record"),
+        }
+    }
+}
+
+/// The classes of the interface being read, by canonical identity.
+struct Classes {
+    module: Vec<u8>,
+    known: std::collections::BTreeMap<Vec<u8>, Shape>,
 }
 
 struct ShapeParser<'a> {
     s: &'a [u8],
     at: usize,
+    classes: &'a Classes,
+    missing: bool,
 }
 
 impl ShapeParser<'_> {
@@ -430,17 +505,46 @@ impl ShapeParser<'_> {
         if rest.starts_with(b"&") {
             return unsupported("reference types are outside aggregate-v1");
         }
-        let word = self.ident().to_vec();
-        if let Some(scalar) = Scalar::parse(&word, false) {
-            return Ok(Shape::Scalar(scalar));
+        let start = self.at;
+        let mut segments = 0;
+        loop {
+            if !is_ident(self.ident()) {
+                return malformed("invalid type expression");
+            }
+            segments += 1;
+            if !self.s[self.at..].starts_with(b"::") {
+                break;
+            }
+            self.at += 2;
         }
-        if is_ident(&word) {
+        let word = &self.s[start..self.at];
+        if segments == 1 {
+            if let Some(scalar) = Scalar::parse(word, false) {
+                return Ok(Shape::Scalar(scalar));
+            }
             return unsupported(format!(
                 "type '{}' is outside aggregate-v1",
-                String::from_utf8_lossy(&word)
+                String::from_utf8_lossy(word)
             ));
         }
-        malformed("invalid type expression")
+        if self.s.get(self.at) == Some(&b' ') {
+            return unsupported("capability modifiers need resource-v1");
+        }
+        if let Some(class) = self.classes.known.get(word) {
+            return Ok(class.clone());
+        }
+        let own = word.len() > self.classes.module.len() + 2
+            && word.starts_with(&self.classes.module)
+            && &word[self.classes.module.len()..self.classes.module.len() + 2] == b"::"
+            && !word[self.classes.module.len() + 2..].contains(&b':');
+        if own {
+            self.missing = true;
+            return semantic("class without a type record");
+        }
+        unsupported(format!(
+            "class '{}' of another module is outside aggregate-v1",
+            String::from_utf8_lossy(word)
+        ))
     }
 
     fn record(&mut self, union: bool, depth: usize) -> Res<Shape> {
@@ -946,7 +1050,8 @@ struct Export {
     ret: Shape,
 }
 
-/// A public transparent `type` record of the first aggregate-v1 slice.
+/// A public `type` record of aggregate-v1: a transparent record / union
+/// shape or a class.
 struct TypeRecord {
     name: Vec<u8>,
     shape: Shape,
@@ -1076,18 +1181,26 @@ impl Interface {
         let mut lines = body.split(|b| *b == b'\n');
         let header = lines.next().expect("split yields one line");
         let (mut interface, format) = Self::read_header(header)?;
+        let mut raw = Vec::new();
+        let mut classes = None;
         for (index, line) in lines.enumerate() {
             let number = index + 2;
             if format == 2 && record_kind(line) == Some(b"type") {
-                if !interface.exports.is_empty() {
+                if classes.is_some() {
                     return malformed(format!("line {number}: type record after fn records"));
                 }
-                let record = read_type(line, number, interface.types.last())?;
-                interface.types.push(record);
+                raw.push(read_type(line, number, raw.last())?);
                 continue;
             }
-            let export = read_export(line, number, format, interface.exports.last())?;
+            if classes.is_none() {
+                classes = Some(interface.resolve(std::mem::take(&mut raw))?);
+            }
+            let classes = classes.as_ref().expect("resolved");
+            let export = read_export(line, number, format, interface.exports.last(), classes)?;
             interface.exports.push(export);
+        }
+        if classes.is_none() {
+            interface.resolve(raw)?;
         }
         Ok((interface, format))
     }
@@ -1170,15 +1283,37 @@ fn put_int(out: &mut Vec<u8>, key: &str, value: usize) {
     out.extend_from_slice(format!("\"{key}\":{value}").as_bytes());
 }
 
+/// A field as written: name, type and whether it is private.
+type FieldView<'a> = (&'a [u8], &'a Shape, bool);
+
 fn put_type_record(out: &mut Vec<u8>, record: &TypeRecord) {
-    let Shape::Record { union, fields } = &record.shape else {
-        unreachable!("type records hold shapes")
+    let (shape, members): (&[u8], Vec<FieldView>) = match &record.shape {
+        Shape::Record { union, fields } => (
+            if *union { b"union" } else { b"record" },
+            fields
+                .iter()
+                .map(|(n, t)| (n.as_slice(), t, false))
+                .collect(),
+        ),
+        Shape::Class(class) => (
+            b"class",
+            class
+                .fields
+                .iter()
+                .map(|(n, t, p)| (n.as_slice(), t, *p))
+                .collect(),
+        ),
+        Shape::Scalar(_) => unreachable!("type records hold shapes or classes"),
     };
     let layout = record.shape.layout().expect("validated layout");
-    out.extend_from_slice(
-        b"{\"allow_drop\":true,\"capabilities\":[],\"copy\":true,\"destructor\":null,\"fields\":[",
-    );
-    for (i, (name, ty)) in fields.iter().enumerate() {
+    out.extend_from_slice(b"{\"allow_drop\":true,\"capabilities\":[],\"copy\":");
+    out.extend_from_slice(if record.shape.copy() {
+        b"true"
+    } else {
+        b"false"
+    });
+    out.extend_from_slice(b",\"destructor\":null,\"fields\":[");
+    for (i, (name, ty, private)) in members.iter().enumerate() {
         let field = ty.layout().expect("validated layout");
         if i > 0 {
             out.push(b',');
@@ -1193,7 +1328,11 @@ fn put_type_record(out: &mut Vec<u8>, record: &TypeRecord) {
         put_int(out, "size", field.size);
         out.extend_from_slice(b",\"ty\":");
         put_str(out, &ty.text());
-        out.extend_from_slice(b",\"visibility\":\"pub\"}");
+        out.extend_from_slice(if *private {
+            &b",\"visibility\":\"priv\"}"[..]
+        } else {
+            &b",\"visibility\":\"pub\"}"[..]
+        });
     }
     out.extend_from_slice(b"],\"kind\":\"type\",\"layout\":{");
     put_int(out, "align", layout.align);
@@ -1201,11 +1340,9 @@ fn put_type_record(out: &mut Vec<u8>, record: &TypeRecord) {
     put_int(out, "size", layout.size);
     out.extend_from_slice(b"},\"name\":");
     put_str(out, &record.name);
-    out.extend_from_slice(if *union {
-        &b",\"shape\":\"union\",\"tag\":null,\"visibility\":\"pub\"}\n"[..]
-    } else {
-        &b",\"shape\":\"record\",\"tag\":null,\"visibility\":\"pub\"}\n"[..]
-    });
+    out.extend_from_slice(b",\"shape\":");
+    put_str(out, shape);
+    out.extend_from_slice(b",\"tag\":null,\"visibility\":\"pub\"}\n");
 }
 
 fn int(json: &Json) -> Option<usize> {
@@ -1215,9 +1352,32 @@ fn int(json: &Json) -> Option<usize> {
     }
 }
 
-/// One `type` record. Fields and layout must agree with the type strings:
-/// a reader recomputes them rather than trusting the stated offsets.
-fn read_type(line: &[u8], number: usize, previous: Option<&TypeRecord>) -> Res<TypeRecord> {
+/// A field as stated: its type string is resolved later.
+struct RawField {
+    name: Vec<u8>,
+    private: bool,
+    ty: Vec<u8>,
+    /// Stated align, offset and size.
+    stated: [usize; 3],
+}
+
+/// A `type` record as stated, before its field types are resolved against
+/// the module's classes.
+struct RawType {
+    number: usize,
+    name: Vec<u8>,
+    /// `record`, `union` or `class`.
+    shape: Vec<u8>,
+    copy: bool,
+    allow_drop: bool,
+    fields: Vec<RawField>,
+    layout: [usize; 2],
+}
+
+/// One `type` record, checked for form; layouts and types are checked by
+/// [`Interface::resolve`], which recomputes them rather than trusting the
+/// stated offsets.
+fn read_type(line: &[u8], number: usize, previous: Option<&RawType>) -> Res<RawType> {
     let Some(json) = parse_json(line) else {
         return malformed(format!("line {number}: not canonical compact JSON"));
     };
@@ -1249,15 +1409,9 @@ fn read_type(line: &[u8], number: usize, previous: Option<&TypeRecord>) -> Res<T
     if string(visibility) != Some(b"pub") {
         return malformed(format!("line {number}: visibility must be \"pub\""));
     }
-    let union = match string(shape) {
-        Some(b"record") => false,
-        Some(b"union") => true,
-        Some(b"class") => {
-            return unsupported(format!(
-                "line {number}: class records are not yet supported"
-            ))
-        }
-        _ => return malformed(format!("line {number}: invalid type shape")),
+    let Some(shape) = string(shape).filter(|s| [&b"record"[..], b"union", b"class"].contains(s))
+    else {
+        return malformed(format!("line {number}: invalid type shape"));
     };
     let (Json::Bool(allow_drop), Json::Bool(copy)) = (allow_drop, copy) else {
         return malformed(format!(
@@ -1283,8 +1437,7 @@ fn read_type(line: &[u8], number: usize, previous: Option<&TypeRecord>) -> Res<T
     let Json::Arr(items) = field_list else {
         return malformed(format!("line {number}: 'fields' must be an array"));
     };
-    let mut stated = Vec::new();
-    let mut members: Vec<(Vec<u8>, Shape)> = Vec::new();
+    let mut members: Vec<RawField> = Vec::new();
     for item in items {
         let keys = ["align", "name", "offset", "size", "ty", "visibility"];
         let Some([align, field_name, offset, size, ty, field_visibility]) =
@@ -1300,75 +1453,182 @@ fn read_type(line: &[u8], number: usize, previous: Option<&TypeRecord>) -> Res<T
         let Some(field_name) = string(field_name).filter(|n| is_ident(n)) else {
             return malformed(format!("line {number}: invalid field name"));
         };
-        if members
-            .iter()
-            .any(|(seen, _)| seen.as_slice() == field_name)
-        {
+        if members.iter().any(|seen| seen.name == field_name) {
             return malformed(format!("line {number}: repeated field name"));
         }
-        match string(field_visibility) {
-            Some(b"pub") => {}
-            Some(b"priv") => {
-                return semantic(format!(
-                    "line {number}: transparent shapes have no private fields"
-                ))
-            }
+        let private = match string(field_visibility) {
+            Some(b"pub") => false,
+            Some(b"priv") => true,
             _ => return malformed(format!("line {number}: invalid field visibility")),
-        }
+        };
         let Some(ty) = nonempty_string(ty) else {
             return malformed(format!(
                 "line {number}: field type must be a non-empty string"
             ));
         };
-        members.push((field_name.to_vec(), Shape::parse(ty, false)?));
-        stated.push((align, offset, size));
+        members.push(RawField {
+            name: field_name.to_vec(),
+            private,
+            ty: ty.to_vec(),
+            stated: [align, offset, size],
+        });
     }
-    let Some([layout_align, layout_size]) = fields(layout, &["align", "size"])
+    let Some(layout) = fields(layout, &["align", "size"])
         .and_then(|values| <[&Json; 2]>::try_from(values).ok())
         .and_then(|[a, s]| Some([int(a)?, int(s)?]))
     else {
         return malformed(format!("line {number}: invalid layout"));
     };
-    let shape = Shape::Record {
-        union,
+    Ok(RawType {
+        number,
+        name: name.to_vec(),
+        shape: shape.to_vec(),
+        copy: *copy,
+        allow_drop: *allow_drop,
         fields: members,
-    };
-    let Some(computed) = shape.layout() else {
-        return semantic(format!("line {number}: shape has no target layout"));
-    };
-    let Shape::Record {
-        fields: members, ..
-    } = &shape
-    else {
-        unreachable!()
-    };
-    let agrees =
-        computed.align == layout_align
-            && computed.size == layout_size
-            && members.iter().zip(&stated).enumerate().all(
-                |(i, ((_, ty), (align, offset, size)))| {
+        layout,
+    })
+}
+
+impl RawType {
+    /// Resolve against the classes known so far; `Ok(None)` waits for a
+    /// class of this module that is not resolved yet.
+    fn resolve(&self, classes: &Classes) -> Res<Option<TypeRecord>> {
+        let number = self.number;
+        let class = self.shape == b"class";
+        let mut members = Vec::new();
+        for RawField {
+            name, private, ty, ..
+        } in &self.fields
+        {
+            if *private && !class {
+                return semantic(format!(
+                    "line {number}: transparent shapes have no private fields"
+                ));
+            }
+            let Some(ty) = Shape::parse(ty, false, classes)? else {
+                return Ok(None);
+            };
+            members.push((name.clone(), ty, *private));
+        }
+        let all_copy = members.iter().all(|(_, ty, _)| ty.copy());
+        let shape = if class {
+            if self.copy && !all_copy {
+                return semantic(format!("line {number}: a Copy class needs Copy fields"));
+            }
+            let mut identity = classes.module.clone();
+            identity.extend_from_slice(b"::");
+            identity.extend_from_slice(&self.name);
+            Shape::Class(std::rc::Rc::new(Class {
+                identity,
+                fields: members,
+                copy: self.copy,
+            }))
+        } else {
+            if self.copy != all_copy {
+                return semantic(format!(
+                    "line {number}: a transparent shape is Copy exactly when its fields are"
+                ));
+            }
+            Shape::Record {
+                union: self.shape == b"union",
+                fields: members.into_iter().map(|(n, t, _)| (n, t)).collect(),
+            }
+        };
+        let Some(computed) = shape.layout() else {
+            return semantic(format!("line {number}: shape has no target layout"));
+        };
+        let types: Vec<&Shape> = match &shape {
+            Shape::Record { fields, .. } => fields.iter().map(|(_, t)| t).collect(),
+            Shape::Class(class) => class.fields.iter().map(|(_, t, _)| t).collect(),
+            Shape::Scalar(_) => unreachable!(),
+        };
+        let agrees = computed.align == self.layout[0]
+            && computed.size == self.layout[1]
+            && types.iter().zip(&self.fields).enumerate().all(
+                |(
+                    i,
+                    (
+                        ty,
+                        RawField {
+                            stated: [align, offset, size],
+                            ..
+                        },
+                    ),
+                )| {
                     ty.layout()
                         .is_some_and(|field| field.align == *align && field.size == *size)
                         && computed.offsets[i] == *offset
                 },
             );
-    if !agrees {
-        return semantic(format!(
-            "line {number}: stated layout differs from the target layout"
-        ));
+        if !agrees {
+            return semantic(format!(
+                "line {number}: stated layout differs from the target layout"
+            ));
+        }
+        if !self.allow_drop {
+            return semantic(format!(
+                "line {number}: aggregate-v1 types hold no linear obligations"
+            ));
+        }
+        Ok(Some(TypeRecord {
+            name: self.name.clone(),
+            shape,
+        }))
     }
-    if !copy || !allow_drop {
-        return semantic(format!(
-            "line {number}: scalar shapes are Copy and droppable"
-        ));
-    }
-    Ok(TypeRecord {
-        name: name.to_vec(),
-        shape,
-    })
 }
 
-fn read_export(line: &[u8], number: usize, format: i64, previous: Option<&Export>) -> Res<Export> {
+impl Interface {
+    /// Resolve the type records in dependency order; what never resolves
+    /// names a missing class or contains itself.
+    fn resolve(&mut self, raw: Vec<RawType>) -> Res<Classes> {
+        let mut classes = Classes {
+            module: self.module.clone(),
+            known: std::collections::BTreeMap::new(),
+        };
+        let mut records: Vec<Option<TypeRecord>> = raw.iter().map(|_| None).collect();
+        loop {
+            let mut progress = false;
+            let mut waiting = None;
+            for (slot, raw) in records.iter_mut().zip(&raw) {
+                if slot.is_some() {
+                    continue;
+                }
+                match raw.resolve(&classes)? {
+                    Some(record) => {
+                        if let Shape::Class(class) = &record.shape {
+                            classes
+                                .known
+                                .insert(class.identity.clone(), record.shape.clone());
+                        }
+                        *slot = Some(record);
+                        progress = true;
+                    }
+                    None => waiting = waiting.or(Some(raw.number)),
+                }
+            }
+            match waiting {
+                None => break,
+                Some(number) if !progress => {
+                    return semantic(format!(
+                        "line {number}: names a missing class or contains itself"
+                    ))
+                }
+                Some(_) => {}
+            }
+        }
+        self.types = records.into_iter().map(|r| r.expect("resolved")).collect();
+        Ok(classes)
+    }
+}
+
+fn read_export(
+    line: &[u8],
+    number: usize,
+    format: i64,
+    previous: Option<&Export>,
+    classes: &Classes,
+) -> Res<Export> {
     if line.is_empty() {
         return malformed(format!("line {number}: empty line"));
     }
@@ -1450,9 +1710,9 @@ fn read_export(line: &[u8], number: usize, format: i64, previous: Option<&Export
     let (params, ret) = if format == 2 {
         let params = params
             .iter()
-            .map(|param| Shape::parse(param, false))
+            .map(|param| Shape::parse_known(param, false, classes))
             .collect::<Res<Vec<_>>>()?;
-        (params, Shape::parse(ret, true)?)
+        (params, Shape::parse_known(ret, true, classes)?)
     } else {
         let Some(params) = params
             .iter()
@@ -1665,17 +1925,24 @@ fn named_or_scalar(ty: &Ty, allow_void: bool) -> bool {
         || matches!(ty, Ty::Resource(_, capabilities) if capabilities.is_empty())
 }
 
-/// Only transparent record / union shapes over scalars and other such shapes
-/// can be summarized by the first aggregate-v1 slice.
+/// Transparent record / union shapes and classes without capabilities,
+/// destructor or tag table, over scalars and other such types, are the
+/// aggregate-v1 slices Stage 0 summarizes. A class may keep private fields
+/// and declare unconditional Copy.
 fn plain_declaration(declaration: &TypeDecl) -> bool {
-    matches!(declaration.kind, DeclKind::Struct | DeclKind::Union)
+    let class = declaration.kind == DeclKind::Class;
+    (class || matches!(declaration.kind, DeclKind::Struct | DeclKind::Union))
         && declaration.generics.is_empty()
         && declaration.destructor.is_none()
-        && declaration.copy.is_none()
+        && declaration
+            .copy
+            .as_ref()
+            .is_none_or(|copy| class && copy.conditions.is_empty())
         && declaration.invariant.is_none()
         && declaration.patterns.is_none()
         && declaration.fields.iter().all(|field| {
-            field.visibility == FieldVisibility::Public
+            (field.visibility == FieldVisibility::Public
+                || class && field.visibility == FieldVisibility::Private)
                 && !field.embedded
                 && named_or_scalar(&field.ty, false)
         })
@@ -1715,12 +1982,16 @@ fn aggregate_scope(program: &Program) -> Result<(), Diagnostic> {
     Ok(())
 }
 
-/// Checked declarations of this module by qualified name.
-struct Shapes<'p>(std::collections::BTreeMap<&'p str, &'p TypeDecl>);
+/// Checked declarations of this module by qualified name, and the
+/// canonical module identity that prefixes class identities.
+struct Shapes<'p> {
+    declarations: std::collections::BTreeMap<&'p str, &'p TypeDecl>,
+    module: &'p [u8],
+}
 
 impl Shapes<'_> {
     fn declaration(&self, name: &str, depth: usize) -> Option<Shape> {
-        let declaration = self.0.get(name)?;
+        let declaration = self.declarations.get(name)?;
         if depth > SHAPE_DEPTH {
             return None;
         }
@@ -1734,12 +2005,26 @@ impl Shapes<'_> {
                     }
                     ty => Shape::Scalar(Scalar::from_ty(ty, false)?),
                 };
-                Some((field.name.as_bytes().to_vec(), ty))
+                Some((
+                    field.name.as_bytes().to_vec(),
+                    ty,
+                    field.visibility == FieldVisibility::Private,
+                ))
             })
             .collect::<Option<Vec<_>>>()?;
+        if declaration.kind == DeclKind::Class {
+            let mut identity = self.module.to_vec();
+            identity.extend_from_slice(b"::");
+            identity.extend_from_slice(last_segment(name).as_bytes());
+            return Some(Shape::Class(std::rc::Rc::new(Class {
+                identity,
+                fields,
+                copy: declaration.copy.is_some(),
+            })));
+        }
         Some(Shape::Record {
             union: declaration.kind == DeclKind::Union,
-            fields,
+            fields: fields.into_iter().map(|(n, t, _)| (n, t)).collect(),
         })
     }
 
@@ -1751,7 +2036,7 @@ impl Shapes<'_> {
         let Ty::Record(record) = ty else {
             return None;
         };
-        if record.nominal.is_some()
+        if record.nominal.as_ref().is_some_and(|n| !n.args.is_empty())
             || record.parameter.is_some()
             || record.invariant.is_some()
             || record.destructor.is_some()
@@ -1759,7 +2044,12 @@ impl Shapes<'_> {
             return None;
         }
         let shape = self.declaration(&record.name, 0)?;
-        (shape.layout().as_ref() == Some(&record.layout)).then_some(shape)
+        let agrees = matches!(shape, Shape::Class(_)) == record.nominal.is_some()
+            && shape.layout().as_ref() == Some(&record.layout)
+            && shape.copy() == record.copyable
+            && record.droppable
+            && !record.has_linear;
+        agrees.then_some(shape)
     }
 
     /// After checking, every body may use only scalars and shapes, locals,
@@ -1864,14 +2154,15 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
     let (functions, checked) =
         crate::project::check_module_source(source, &module_path, aggregate_scope)
             .map_err(classify)?;
-    let shapes = Shapes(
-        checked
+    let shapes = Shapes {
+        declarations: checked
             .program
             .types
             .iter()
             .map(|declaration| (declaration.name.as_str(), declaration))
             .collect(),
-    );
+        module: &bundle.module,
+    };
     let mut types = Vec::new();
     for declaration in &checked.program.types {
         let Some(shape) = shapes.declaration(&declaration.name, 0) else {
@@ -1925,6 +2216,28 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
     }
     types.sort_by(|a, b| a.name.cmp(&b.name));
     exports.sort_by(|a, b| a.name.cmp(&b.name));
+    // A reader resolves every class against the exported type records, so
+    // a private class must not leak into the public interface.
+    let exported: Vec<&Shape> = types.iter().map(|t| &t.shape).collect();
+    let mut reachable = Vec::new();
+    for record in &types {
+        record.shape.classes_inside(&mut reachable);
+    }
+    for export in &exports {
+        for ty in export.params.iter().chain([&export.ret]) {
+            ty.classes_of(&mut reachable);
+        }
+    }
+    if let Some(class) = reachable.iter().find(|class| {
+        !exported
+            .iter()
+            .any(|t| matches!(t, Shape::Class(c) if c.identity == class.identity))
+    }) {
+        return unsupported(format!(
+            "private class '{}' appears in the public interface",
+            String::from_utf8_lossy(&class.identity)
+        ));
+    }
     let interface = Interface {
         package: bundle.package.clone(),
         module: bundle.module.clone(),
@@ -2013,20 +2326,40 @@ mod tests {
 
     #[test]
     fn shapes_round_trip_and_classify_out_of_scope_types() {
+        let point = Shape::Class(std::rc::Rc::new(Class {
+            identity: b"root::geo::Point".to_vec(),
+            fields: vec![(b"x".to_vec(), Shape::Scalar(Scalar::I32), true)],
+            copy: false,
+        }));
+        let classes = Classes {
+            module: b"root::geo".to_vec(),
+            known: [(b"root::geo::Point".to_vec(), point.clone())].into(),
+        };
+        let parse = |text: &[u8], allow_void| Shape::parse(text, allow_void, &classes);
         for text in [
             &b"i32"[..],
             b"{}",
             b"{x:i32,y:u8}",
             b"union{a:u32,b:{c:bool}}",
+            b"root::geo::Point",
+            b"{p:root::geo::Point,q:bool}",
         ] {
-            let shape = Shape::parse(text, false).unwrap();
+            let shape = parse(text, false).unwrap().unwrap();
             assert_eq!(shape.text(), text);
         }
+        assert!(!parse(b"{p:root::geo::Point}", false)
+            .unwrap()
+            .unwrap()
+            .copy());
+        assert!(parse(b"{p:i32}", false).unwrap().unwrap().copy());
         assert_eq!(
-            Shape::parse(b"void", true).unwrap(),
+            parse(b"void", true).unwrap().unwrap(),
             Shape::Scalar(Scalar::Void)
         );
-        let layout = Shape::parse(b"{x:u8,y:usize}", false)
+        // A class of this module without a record yet waits for resolution.
+        assert!(parse(b"{a:root::geo::Line}", false).unwrap().is_none());
+        let layout = parse(b"{x:u8,y:usize}", false)
+            .unwrap()
             .unwrap()
             .layout()
             .unwrap();
@@ -2038,13 +2371,16 @@ mod tests {
             (&b"&i32"[..], Rejection::Unsupported),
             (b"Option<i32>", Rejection::Unsupported),
             (b"root::main::C", Rejection::Unsupported),
+            (b"root::geo::Point +Live", Rejection::Unsupported),
+            (b"root::geo::inner::C", Rejection::Unsupported),
             (b"void", Rejection::Unsupported),
             (b"{x:i32", Rejection::Malformed),
             (b"{x:i32,x:u8}", Rejection::Malformed),
             (b"{x:i32} ", Rejection::Malformed),
+            (b"root::", Rejection::Malformed),
             (b"", Rejection::Malformed),
         ] {
-            let failure = Shape::parse(text, false).unwrap_err();
+            let failure = parse(text, false).unwrap_err();
             assert_eq!(failure.kind, kind, "{}", String::from_utf8_lossy(text));
         }
     }
