@@ -95,7 +95,7 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
 - **`"resource-v1"` 的确定性判定条件**（完全由导出记录决定，确保 F0 与 Stage 0 逐字节一致）：当且仅当以下任一条件成立时必须使用 `["aggregate-v1","resource-v1","scalar-v1"]`，否则使用 `["aggregate-v1","scalar-v1"]`：
   - 任一导出 `type` 记录的 `capabilities` 非空或 `destructor` 非 `null`；
   - 任一导出 `fn` 记录的 `ownership` 或 `borrows` 非空；
-  - 任一导出 `type` 或 `fn` 的规范类型表达式中包含引用（`&` / `&mut`）或能力修饰（`+` / `~`）。
+  - 任一导出 `type` 或 `fn` 的规范类型表达式中包含引用（`&` / `&mut`，含 `&[u8]`）或能力修饰（`+` / `~`）。（注：v2 中 `&[u8]` 计入 `resource-v1`，与 v1 标量子集的划分相互独立，由导出记录本身确定性判定。）
 - 阶段 1 遇到 `"generic-v1"` 或未知特性一律报 `unsupported_feature`（`E0002`），不得静默忽略。
 - 词法与规范化约束完全沿用 v1：UTF-8 无 BOM、单 LF 结尾、ASCII 严格递增键序、无重复键、无多余/可选字段、精确十进制整数文法与可打印 ASCII 唯一转义。
 
@@ -115,7 +115,7 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
   - 透明结构形状：`"{<f0>:<T0>,<f1>:<T1>,...}"`（保持字段声明顺序，逗号与冒号前后无空格）；
   - 透明裸 union 形状：`"union{<f0>:<T0>,<f1>:<T1>,...}"`（保持字段声明顺序）。
   （公开的 `pub type` 声明仍输出独立 `type` 记录，供名称解析与目标布局核对。）
-- **阶段 1 显式拒绝的超出范围类型（双端均报 `unsupported_feature` / `E0002`）**：`&[T]` / `&mut [T]`（`T != u8`）、`Block<A>`、`Arena<@r>`、`ArenaHandle<@r>`、区域品牌参数 `<@r>`、自定义分配器 `Vec<T, A>`、导出泛型模板及未来带来源记录（B12）。
+- **阶段 1 显式拒绝的超出范围类型（双端均报 `unsupported_feature` / `E0002`）**：`&[T]` / `&mut [T]`（`T != u8`）、借用形参后置能力 `~> +A ~B`（§3.5）、`Block<A>`、`Arena<@r>`、`ArenaHandle<@r>`、区域品牌参数 `<@r>`、自定义分配器 `Vec<T, A>`、导出泛型模板及未来带来源记录（B12）。
 
 ### 3. `type` 记录格式（ASCII 键序）
 
@@ -132,7 +132,7 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
 | 7 | `layout` | `{"align": int, "size": int}` | 当前 `target` 下的整体对齐与字节大小（与 C11 静态断言一致） |
 | 8 | `name` | `str` | 公开类型名（名义 `class` 的定义身份绑定到 `header.module + "::" + name`） |
 | 9 | `shape` | `"class"\|"record"\|"union"` | 区分名义类（`"class"`）、透明结构形状（`"record"`）与透明裸 union 形状（`"union"`） |
-| 10 | `tag` | `null \| {"field": str, "members": [{"name": str, "payload_field": str\|null, "tag_value": int}]}` | 有限标签类的公开匹配表，按成员声明顺序编码；无载荷成员的 `payload_field` 为 `null`；非空 `payload_field` 为 `fields[]` 中的字段名，其在 `fields[]` 中的 `0`-based 序号对应下节 `Step.variant.payload`。非有限标签类型为 `null` |
+| 10 | `tag` | `null \| {"field": str, "members": [{"member": str, "name": str\|null, "tag_value": int}], "payload": str}` | 有限标签类的标签与匹配表（键按 ASCII 序 `field` / `members` / `payload`）：`field` 为整数标签字段名、`payload` 为 union 载荷字段名（两者均为 `fields[]` 中的字段名，其 `0`-based 序号分别对应下节 `Step.variant.tag` 与 `Step.variant.payload`）；`members` 按 `invariant` 分支顺序排列，每项的 `member` 为 `payload` union 的成员名、`tag_value` 为对应整数标签值、`name` 为 `pub match` 公开成员名（仅具 `invariant` 而无 `pub match` 映射时为 `null`，仅供布局与清理核对、不授予调用方公开匹配权）。非有限标签类型为 `null` |
 | 11 | `visibility` | `"pub"` | 公开可见性 |
 
 ### 4. `fn` 记录 v2 扩展：全/部分核销、256 叶路径与借用来源
@@ -152,7 +152,7 @@ v2 `fn` 记录在 v1 的 9 个字段基础上增加 `borrows`（共 10 个必填
   - 具名字段步（`fields[]` 的 `0`-based 声明序号）：`{"i": int, "k": "field"}`
   - 可选载荷步：`{"k": "some"}`
   - 堆载荷步：`{"k": "heap"}`
-  - 有限标签变体成员步：`{"k": "variant", "member": int, "payload": int, "tag": int, "value": int}`，其中 `tag` / `payload` 为 `fields[]` 的 `0`-based 序号，`member` 为 `tag.members[]` 序号，`value` 为有符号十进制整数（匹配 Stage 0 `i128`，取值范围受标签字段类型约束）。Stage 0 解释器专用的 `Step::Element` 绝不进入接口文件。
+  - 有限标签变体成员步：`{"k": "variant", "member": int, "payload": int, "tag": int, "value": int}`，其中 `tag` / `payload` 为 `fields[]` 的 `0`-based 序号（对应 `tag.field` / `tag.payload`），`member` 为 `payload` union 形状中的 `0`-based 成员声明序号（与 Stage 0 `Step::Variant.member` 一致），`value` 为有符号十进制整数（匹配 Stage 0 `i128`，取值范围受标签字段类型约束）。Stage 0 解释器专用的 `Step::Element` 绝不进入接口文件。
   - **为 D074（[#257](https://github.com/akemimadoka/Cappu/pull/257)）预留的路径步**：预留末尾步 `{"k": "elements"}`（对应借用容器元素池 `q[*]`），在 D074 采纳前的阶段 1 双端一律报 `unsupported_feature`（`E0002`），避免将来扩展破坏现有步类型编码。
 - **归宿 `Dest` 编码**（对齐 Stage 0 `ownership::Destination`）：
   - 直接返回叶：`{"kind": "return", "path": [Step...]}`
