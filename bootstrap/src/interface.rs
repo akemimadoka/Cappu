@@ -3649,8 +3649,8 @@ fn owned_by(module: &[u8], identity: &[u8]) -> bool {
 }
 
 /// Source declarations of a dependency interface for an EMIT stub, in the
-/// supported slice: its concepts, transparent shapes and classes without tag
-/// tables whose fields stay in the dependency. Other public names are
+/// supported slice: its concepts, transparent shapes and classes (with their
+/// tag tables) whose fields stay in the dependency. Other public names are
 /// deferred: using them is outside the slice rather than absent.
 fn stub_source(dependency: &Interface) -> crate::project::Stub {
     fn ty(shape: &Shape, module: &[u8], aliases: &mut String, next: &mut usize) -> Option<String> {
@@ -3713,13 +3713,37 @@ fn stub_source(dependency: &Interface) -> crate::project::Stub {
                 let open = if *union { "union { " } else { "{ " };
                 Some(format!("pub type {name} = {open}{} }};\n", body.join(", ")))
             }
-            Shape::Class(class) if class.tag.is_none() => {
+            Shape::Class(class) => {
                 let mut members = Vec::new();
                 for (field, shape, private) in &class.fields {
                     let visibility = if *private { "priv" } else { "pub" };
                     let field = String::from_utf8_lossy(field);
                     let shape = ty(shape, module, &mut aliases, &mut next)?;
                     members.push(format!("{visibility} {field}: {shape}"));
+                }
+                // A tag table restates its §2.6 invariant, cases in table
+                // order, and the public match names when it has them.
+                if let Some(tag) = &class.tag {
+                    let (field, payload) = (
+                        String::from_utf8_lossy(&tag.field),
+                        String::from_utf8_lossy(&tag.payload),
+                    );
+                    let cases = (tag.members.iter())
+                        .map(|(member, _, value)| {
+                            let member = String::from_utf8_lossy(member);
+                            format!("(self.{field} == {value} && active(self.{payload}.{member}))")
+                        })
+                        .collect::<Vec<_>>();
+                    members.push(format!("invariant({})", cases.join(" || ")));
+                    let names = (tag.members.iter())
+                        .map(|(member, public, _)| {
+                            let public = String::from_utf8_lossy(public.as_ref()?);
+                            Some(format!("{public}: {}", String::from_utf8_lossy(member)))
+                        })
+                        .collect::<Option<Vec<_>>>();
+                    if let Some(names) = names {
+                        members.push(format!("pub match {{ {} }}", names.join(", ")));
+                    }
                 }
                 if class.copy {
                     members.push("pub copy".to_owned());
