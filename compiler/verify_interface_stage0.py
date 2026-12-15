@@ -474,6 +474,7 @@ EMIT_DEP = (
     "type U = union { a: i32, b: u32 };\npub fn g() -> i32 { return 1; }\n"
     "pub fn set(c: &mut C, v: i32) { c.v = v; }\n"
     "pub fn at(c: &C) -> &i32 ensures borrows { return <- c.v; } { return &c.v; }\n"
+    "pub fn pick(a: &C, b: &mut C) -> &i32 ensures borrows { return <- b.v; } { return &b.v; }\n"
     "pub fn keep(t: Ticket +Live) -> Ticket +Live { return t; }\n"
 )
 ROOT_DEP = ("root", "root", "root::dep")
@@ -496,7 +497,13 @@ FOREIGN_EMITS = (
      "import root::dep as d;\npub fn f(c: &mut d::C) -> i32 { d::set(c, d::g()); return c.v; }\n",
      ['"params":["&mut root::dep::C"]', '"writes":[{"kind":"default"}]']),
     ("emit-foreign-call-borrows", ROOT_DEP,
-     "import root::dep as d;\npub fn f(c: &d::C) -> i32 { return *d::at(c); }\n", "unsupported_feature"),
+     "import root::dep as d;\npub fn f(c: &d::C) -> i32 { return *d::at(c); }\n"
+     "pub fn g(a: &d::C, b: &mut d::C) -> &i32 ensures borrows { return <- b.v; } { return d::pick(a, b); }\n",
+     ['"borrows":[{"kind":"shared","param":1,"source_path":[{"i":0,"k":"field"}]}]']),
+    ("emit-foreign-call-wrong-source", ROOT_DEP,
+     "import root::dep as d;\n"
+     "pub fn g(a: &d::C, b: &mut d::C) -> &i32 ensures borrows { return <- a.v; } { return d::pick(a, b); }\n",
+     "semantic_mismatch"),
     ("emit-foreign-call-ownership", ROOT_DEP,
      "import root::dep as d;\npub fn f(t: d::Ticket +d::Live) -> d::Ticket +d::Live { return d::keep(t); }\n",
      "unsupported_feature"),

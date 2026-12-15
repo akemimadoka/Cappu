@@ -3651,7 +3651,7 @@ fn owned_by(module: &[u8], identity: &[u8]) -> bool {
 /// Source declarations of a dependency interface for an EMIT stub, in the
 /// supported slice: its concepts, transparent shapes and classes (with their
 /// tag tables) whose fields stay in the dependency, and its functions without
-/// summaries. Other public names are deferred: using them is outside the
+/// ownership summaries. Other public names are deferred: using them is outside the
 /// slice rather than absent.
 fn stub_source(dependency: &Interface) -> crate::project::Stub {
     fn ty(shape: &Shape, module: &[u8], aliases: &mut String, next: &mut usize) -> Option<String> {
@@ -3768,15 +3768,41 @@ fn stub_source(dependency: &Interface) -> crate::project::Stub {
             }
         }
     }
-    // A function without ownership or borrow summaries is stated by its
-    // signature alone; its stub body never returns, so it checks for any
-    // result. Functions with summaries are deferred.
+    /// The field names along a borrow source path, from the parameter's
+    /// shape: `.a.b`.
+    fn source(mut shape: &Shape, path: &[usize]) -> Option<String> {
+        let mut text = String::new();
+        for &index in path {
+            while let Shape::Ref(inner) | Shape::MutRef(inner) | Shape::Capped(inner, _) = shape {
+                shape = inner;
+            }
+            let (name, next) = match shape {
+                Shape::Record { fields, .. } => fields.get(index).map(|(n, s)| (n, s))?,
+                Shape::Class(class) => class.fields.get(index).map(|(n, s, _)| (n, s))?,
+                _ => return None,
+            };
+            text.push('.');
+            text.push_str(&String::from_utf8_lossy(name));
+            shape = next;
+        }
+        Some(text)
+    }
+    // A function without ownership summaries is stated by its signature and
+    // borrow source; its stub body never returns, so it checks for any
+    // result. Functions with ownership summaries are deferred.
     for export in &dependency.exports {
         let name = String::from_utf8_lossy(&export.name).into_owned();
         let mut aliases = String::new();
         let declaration = (|| {
-            if !export.ownership.is_empty() || !export.borrows.is_empty() {
+            if !export.ownership.is_empty() {
                 return None;
+            }
+            let mut ensures = String::new();
+            for borrow in &export.borrows {
+                if let Borrow::Param { param, path, .. } = borrow {
+                    let path = source(export.params.get(*param)?, path)?;
+                    ensures.push_str(&format!(" ensures borrows {{ return <- p{param}{path}; }}"));
+                }
             }
             let mut params = Vec::new();
             for (index, shape) in export.params.iter().enumerate() {
@@ -3790,7 +3816,7 @@ fn stub_source(dependency: &Interface) -> crate::project::Stub {
                 _ => format!(" -> {}", ty(&export.ret, module, &mut aliases, &mut next)?),
             };
             Some(format!(
-                "pub fn {name}({}){ret} {{ while true {{ }} }}\n",
+                "pub fn {name}({}){ret}{ensures} {{ while true {{ }} }}\n",
                 params.join(", ")
             ))
         })();
