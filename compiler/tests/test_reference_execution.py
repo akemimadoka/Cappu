@@ -13,7 +13,7 @@ from compiler import verify_resource_reference as reference
 class ReferenceExecution(unittest.TestCase):
     def test_frozen_matrix_and_reference_boundary(self):
         data = json.loads(v.FIXTURES.read_text(encoding='utf-8'))
-        self.assertEqual(len(v.validate(data)), 23)
+        self.assertEqual(len(v.validate(data)), 28)
         for change in [lambda d: d['cases'].pop(),
                        lambda d: d.update(scope='f0-verified'),
                        lambda d: d.update(range='C5100-C5199'),
@@ -24,6 +24,8 @@ class ReferenceExecution(unittest.TestCase):
                        lambda d: d['cases'][11]['expected'].update(code='E2001'),
                        lambda d: d['cases'][20]['expected'].update(code='E4010'),
                        lambda d: d['cases'][16]['expected'].update(value=4320),
+                       lambda d: d['cases'][23]['expected'].update(consumed=[0, 1]),
+                       lambda d: d['cases'][27]['expected'].update(code='E3001'),
                        lambda d: d['cases'][5]['expected']['issued'][0].update(id=False),
                        lambda d: d['cases'][5].update(bindings={})]:
             bad = copy.deepcopy(data)
@@ -35,7 +37,7 @@ class ReferenceExecution(unittest.TestCase):
         cases = v.fixtures()
         returned = [c for c in cases if c['expected']['status'] == 'returned']
         self.assertEqual([c['expected']['value'] for c in returned],
-                         [10, 7, 49, 23, 55, 3, 6, 15, 52, 1234, 10, 246, 1564, 4321, 17, 334])
+                         [10, 7, 49, 23, 55, 3, 6, 15, 52, 1234, 10, 246, 1564, 4321, 17, 334, 9, 1020, 71])
         for case in returned:
             output = json.dumps(case['expected'])
             trace = ''.join(f'observe[{n}]\n' for n in case['events'])
@@ -48,15 +50,15 @@ class ReferenceExecution(unittest.TestCase):
         for trace in ['observe[2]\nobserve[1]\nobserve[3]\nobserve[4]\n', 'observe[1]\nobserve[2]\nobserve[3]\n']:
             with self.assertRaises(ValueError):
                 v.check(case, json.dumps(case['expected']), trace)
-        case = cases[5]
-        for change in [lambda e: e.update(consumed=[]),
-                       lambda e: e['issued'][0].update(id=1),
-                       lambda e: e['capabilities_consumed'].pop(),
-                       lambda e: e.update(choices_used=True)]:
-            bad = copy.deepcopy(case['expected'])
-            change(bad)
-            with self.assertRaises(ValueError):
-                v.check(case, json.dumps(bad), '')
+        for case in (cases[5], cases[23], cases[25]):
+            for change in [lambda e: e.update(consumed=[]),
+                           lambda e: e['issued'][0].update(id=1),
+                           lambda e: e['capabilities_consumed'].pop(),
+                           lambda e: e.update(choices_used=True)]:
+                bad = copy.deepcopy(case['expected'])
+                change(bad)
+                with self.assertRaises(ValueError):
+                    v.check(case, json.dumps(bad), '')
 
     def test_trap_is_located_and_produces_no_value(self):
         traps = [c for c in v.fixtures() if c['expected']['status'] == 'trapped']

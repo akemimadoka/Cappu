@@ -376,6 +376,174 @@
         "status": "rejected",
         "code": "E2007"
       }
+    },
+    {
+      "id": "C5123",
+      "name": "shared-view-reads-linear-elements",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn main()->usize{let mut v=vec_new::<Slot>();match vec_try_push(&mut v,Slot{n:4,t:issue()}){Some(x)=>{release(x.t);},None=>{}};match vec_try_push(&mut v,Slot{n:5,t:issue()}){Some(x)=>{release(x.t);},None=>{}};let s=vec_as_slice(&v);let a=slice_get(s,0).n+slice_get(s,1).n;while let Some(x)=vec_pop(&mut v){release(x.t);}vec_into_empty(v);return a;}",
+      "source_sha256": "068f86a8da4371fbdcbed992cc4519b028f7822681384ded04abbbb6a0ac6f8f",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 9,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          1,
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 1,
+            "capability": "Live"
+          },
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5124",
+      "name": "exclusive-view-updates-linear-elements",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn bump(s:&mut [Slot]){let mut i=0usize;while i<slice_len(s){let r=slice_get_mut(s,i);r.n=r.n*10;i=i+1;}} fn main()->usize{let mut v=vec_new::<Slot>();match vec_try_push(&mut v,Slot{n:1,t:issue()}){Some(x)=>{release(x.t);},None=>{}};match vec_try_push(&mut v,Slot{n:2,t:issue()}){Some(x)=>{release(x.t);},None=>{}};bump(vec_as_mut_slice(&mut v));let s=vec_as_slice(&v);let a=slice_get(s,0).n*100+slice_get(s,1).n;while let Some(x)=vec_pop(&mut v){release(x.t);}vec_into_empty(v);return a;}",
+      "source_sha256": "41cb8dfda60e2be7f8e457980d34b836d990bc257340576b525735bbb93788c9",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 1020,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          1,
+          0
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 1,
+            "capability": "Live"
+          },
+          {
+            "resource": 0,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5125",
+      "name": "replace-linear-element-through-view",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn main()->usize{let mut v=vec_new::<Slot>();match vec_try_push(&mut v,Slot{n:1,t:issue()}){Some(x)=>{release(x.t);},None=>{}};let s=vec_as_mut_slice(&mut v);let r=slice_get_mut(s,0);let old=replace(r,Slot{n:7,t:issue()});release(old.t);let a=slice_get(vec_as_slice(&v),0).n*10+old.n;while let Some(x)=vec_pop(&mut v){release(x.t);}vec_into_empty(v);return a;}",
+      "source_sha256": "981136a56d1f39b464d95a3cc0f3144e069876ab9573685ad3764b4ed9d1aa71",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "returned",
+        "value": 71,
+        "issued": [
+          {
+            "id": 0,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          },
+          {
+            "id": 1,
+            "type": "Ticket",
+            "capabilities": [
+              "Live"
+            ]
+          }
+        ],
+        "consumed": [
+          0,
+          1
+        ],
+        "capabilities_consumed": [
+          {
+            "resource": 0,
+            "capability": "Live"
+          },
+          {
+            "resource": 1,
+            "capability": "Live"
+          }
+        ],
+        "choices_used": 0
+      }
+    },
+    {
+      "id": "C5126",
+      "name": "overwrite-linear-element-through-view",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn main()->usize{let mut v=vec_new::<Slot>();match vec_try_push(&mut v,Slot{n:1,t:issue()}){Some(x)=>{release(x.t);},None=>{}};let s=vec_as_mut_slice(&mut v);let r=slice_get_mut(s,0);*r=Slot{n:7,t:issue()};while let Some(x)=vec_pop(&mut v){release(x.t);}vec_into_empty(v);return 0;}",
+      "source_sha256": "609691417aad04381e640b55941185a0121e0f6aba192d890cf0c33b4f506cf6",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3002"
+      }
+    },
+    {
+      "id": "C5127",
+      "name": "move-linear-element-out-of-shared-view",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn main()->usize{let mut v=vec_new::<Slot>();match vec_try_push(&mut v,Slot{n:1,t:issue()}){Some(x)=>{release(x.t);},None=>{}};let s=vec_as_slice(&v);let x=*slice_get(s,0);release(x.t);while let Some(x)=vec_pop(&mut v){release(x.t);}vec_into_empty(v);return 0;}",
+      "source_sha256": "65098a24b5456ca1876dfe98ccb44a9f6a9296d4af0703a268b068242b405348",
+      "bindings": {
+        "issue": "issue",
+        "release": "consume"
+      },
+      "events": [],
+      "expected": {
+        "status": "rejected",
+        "code": "E3005"
+      }
     }
   ]
 }

@@ -7,7 +7,9 @@ borrows, shared reads of embedded subobjects, Copy updates of a linear host,
 observable call order, a Trap with a live reference, and three static
 rejections. C5114-C5122 add the B10 vector element view priors: shared /
 exclusive slices, subslices, swaps, Copy record fields through an element,
-a bounds Trap and two static rejections. Values, events and ledgers are written down before running.
+a bounds Trap and two static rejections. C5123-C5127 cover linear
+elements (L21): shared and exclusive views, replace through a view, and
+rejected overwrites and moves out of a shared view. Values, events and ledgers are written down before running.
 """
 import argparse
 import hashlib
@@ -22,16 +24,21 @@ from compiler.verify_lexer import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/execution.json'
-IDS = [f'C{i}' for i in range(5100, 5123)]
-COUNTS = {'returned': 16, 'trapped': 2, 'rejected': 5}
+IDS = [f'C{i}' for i in range(5100, 5128)]
+COUNTS = {'returned': 19, 'trapped': 2, 'rejected': 7}
 VALUES = {'C5100': 10, 'C5101': 7, 'C5102': 49, 'C5103': 23, 'C5104': 55,
           'C5105': 3, 'C5106': 6, 'C5107': 15, 'C5108': 52, 'C5109': 1234,
-          'C5114': 10, 'C5115': 246, 'C5116': 1564, 'C5117': 4321, 'C5118': 17, 'C5119': 334}
+          'C5114': 10, 'C5115': 246, 'C5116': 1564, 'C5117': 4321, 'C5118': 17, 'C5119': 334,
+          'C5123': 9, 'C5124': 1020, 'C5125': 71}
 EVENTS = {'C5109': [1, 2, 3, 4]}
 LEDGERS = {'C5105': [[{'id': 0, 'type': 'Ticket', 'capabilities': ['Live']}], [0],
-                     [{'resource': 0, 'capability': 'Live'}]]}
+                     [{'resource': 0, 'capability': 'Live'}]],
+           **{k: [[{'id': i, 'type': 'Ticket', 'capabilities': ['Live']} for i in (0, 1)], order,
+                  [{'resource': i, 'capability': 'Live'} for i in order]]
+              for k, order in (('C5123', [1, 0]), ('C5124', [1, 0]), ('C5125', [0, 1]))}}
 TRAPS = {'C5110': ('E4010', b'*p/d'), 'C5120': ('E4006', b'slice_get(s,2)')}
-REJECTIONS = {'C5111': 'E2007', 'C5112': 'E3002', 'C5113': 'E3001', 'C5121': 'E3006', 'C5122': 'E2007'}
+REJECTIONS = {'C5111': 'E2007', 'C5112': 'E3002', 'C5113': 'E3001', 'C5121': 'E3006', 'C5122': 'E2007',
+              'C5126': 'E3002', 'C5127': 'E3005'}
 
 
 def require(ok, message):
