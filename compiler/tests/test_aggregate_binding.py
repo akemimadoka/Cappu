@@ -19,7 +19,7 @@ def sample():
     data["f0"].update(name=token(b"main"), result_type=7)
     data["c0"]["binding"].update(expression=2, type_id=7, initializers={"start": 0, "count": 2})
     data["c0"]["expression"].update(kind=5, token={"Some": token(b"P", start)}, origin=token(b"P", start), arguments={"start": 0, "count": 2})
-    data["c0"]["type"].update(kind=1, fields={"start": 0, "count": 2}, projections={"start": 0, "count": 2}, size=8, alignment=4, copyable=True)
+    data["c0"]["ty"].update(kind=1, fields={"start": 0, "count": 2}, projections={"start": 0, "count": 2}, size=8, alignment=4, copyable=True)
     for i, (name, value, field, ty, offset) in enumerate([(b"y", b"2", 1, 4, 4), (b"x", b"1", 0, 1, 0)]):
         row = data[f"i{i}"]
         row["binding"].update(syntax=i, field=field, value=i)

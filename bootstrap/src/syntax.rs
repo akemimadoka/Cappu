@@ -1189,6 +1189,9 @@ struct Parser {
     match_ends: Vec<usize>,
     // Old `struct` / `union` declarations, for the D065 migration tool only.
     shape_decls: Vec<ShapeDecl>,
+    // true only for the D065 migration locator, which still reads the old
+    // declarations; every compiler entry rejects them (L99 ②).
+    legacy_shapes: bool,
     // One entry per open block: whether it is a match arm body, whose last
     // unterminated expression is the arm result.
     arm_blocks: Vec<bool>,
@@ -1340,8 +1343,9 @@ const CONTINUE: &[&str] = &[
 pub(crate) fn reserved(word: &str) -> bool {
     let reserved = [
         "class", "linear", "concept", "extern", "fn", "let", "return", "match", "Some", "None",
-        "void", "Option", "if", "else", "while", "for", "struct", "union", "enum", "state", "pure",
-        "ghost", "proof", "impl", "dyn", "mixin", "using", "mut", "pub", "unsafe", "true", "false",
+        "void", "Option", "if", "else", "while", "for", "struct", "union", "type", "enum", "state",
+        "pure", "ghost", "proof", "impl", "dyn", "mixin", "using", "mut", "pub", "unsafe", "true",
+        "false",
     ];
     reserved.contains(&word)
 }
@@ -2947,10 +2951,18 @@ impl Parser {
             if trusted {
                 self.at += 1;
             }
+            if (self.is("struct") || self.is("union")) && !self.legacy_shapes {
+                // D065 / L99 ②: the old declarations are gone.
+                let message = if self.is("union") {
+                    "`union` declarations were replaced by D065 shape aliases; write `type U = union { ... };`"
+                } else {
+                    "`struct` declarations were replaced by D065 shape aliases; write `type A = { ... };` for a transparent shape or `class A { ... }` for a nominal type"
+                };
+                return Err(Diagnostic::error("E0001", self.token().span, message));
+            }
             if self.is("struct") || self.is("union") || self.is("type") {
-                // D065: `type A = { ... };` and `type U = union { ... };`
-                // name the same transparent shapes as the old declarations,
-                // which stay accepted until the source migration.
+                // D065: `type A = { ... };` and `type U = union { ... };`.
+                // The old forms reach here only in the migration locator.
                 let alias = self.take("type");
                 let keyword = self.token().span.offset;
                 let (kind, name, generics) = if alias {
@@ -3349,6 +3361,7 @@ fn parse_with_scope(
         in_unsafe: false,
         match_ends: Vec::new(),
         shape_decls: Vec::new(),
+        legacy_shapes: false,
         arm_blocks: Vec::new(),
         strict_match: true,
         next_result: 0,
@@ -3383,6 +3396,7 @@ pub fn shape_declarations(source: &str, project: bool) -> Result<Vec<ShapeDecl>,
         in_unsafe: false,
         match_ends: Vec::new(),
         shape_decls: Vec::new(),
+        legacy_shapes: true,
         arm_blocks: Vec::new(),
         strict_match: true,
         next_result: 0,
@@ -3405,6 +3419,7 @@ pub fn match_statement_ends(source: &str, project: bool) -> Result<Vec<usize>, D
         in_unsafe: false,
         match_ends: Vec::new(),
         shape_decls: Vec::new(),
+        legacy_shapes: false,
         arm_blocks: Vec::new(),
         strict_match: false,
         next_result: 0,

@@ -156,7 +156,7 @@ fn syntax_errors_quote_the_byte_literal_as_written() {
     // A byte literal is never an identifier.
     for source in [
         "fn main() { let b'A' = 1u8; }",
-        "struct b'A' { x: u8 }",
+        "type b'A' = { x: u8 };",
         "fn b'A'() {}",
     ] {
         let message = rejects(source, Category::InvalidProgram, "E0001");
