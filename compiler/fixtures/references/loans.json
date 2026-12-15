@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "scope": "reference-call-loans",
+  "description": "Loans recorded by reference_calls::accesses for accepted call fixtures in calls.json. Offsets are source bytes of the call expression and the argument; root is the Paths root (a global parameter ID, or a local); depth is the real field path length. Every other accepted call fixture must list exactly shared + exclusive loans.",
+  "cases": [
+    {
+      "id": "C4920",
+      "note": "read the Copy value, then borrow the same parameter exclusively",
+      "loans": [
+        {
+          "call": 82,
+          "at": 86,
+          "argument": 1,
+          "function": 1,
+          "local": false,
+          "root": 2,
+          "depth": 0,
+          "exclusive": true
+        }
+      ]
+    },
+    {
+      "id": "C4925",
+      "note": "a nested call ends its exclusive loan before the outer argument borrows again",
+      "loans": [
+        {
+          "call": 134,
+          "at": 135,
+          "argument": 0,
+          "function": 2,
+          "local": false,
+          "root": 3,
+          "depth": 0,
+          "exclusive": true
+        },
+        {
+          "call": 126,
+          "at": 138,
+          "argument": 1,
+          "function": 2,
+          "local": false,
+          "root": 3,
+          "depth": 0,
+          "exclusive": true
+        }
+      ]
+    },
+    {
+      "id": "C4950",
+      "note": "disjoint real fields of a local: exclusive x, shared y",
+      "loans": [
+        {
+          "call": 104,
+          "at": 105,
+          "argument": 0,
+          "function": 1,
+          "local": true,
+          "root": 0,
+          "depth": 1,
+          "exclusive": true
+        },
+        {
+          "call": 104,
+          "at": 114,
+          "argument": 1,
+          "function": 1,
+          "local": true,
+          "root": 0,
+          "depth": 1,
+          "exclusive": false
+        }
+      ]
+    },
+    {
+      "id": "C4978",
+      "note": "an exclusive parameter weakened to a shared argument, then passed exclusively",
+      "loans": [
+        {
+          "call": 111,
+          "at": 112,
+          "argument": 0,
+          "function": 2,
+          "local": false,
+          "root": 2,
+          "depth": 0,
+          "exclusive": false
+        },
+        {
+          "call": 126,
+          "at": 127,
+          "argument": 0,
+          "function": 2,
+          "local": false,
+          "root": 2,
+          "depth": 0,
+          "exclusive": true
+        }
+      ]
+    },
+    {
+      "id": "C5038",
+      "note": "the match scrutinee call loan precedes the loan inside the arm",
+      "loans": [
+        {
+          "call": 310,
+          "at": 313,
+          "argument": 1,
+          "function": 2,
+          "local": false,
+          "root": 6,
+          "depth": 0,
+          "exclusive": true
+        },
+        {
+          "call": 329,
+          "at": 330,
+          "argument": 0,
+          "function": 2,
+          "local": false,
+          "root": 6,
+          "depth": 0,
+          "exclusive": true
+        }
+      ]
+    },
+    {
+      "id": "C5065",
+      "note": "forwarded parameters, then a caller borrowing two fields of one local",
+      "loans": [
+        {
+          "call": 96,
+          "at": 97,
+          "argument": 0,
+          "function": 1,
+          "local": false,
+          "root": 2,
+          "depth": 0,
+          "exclusive": true
+        },
+        {
+          "call": 96,
+          "at": 99,
+          "argument": 1,
+          "function": 1,
+          "local": false,
+          "root": 3,
+          "depth": 0,
+          "exclusive": false
+        },
+        {
+          "call": 139,
+          "at": 140,
+          "argument": 0,
+          "function": 2,
+          "local": true,
+          "root": 0,
+          "depth": 1,
+          "exclusive": true
+        },
+        {
+          "call": 139,
+          "at": 149,
+          "argument": 1,
+          "function": 2,
+          "local": true,
+          "root": 0,
+          "depth": 1,
+          "exclusive": false
+        }
+      ]
+    },
+    {
+      "id": "C5070",
+      "note": "loans follow argument order, not parameter order",
+      "loans": [
+        {
+          "call": 72,
+          "at": 73,
+          "argument": 0,
+          "function": 1,
+          "local": false,
+          "root": 3,
+          "depth": 0,
+          "exclusive": true
+        },
+        {
+          "call": 72,
+          "at": 75,
+          "argument": 1,
+          "function": 1,
+          "local": false,
+          "root": 2,
+          "depth": 0,
+          "exclusive": false
+        }
+      ]
+    }
+  ]
+}

@@ -153,7 +153,8 @@ Paths 以 `(local, root)` 区分局部与全局参数编号。模式 0 表示自
 [C5061–C5070](../../compiler/fixtures/references/calls.json) 覆盖转发、共享弱化、显式重借用、
 局部复制与调用方字段重叠。入口条件不导出后端 noalias，也不证明外部调用者满足前提。
 本入口支持具名按值匹配语句，尚未覆盖非 Copy 移动、局部最后使用与语句写入。
-结果只统计调用、共享与独占实参数及同时保护的峰值，不能升级到 Prepared 或 Checked。
+`check` 只统计调用、共享与独占实参数及同时保护的峰值。`accesses` 返回私有的 `Accesses`，另外按检查顺序列出每个受保护的引用实参（A4c-R 首片）：实参表达式开始借用，调用表达式结束借用，`place` 指向 Paths 中的来源位置，`exclusive` 为访问种类，只有独占借用可以写入。它只提供 `counts` / `loan_count` / `loan` 只读查询，不能升级到 Prepared 或 Checked。语句写入、局部引用存活和借用匹配不在其中。
+[loans.json](../../compiler/fixtures/references/loans.json) 对 7 个已接受的调用夹具固定借用行（调用与实参位置、实参序号、来源函数 / 根 / 字段深度、访问种类）；其余已接受夹具的借用数须等于共享与独占实参数之和，拒绝夹具须报同一诊断。
 
 [C4920–C4939](../../compiler/fixtures/references/calls.json) 覆盖实参顺序、共享重借用、提升字段、
 构造器内部读取、嵌套与顺序调用释放。 [专项](../../compiler/verify_reference_calls.py)

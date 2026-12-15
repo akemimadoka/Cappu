@@ -12,6 +12,8 @@ from compiler.verify_query_batch import vm_queries
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/calls.json'
+LOANS = ROOT / 'compiler/fixtures/references/loans.json'
+ROWS = 6
 
 
 def require(ok, message):
@@ -28,6 +30,70 @@ def fixtures():
     for c in cases:
         require(hashlib.sha256(c['source'].encode()).hexdigest() == c['source_sha256'], 'frozen source changed')
     return cases
+
+
+def pinned_loans(cases):
+    data = protocol.decode(LOANS.read_text(encoding='utf-8'))
+    require(type(data.get('schema')) is int and data['schema'] == 1
+            and data.get('scope') == 'reference-call-loans', 'wrong call loan scope')
+    accepted = {c['id'] for c in cases if 'counts' in c['expected']}
+    pinned = {}
+    for c in data['cases']:
+        require(c['id'] in accepted and c['id'] not in pinned and 0 < len(c['loans']) <= ROWS,
+                f"{c['id']}: pinned loans need one accepted call fixture and at most {ROWS} rows")
+        pinned[c['id']] = c['loans']
+    return pinned
+
+
+def loans_driver():
+    rows = ''.join(f'r{i}:Option<Row>,' for i in range(ROWS))
+    fill = ''.join(f'r{i}:row(&p,&a,{i}),' for i in range(ROWS))
+    return ('import compiler::reference_calls as calls;import compiler::reference_paths as paths;'
+            'import compiler::source as text;'
+            'type Row = {call:text::Position,at:text::Position,argument:usize,function:usize,local:bool,root:usize,'
+            'depth:usize,exclusive:bool};'
+            'type Data = {counts:calls::Counts,loans:usize,' + rows + '};'
+            'type Output = {data:Option<Data>,error:Option<paths::Diagnostic>};'
+            'fn row(p:&paths::Paths,a:&calls::Accesses,i:usize)->Option<Row>{if i>=calls::loan_count(a){return None;}'
+            'let l=calls::loan(a,i);let q=paths::place(p,l.place);'
+            'return Some(Row{call:paths::position(p,paths::body_node(p,l.call).start),'
+            'at:paths::position(p,paths::body_node(p,l.value).start),argument:l.argument,function:q.function,'
+            'local:q.local,root:q.root,depth:q.path.count,exclusive:l.exclusive});}'
+            'fn main()->Output{let mut b=vec_new::<u8>();if io_read_input(&mut b)==0{'
+            'match text::from_bytes(b){Err(_)=>{},Ok(s)=>{match paths::analyze(s,64){'
+            'Err(e)=>{return Output{data:None,error:Some(e)};},'
+            'Ok(p)=>{match calls::accesses(&p){Err(e)=>{return Output{data:None,error:Some(e)};},'
+            'Ok(a)=>{return Output{data:Some(Data{counts:calls::counts(&a),loans:calls::loan_count(&a),' + fill
+            + '}),error:None};},};},};},};}return Output{data:None,error:None};}')
+
+
+def check_loans(case, output, pinned):
+    expected = case['expected']
+    if 'counts' not in expected:
+        error = dict(phase=6, code=expected['code'], position=position(case['source'].encode(), expected['at']))
+        require(protocol.exact(protocol.decode(output), protocol.returned(dict(data={'None': True}, error={'Some': error}))),
+                f"{case['id']}: loan query must report the call access diagnostic")
+        return
+    value = protocol.decode(output)
+    require(protocol.exact(value.get('value', {}).get('error'), {'None': True}), f"{case['id']}: loan query failed")
+    data = value['value']['data'].get('Some')
+    counts = expected['counts']
+    require(isinstance(data, dict) and protocol.exact(data.get('counts'), counts)
+            and data.get('loans') == counts['shared'] + counts['exclusive'],
+            f"{case['id']}: loans differ from the shared and exclusive argument counts")
+    rows = pinned.get(case['id'])
+    if rows is None:
+        return
+    source = case['source'].encode()
+    want = {**{f'r{i}': {'None': True} for i in range(ROWS)},
+            **{f'r{i}': {'Some': dict(call=position(source, r['call']), at=position(source, r['at']),
+                                      argument=r['argument'], function=r['function'], local=r['local'],
+                                      root=r['root'], depth=r['depth'], exclusive=r['exclusive'])}
+               for i, r in enumerate(rows)}}
+    require(protocol.exact(protocol.decode(output),
+                           protocol.returned(dict(data={'Some': dict(counts=counts, loans=len(rows), **want)},
+                                                  error={'None': True}))),
+            f"{case['id']}: wrong pinned loans")
 
 
 def driver(explicit=False):
@@ -57,13 +123,14 @@ def check(case, output):
 
 
 def accept(recorder, compiler, cc, result):
-    result.update(status='incomplete', reference_call_accesses_verified=False, reference_borrowing_verified=False, cases=[])
+    result.update(status='incomplete', reference_call_accesses_verified=False, reference_call_loans_verified=False,
+                  reference_borrowing_verified=False, cases=[])
     root = recorder.directory / 'reference-calls'
     root.mkdir()
     standalone = root / 'standalone'
     standalone.mkdir()
     programs = {}
-    for name, source in [('direct', driver()), ('explicit', driver(True))]:
+    for name, source in [('direct', driver()), ('explicit', driver(True)), ('loans', loans_driver())]:
         folder = root / name
         folder.mkdir()
         (folder / 'main.cappu').write_text(source, encoding='utf-8')
@@ -76,7 +143,9 @@ def accept(recorder, compiler, cc, result):
         shutil.copy2(binary, copied)
         programs[name] = (manifest, copied)
     prepared = []
-    for case in fixtures():
+    cases = fixtures()
+    pinned = pinned_loans(cases)
+    for case in cases:
         source = root / (case['id'] + '.cappu')
         source.write_bytes(case['source'].encode())
         row = dict(id=case['id'], status='incomplete', source_sha256=digest(source))
@@ -96,9 +165,10 @@ def accept(recorder, compiler, cc, result):
                 output = vm_outputs[name][i] if mode == 'vm' else recorder.run(
                     [*command, '--input', source, '--fuel', '50000000'], cwd=standalone,
                     env={**os.environ, 'PATH': ''})
-                check(case, output)
+                (check_loans(case, output, pinned) if name == 'loans' else check(case, output))
         row['status'] = 'passed'
-    result.update(status='passed', reference_call_accesses_verified=True)
+    result.update(status='passed', reference_call_accesses_verified=True, reference_call_loans_verified=True,
+                  pinned_loan_cases=len(pinned))
 
 
 def main(argv=None):
