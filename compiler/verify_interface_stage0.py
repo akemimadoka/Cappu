@@ -63,6 +63,7 @@ PROBES = (
      "unsupported_feature", {}),
     ("probe-shape-generic", "pub type Cell<T> = { value: T };\npub fn f() -> i32 { return 1; }\n",
      "unsupported_feature", {}),
+    # Without EXPECT_ALIAS the request says nothing about `dep_a` (C1344).
     ("probe-dependency-item-use", "import dep_a::core as a;\npub fn f() -> i32 { return a::g(); }\n",
      "unsupported_feature", {}),
     ("probe-dependency-item-import", "import dep_a::core::{g};\npub fn f() -> i32 { return g(); }\n",
@@ -383,6 +384,36 @@ DEP_CONTROLS = (
 )
 
 
+# Imported items by what the request says about their module: `root` is the
+# module's own package; other aliases map through EXPECT_ALIAS. A module the
+# request rules out (known package, not expected) is a mismatch; an unmapped
+# alias or an expected dependency whose interface is not supplied is outside
+# the subset.
+ALIAS_SOURCE = "import dep_a::core as a;\npub fn f() -> i32 { return a::g(); }\n"
+ROOT_SOURCE = "import root::util as u;\npub fn f() -> i32 { return u::g(); }\n"
+SHA = "a" * 64
+ALIAS_PROBES = (
+    ("alias-expected-no-interface", ALIAS_SOURCE, [("dep_a", "dep:alpha")], ["dep:alpha::core"],
+     "unsupported_feature"),
+    ("alias-unexpected-module", ALIAS_SOURCE, [("dep_a", "dep:alpha")], ["dep:alpha::other"], "semantic_mismatch"),
+    ("alias-other-package", ALIAS_SOURCE, [("dep_a", "dep:beta")], ["dep:alpha::core"], "semantic_mismatch"),
+    ("root-expected-no-interface", ROOT_SOURCE, [], ["root::util"], "unsupported_feature"),
+    ("root-unexpected-module", ROOT_SOURCE, [], [], "semantic_mismatch"),
+    ("alias-unmapped", ALIAS_SOURCE, [("dep_b", "dep:alpha")], ["dep:alpha::core"], "unsupported_feature"),
+    ("alias-unused", "import dep_a::core as a;\npub fn f() -> i32 { return 1; }\n", [], [], None),
+    ("alias-root", ROOT_SOURCE, [("root", "root")], ["root::util"], "malformed_format"),
+    ("alias-repeated", ALIAS_SOURCE, [("dep_a", "dep:alpha"), ("dep_a", "dep:alpha")], [], "malformed_format"),
+    ("alias-bad-package", ALIAS_SOURCE, [("dep_a", "alpha")], [], "malformed_format"),
+)
+
+
+def _alias_bundle(context, source, aliases, deps):
+    bundle = build_bundle("emit", {**context, "deps": [{"module": m, "sha256": SHA} for m in deps]}, source=source)
+    header = b"CAPPU-INTERFACE-BUNDLE 1\n"
+    lines = b"".join(f"EXPECT_ALIAS {len(a)} {len(p)}\n{a}\n{p}\n".encode("ascii") for a, p in aliases)
+    return header + lines + bundle[len(header):]
+
+
 def _dep_bundle(context, source, module, block, placement):
     """An EMIT bundle expecting `module` with `block` as its interface."""
     sha = "0" * 64 if placement == "digest" else digest_bytes(block)
@@ -628,6 +659,14 @@ def accept(recorder, binary):
                      build_bundle("check", unbound, cappui=payload["cappui"], check=payload["check"]),
                      expected_exit("provenance_mismatch"))
         _expect_error(stale, "provenance_mismatch", f"{name}-unbound-check")
+    for name, source, aliases, deps, category in ALIAS_PROBES:
+        bundle = _alias_bundle(c1300["context"], source, aliases, deps)
+        payload = _run(recorder, binary, root, name, bundle, 0 if category is None else expected_exit(category))
+        if category is None:
+            if payload.get("status") != "ok":
+                raise LexerFailure("outcome_mismatch", f"{name}: expected an emitted interface: {payload}")
+        else:
+            _expect_error(payload, category, name)
     dep = {}
     for module, spec in (("root::dep", None), ("root::other", None), ("root::dep", "0.4.28")):
         context = {**c1300["context"], "module": module, **({"spec": spec} if spec else {})}
@@ -675,6 +714,7 @@ def accept(recorder, binary):
             "capability_controls": len(CAPABILITY_CONTROLS), "ownership_controls": len(OWNERSHIP_CONTROLS),
             "variant_controls": len(VARIANT_CONTROLS), "trusted_probes": len(TRUSTED_PROBES),
             "destructor_controls": len(DESTRUCTOR_CONTROLS), "dependency_controls": len(DEP_CONTROLS),
+            "alias_probes": len(ALIAS_PROBES),
             "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 
