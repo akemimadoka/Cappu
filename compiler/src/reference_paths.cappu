@@ -213,6 +213,17 @@ pub fn argument_exclusive(p: &Paths, call: usize, index: usize) -> bool {
     let formal = typed::parameter(&p.body, f.parameters.start + index);
     return arg.kind == 18 || typed::type_info(&p.body, formal.type_id).kind == 5;
 }
+// Check the declared entry mode of the original formal, including for
+// projections and forwarded descriptors. This does not prove caller validity.
+pub fn entry_mode(p: &Paths, place: Place) -> u8 {
+    if place.local { return 0; }
+    let params = typed::function(&p.body, place.function).parameters;
+    if place.root < params.start || place.root >= params.start + params.count { return 0; }
+    let kind = typed::type_info(&p.body, typed::parameter(&p.body, place.root).type_id).kind;
+    if kind == 4 { return 1; }
+    if kind == 5 { return 2; }
+    return 0;
+}
 pub fn position(p: &Paths, at: usize) -> text::Position { return typed::position(&p.body, at); }
 
 // The reference signature gate permits statement matches only. The
