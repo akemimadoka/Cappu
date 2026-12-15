@@ -913,6 +913,9 @@ struct Bundle {
     trust: Vec<u8>,
     manifest: Vec<u8>,
     deps: Vec<Dep>,
+    /// Dependency package aliases of the module's source, mapped to their
+    /// canonical packages (`EXPECT_ALIAS`); `root` is the module's own.
+    aliases: Vec<(Vec<u8>, Vec<u8>)>,
     /// Canonical `.cappui` bytes supplied for some expected dependencies
     /// (`DEP_INTERFACE`), by dependency module.
     provided: Vec<(Vec<u8>, Vec<u8>)>,
@@ -976,6 +979,7 @@ impl Bundle {
         let (mut source, mut source_sha, mut interface, mut check) = (None, None, None, None);
         let mut deps: Vec<Dep> = Vec::new();
         let mut provided = Vec::new();
+        let mut aliases: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
         // A `DEP_INTERFACE` block belongs to the `EXPECT_DEP` right before it.
         let mut after_dep = false;
         loop {
@@ -1014,6 +1018,18 @@ impl Bundle {
                     }
                     deps.push(dep);
                     after_dep = true;
+                }
+                [b"EXPECT_ALIAS", alias_len, package_len] => {
+                    let (alias_len, package_len) = (number(alias_len)?, number(package_len)?);
+                    let alias = reader.block(alias_len)?;
+                    let package = reader.block(package_len)?;
+                    if !is_ident(&alias) || alias == b"root" || !is_package(&package) {
+                        return malformed("invalid expected package alias");
+                    }
+                    if aliases.iter().any(|(known, _)| *known == alias) {
+                        return malformed("repeated expected package alias");
+                    }
+                    aliases.push((alias, package));
                 }
                 [b"DEP_INTERFACE", len] => {
                     let (true, Some(dep)) = (follows_dep, deps.last()) else {
@@ -1107,6 +1123,7 @@ impl Bundle {
             trust,
             manifest,
             deps,
+            aliases,
             provided,
             source,
             source_sha,
@@ -3175,8 +3192,9 @@ fn check(bundle: &Bundle) -> Res<Vec<u8>> {
 // ---------- MODE EMIT ----------
 
 fn classify(diagnostic: Diagnostic) -> Failure {
-    // Import targets are empty stubs: dependency interfaces are not read in
-    // scalar-v1, so a missing imported item is outside the subset, not absent.
+    // Import targets are empty stubs. Items of a module the request rules out
+    // are E1012 in the stubs themselves; other dependency items are not read
+    // yet, so a missing one is outside the subset, not absent.
     let dependency_item =
         diagnostic.code == "E1002" && diagnostic.message.starts_with("unknown imported item");
     let kind = match (diagnostic.category, diagnostic.code) {
@@ -3582,9 +3600,29 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
     let Ok(source) = std::str::from_utf8(&bundle.source) else {
         return malformed("source is not UTF-8");
     };
-    let (functions, checked) =
-        crate::project::check_module_source(source, &module_path, aggregate_scope)
-            .map_err(classify)?;
+    let (functions, checked) = crate::project::check_module_source(
+        source,
+        &module_path,
+        aggregate_scope,
+        |alias, module| {
+            // Without an alias mapping the request says nothing about the
+            // package (C1344): that stays outside the subset, not a mismatch.
+            let package = if alias == "root" {
+                Some(bundle.package.as_slice())
+            } else {
+                let found = bundle
+                    .aliases
+                    .iter()
+                    .find(|(known, _)| known == alias.as_bytes());
+                found.map(|(_, package)| package.as_slice())
+            };
+            package.is_none_or(|package| {
+                let canonical = [package, b"::", module.as_bytes()].concat();
+                bundle.deps.iter().any(|dep| dep.module == canonical)
+            })
+        },
+    )
+    .map_err(classify)?;
     // B3a capability primitives are trusted: the build binds them exactly
     // when the module declares some (J1 §5 `trust_binding`).
     let primitives = checked.program.functions.iter().any(|f| f.trusted);
