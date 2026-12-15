@@ -90,7 +90,7 @@ fn main() -> u8 {
 `&mut` 在使用期间独占目标，活跃的共享引用不能与之重叠：
 
 ```rust
-struct Counter { hits: u32 }
+type Counter = { hits: u32 };
 
 fn bump(counter: &mut Counter) {
     counter.hits = counter.hits + 1;

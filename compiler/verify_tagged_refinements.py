@@ -47,7 +47,7 @@ def fixtures():
 
 def flow_driver():
     return '''import compiler::source as text;import compiler::resource_flow as flow;
-struct Diagnostic{phase:u8,code:u8,at:usize}
+type Diagnostic = {phase:u8,code:u8,at:usize};
 fn main()->Diagnostic{let mut raw=vec_new::<u8>();let status=io_read_input(&mut raw);
  if status!=0{return Diagnostic{phase:255,code:status,at:0};}if vec_len(&raw)==0{return Diagnostic{phase:255,code:252,at:0};}
  let host=vec_get_copy(&raw,0);if host>1{return Diagnostic{phase:255,code:252,at:0};}

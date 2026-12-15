@@ -9,7 +9,7 @@ R05 的返回路径范围已由 R07 扩展到固定借用存储，见下文及 [
 ```rust
 linear concept Live {}
 class Ticket {}
-struct Pair { left: Ticket +Live, right: Ticket +Live }
+type Pair = { left: Ticket +Live, right: Ticket +Live };
 
 fn combine(first: Ticket +Live, second: Ticket +Live) -> Pair
     ensures ownership {

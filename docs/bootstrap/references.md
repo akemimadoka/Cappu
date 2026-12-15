@@ -5,8 +5,8 @@
 ## 可运行的写法
 
 ```rust
-struct Point { x: usize, y: usize }
-struct Sample { header: u32, ..Point }
+type Point = { x: usize, y: usize };
+type Sample = { header: u32, ..Point };
 
 fn read(p: &usize) -> usize { return *p; }
 fn sum(p: &Point) -> usize { return read(&p.x) + (*p).y; }
@@ -40,7 +40,7 @@ finish(inspect(&ticket), ticket);  // 可接受：外层后续实参再移动原
 ## 独占参数与固定存储更新
 
 ```rust
-struct Cursor { position: usize, pending: Option<usize> }
+type Cursor = { position: usize, pending: Option<usize> };
 fn bump(cursor: &mut Cursor) {
     cursor.position = cursor.position + 1;
     cursor.pending = None;
@@ -64,7 +64,7 @@ let mut 可用于非 Copy 所有者，以更新其中的 Copy 数据；它不允
 ## 局部引用与最后使用
 
 ```rust
-struct Cursor { position: usize }
+type Cursor = { position: usize };
 
 fn main() -> usize {
     let mut cursor = Cursor { position: 1 };
@@ -93,7 +93,7 @@ fn main() -> usize {
 ## 引用返回与公开来源
 
 ```rust
-struct Cursor { position: usize }
+type Cursor = { position: usize };
 fn position(cursor: &mut Cursor) -> &mut usize
 ensures borrows { return <- cursor.position; } {
     return &mut cursor.position;

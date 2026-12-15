@@ -43,14 +43,14 @@ def scale_cases():
     # Source hashes and 13 Cells / 10 anchors / 130 states per function were
     # frozen independently before the representation repair. No F0-generated
     # observation is used to choose these expectations or the 2e9 fuel budget.
-    hashes = ('ec7bff2edc7b4b942e42328dbc0e55170829665a5dda516bf090d50b293eca5f',
-              '4249ca6826c30918c4505c9d40430ae70825dd71d6c4111ddb05b781051ebdfb',
-              'da6fb6d037739117403341784c37e61536046c079c3659b2f8959727b5895ef9')
+    hashes = ('174982edd2cde9db2a07e304a4708341c3da06753767b53d369b53412214393e',
+              'a42002782feea1e6b2d481a61a0490dff4cc52e6d4405199785cb22d6f6ad9f5',
+              '07990578bcccac8697dd3a81110e237947265d532429bf548ca2d2e55d59bf4e')
     cases = []
     for offset, (count, sha) in enumerate(zip((1, 120, 300), hashes)):
         body = ''.join(f'let a{i}=C{{x:{i}}};' for i in range(4)) + 'return 0;'
         functions = ['fn %s()->i32{%s}' % ('main' if i == count-1 else f'f{i}', body) for i in range(count)]
-        source = 'struct C{x:i32}\n' + '\n'.join(functions) + '\n'
+        source = 'type C = {x:i32};\n' + '\n'.join(functions) + '\n'
         import hashlib
         flow.require(hashlib.sha256(source.encode()).hexdigest() == sha, 'scale source changed')
         def row(a=0, b=0, c=0, d=0, flag=False, found=True):

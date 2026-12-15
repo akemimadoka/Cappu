@@ -47,7 +47,7 @@ def driver():
     return '''import compiler::source as text;import compiler::resource_flow as r;
 import compiler::resource_model as model;import compiler::resource_contracts as contracts;
 import std::result as result;
-struct Out{phase:u8,code:u8,at:usize,routes:usize,outputs:usize,may_fresh:usize,caps:usize,rigid:usize,fresh:usize}
+type Out = {phase:u8,code:u8,at:usize,routes:usize,outputs:usize,may_fresh:usize,caps:usize,rigid:usize,fresh:usize};
 fn out(phase:u8,code:u8,at:usize)->Out{return Out{phase:phase,code:code,at:at,routes:0,outputs:0,may_fresh:0,caps:0,rigid:0,fresh:0};}
 fn checked(s:text::Source,grants:&Vec<r::Grant>,source:bool)->result::Result<r::Checked,r::Diagnostic>{
 if source{return r::analyze(s,64,grants);}

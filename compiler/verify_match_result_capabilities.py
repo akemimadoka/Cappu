@@ -50,8 +50,8 @@ match contracts::resolve(m,64){Err(e)=>{return result::err::<r::Checked,r::Diagn
 import compiler::resource_flow as r;import compiler::source as text;
 import std::result as result;
 import compiler::evaluation_input as evaluation;import compiler::resource_plan as plan;
-struct Out{phase:u8,code:u8,at:usize,rigid:usize,fresh:usize,slots:usize,caps:usize,reachable:usize,dead:usize,exits:usize,
-input_code:u8,input_at:usize,plan_phase:u8,plan_code:u8,plan_at:usize}
+type Out = {phase:u8,code:u8,at:usize,rigid:usize,fresh:usize,slots:usize,caps:usize,reachable:usize,dead:usize,exits:usize,
+input_code:u8,input_at:usize,plan_phase:u8,plan_code:u8,plan_at:usize};
 fn out(phase:u8,code:u8,at:usize)->Out{return Out{phase:phase,code:code,at:at,rigid:0,fresh:0,slots:0,caps:0,reachable:0,dead:0,exits:0,
 input_code:0,input_at:0,plan_phase:0,plan_code:0,plan_at:0};}
 fn checked(s:text::Source,grants:&Vec<r::Grant>)->result::Result<r::Checked,r::Diagnostic>{FACTORY}

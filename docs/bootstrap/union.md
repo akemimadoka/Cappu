@@ -3,7 +3,7 @@
 首个实现接通命名成员的重叠存储、构造、对活跃成员的投影、移动、重建和借用冲突。规范见 [§2.5](../language-design.md#25-无隐藏标签的-union-与-active-member)，验收见 L35–L37 与 L40 的已支持部分。
 
 ```rust
-union Word { integer: u32, code: u32 }
+type Word = union { integer: u32, code: u32 };
 fn main() -> u32 {
     let mut word = Word { integer: 7 };
     let view = &word.integer;

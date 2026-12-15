@@ -28,7 +28,7 @@ def cases():
 def driver():
     return '''import compiler::resource_flow as r;import compiler::resource_plan as plan;
 import compiler::typed as typed;import compiler::source as text;
-struct Output{error:Option<typed::Diagnostic>,before:u8,checked:u8,planned:u8}
+type Output = {error:Option<typed::Diagnostic>,before:u8,checked:u8,planned:u8};
 fn failed(e:typed::Diagnostic)->Output{return Output{error:Some(e),before:0,checked:0,planned:0};}
 fn failure(code:u8)->Output{return failed(typed::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}});}
 fn inspect(p:plan::Program,before:u8)->Output{return Output{error:None,before:before,checked:r::target_bits(&p.checked),planned:plan::target_bits(&p)};}

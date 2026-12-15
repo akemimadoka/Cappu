@@ -67,8 +67,8 @@ def driver():
     fills = ''.join(f'if count=={i}{{o.r{i}=row(&p,i,b);}}' for i in range(6))
     return '''import compiler::source as text;import compiler::resource_model as model;import compiler::resource_contracts as contracts;
 import compiler::resource_flow as r;import compiler::evaluation_input as evaluation;import compiler::resource_plan as plan;import std::result as result;
-struct Row{value:usize,slots:usize,caps:usize,pending:u8,separate_source:bool}
-struct Out{phase:u8,code:u8,at:usize,mode:bool,aligned:bool,count:usize,rigid:usize,fresh:usize,reachable:bool,input_code:u8,input_at:usize,input_matches:bool,input_pending:usize,plan_phase:u8,plan_code:u8,plan_at:usize,'''+fields+'''}
+type Row = {value:usize,slots:usize,caps:usize,pending:u8,separate_source:bool};
+type Out = {phase:u8,code:u8,at:usize,mode:bool,aligned:bool,count:usize,rigid:usize,fresh:usize,reachable:bool,input_code:u8,input_at:usize,input_matches:bool,input_pending:usize,plan_phase:u8,plan_code:u8,plan_at:usize,'''+fields+'''};
 fn blank()->Row{return Row{value:0,slots:0,caps:0,pending:0,separate_source:false};}
 fn empty(phase:u8,code:u8,at:usize)->Out{return Out{phase:phase,code:code,at:at,mode:false,aligned:false,count:0,rigid:0,fresh:0,reachable:false,input_code:0,input_at:0,input_matches:false,input_pending:0,plan_phase:0,plan_code:0,plan_at:0,'''+init+'''};}
 fn checked(s:text::Source,g:&Vec<r::Grant>,factory:u8)->result::Result<r::Checked,r::Diagnostic>{

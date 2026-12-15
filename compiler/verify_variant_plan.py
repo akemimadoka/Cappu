@@ -46,7 +46,8 @@ def bridge_driver():
     source=union.driver()
     source='import compiler::resource_plan as plan;'+source
     fields='plan_ok:bool,actions:usize,steps:usize,bits:u8,'
-    source=source.replace('struct Output{','struct Output{'+fields)
+    common.require(source.count('type Output = {')==1,'variant bridge output changed')
+    source=source.replace('type Output = {','type Output = {'+fields)
     source=source.replace('return Output{','return Output{plan_ok:false,actions:0,steps:0,bits:0,')
     success='return Output{plan_ok:false,actions:0,steps:0,bits:0,error:None,'
     common.require(source.count(success)==1,'variant bridge success changed')

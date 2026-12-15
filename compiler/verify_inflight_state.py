@@ -60,8 +60,8 @@ def driver():
     return '''import compiler::source as text;import compiler::resource_storage as r;
 import compiler::resource_model as model;import compiler::resource_typed as typed;import compiler::parser as parser;
 import compiler::resource_path_state as paths;import std::result as result;
-struct Row{value:usize,pending:u8,source:u8,created:usize,retired:usize,consumed:usize,selection:u8,members:usize,source_moved:usize}
-struct Out{phase:u8,code:u8,at:usize,guarded:bool,requires_mode:bool,reachable:bool,count:usize,'''+fields+'''}
+type Row = {value:usize,pending:u8,source:u8,created:usize,retired:usize,consumed:usize,selection:u8,members:usize,source_moved:usize};
+type Out = {phase:u8,code:u8,at:usize,guarded:bool,requires_mode:bool,reachable:bool,count:usize,'''+fields+'''};
 fn blank()->Row{return Row{value:0,pending:0,source:0,created:0,retired:0,consumed:0,selection:0,members:0,source_moved:0};}
 fn empty(phase:u8,code:u8,at:usize)->Out{return Out{phase:phase,code:code,at:at,guarded:false,requires_mode:false,reachable:false,count:0,'''+blanks+'''};}
 fn prepared(s:text::Source)->result::Result<r::Prepared,typed::Diagnostic>{
