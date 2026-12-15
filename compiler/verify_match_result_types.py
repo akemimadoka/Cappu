@@ -73,7 +73,7 @@ def guard_driver():
 import compiler::resource_typed as t;import compiler::resource_model as m;
 import compiler::resource_storage as p;import compiler::resource_contracts as c;import compiler::resource_flow as f;
 import compiler::resource_path_state as states;import compiler::resource_moves as moves;
-struct D{phase:u8,code:u8,at:usize}struct Out{signature:D,prepared:D,direct:D,raw:D,moved:D,explicit:D,checked:D,contracts:D}
+type D = {phase:u8,code:u8,at:usize};type Out = {signature:D,prepared:D,direct:D,raw:D,moved:D,explicit:D,checked:D,contracts:D};
 fn source(bytes:&Vec<u8>)->Option<text::Source>{let mut b=vec_new::<u8>();let mut i=0usize;
 while i<vec_len(bytes){match vec_try_push(&mut b,vec_get_copy(bytes,i)){Some(_)=>{return None;},None=>{}};i=i+1;}
 match text::from_bytes(b){Ok(s)=>{return Some(s);},Err(_)=>{return None;}};}

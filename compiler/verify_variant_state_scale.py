@@ -17,15 +17,15 @@ from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
 from compiler.verify_resource_storage import scalar_paths
 
 FUEL = 2000000000
-HASHES = ('83ae0ad3044f74eed9d0b365fc850715b7b73e1bd033cef2efd7720ce1d7ff27',
-          '915428b5a2689f9e0c54d34d05e530df182c0bca975fac085e24fb44d1fc02eb',
-          '06b87919b21e6edd5b75897ffe686af6cd5ce36825532decca104e3776972667')
+HASHES = ('b38589ff78f2cb47e040c8cf9017b54877715c6b24cd12e583ea40c8f87759b1',
+          'f931abb3b79fc1f0bf09253323c2fce8be5d45ae8973478a92b476afe0983157',
+          'e9a8ae21b27fdb04924636cbb9e9b2251f0c59d5a1f45ef4eb38d2738c8eae0c')
 
 
 def fixtures():
     rows = []
     for count, sha in zip((1, 120, 300), HASHES):
-        source = 'union U{x:i32,y:i32}\n' + '\n'.join(f'fn f{i}(u:U)->i32{{return 0;}}' for i in range(count)) + '\nfn main(){}\n'
+        source = 'type U = union {x:i32,y:i32};\n' + '\n'.join(f'fn f{i}(u:U)->i32{{return 0;}}' for i in range(count)) + '\nfn main(){}\n'
         if hashlib.sha256(source.encode()).hexdigest() != sha:
             raise ValueError('frozen union scale source changed')
         rows.append(dict(id=f'union-functions-{count}', source=source, count=count, source_sha256=sha))
@@ -50,9 +50,9 @@ def check(case, raw):
 
 def driver():
     return '''import compiler::resource_flow as r;import compiler::source as text;
-struct Snapshot{start:usize,count:usize,width:usize,initialized:u8,present:u8,selected:u8,mask:usize,foreign:bool}
-struct Empty{start:usize,count:usize,width:usize}
-struct Output{error:Option<r::Diagnostic>,functions:usize,cells:usize,boundaries:usize,states:usize,extra_states:usize,unions:usize,members:usize,first:Snapshot,middle:Snapshot,last:Snapshot,empty:Empty}
+type Snapshot = {start:usize,count:usize,width:usize,initialized:u8,present:u8,selected:u8,mask:usize,foreign:bool};
+type Empty = {start:usize,count:usize,width:usize};
+type Output = {error:Option<r::Diagnostic>,functions:usize,cells:usize,boundaries:usize,states:usize,extra_states:usize,unions:usize,members:usize,first:Snapshot,middle:Snapshot,last:Snapshot,empty:Empty};
 fn empty()->Snapshot{return Snapshot{start:0,count:0,width:0,initialized:0,present:0,selected:0,mask:0,foreign:false};}
 fn failure(e:r::Diagnostic)->Output{return Output{error:Some(e),functions:0,cells:0,boundaries:0,states:0,extra_states:0,unions:0,members:0,first:empty(),middle:empty(),last:empty(),empty:Empty{start:0,count:0,width:0}};}
 fn observe(p:&r::Checked,f:usize)->Snapshot{

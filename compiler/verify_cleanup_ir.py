@@ -52,8 +52,8 @@ def driver():
     values = ','.join(f'r{i}:pick(rows,{i})' for i in range(CAP))
     return '''import compiler::resource_cleanup as clean;import compiler::resource_plan as plan;import compiler::resource_flow as r;
 import compiler::source as text;
-struct Row{a:usize,b:usize,c:usize,d:usize,e:usize,f:usize,g:usize,h:usize,i:usize,j:usize}
-struct Output{phase:usize,code:usize,at:usize,count:usize,''' + fields + '''}
+type Row = {a:usize,b:usize,c:usize,d:usize,e:usize,f:usize,g:usize,h:usize,i:usize,j:usize};
+type Output = {phase:usize,code:usize,at:usize,count:usize,''' + fields + '''};
 fn row(a:usize,b:usize,c:usize,d:usize,e:usize,f:usize,g:usize,h:usize,i:usize,j:usize)->Row{return Row{a:a,b:b,c:c,d:d,e:e,f:f,g:g,h:h,i:i,j:j};}
 fn zero()->Row{return row(0,0,0,0,0,0,0,0,0,0);}
 fn pick(rows:&Vec<Row>,i:usize)->Row{if i<vec_len(rows){return vec_get_copy(rows,i);}return zero();}
@@ -242,10 +242,10 @@ def controls(case, observed):
 NOTE = 'extern fn observe(tag:usize);class Note{pub tag:usize,drop(&mut self){observe(self.tag);}}'
 
 
-VALUE = (NOTE + 'union U{a:Note,b:usize}class V{priv tag:u8,priv payload:U,'
+VALUE = (NOTE + 'type U = union {a:Note,b:usize};class V{priv tag:u8,priv payload:U,'
          'invariant((self.tag==0&&active(self.payload.a))||(self.tag==1&&active(self.payload.b)))pub match{A:a,B:b}}'
          'fn mkt(c:bool,t:usize)->V{if c{return V{tag:0,payload:U{a:Note{tag:t}}};}return V{tag:1,payload:U{b:t}};}'
-         'struct Box{n:Note,m:usize}struct Pair{a:Note,b:Note}fn sink(a:Note,b:Note){}fn one(a:Note){}fn h(a:Note,b:bool){}')
+         'type Box = {n:Note,m:usize};type Pair = {a:Note,b:Note};fn sink(a:Note,b:Note){}fn one(a:Note){}fn h(a:Note,b:bool){}')
 # Value-producing matches are planned as whole statement values, arm tails and
 # operand positions, including loop conditions and short-circuit right
 # operands. These operand positions stay outside the unit (phase, code,
@@ -278,7 +278,7 @@ def scope_cases():
     scope exit reports 11/10. The operand positions in OPERANDS report at
     their anchor.
     """
-    union = NOTE + 'union U{a:Note,b:usize}fn main(){let u=U{a:Note{tag:1}};observe(7);}'
+    union = NOTE + 'type U = union {a:Note,b:usize};fn main(){let u=U{a:Note{tag:1}};observe(7);}'
     cases = [('bare-union-owner', union, [11, 10, union.index('main')])]
     for name, body, phase, at in OPERANDS:
         source = VALUE + body

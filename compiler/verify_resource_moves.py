@@ -50,8 +50,8 @@ def driver(bits=64):
     values=','.join(f'q{i}:snapshot(&p,&raw,{i})' for i in range(CAPACITY))
     empty=','.join(f'q{i}:empty()' for i in range(CAPACITY))
     return '''import compiler::resource_moves as r;import compiler::source as text;
-struct Snapshot{found:bool,reachable:bool,flag:u8}
-struct Output{error:Option<r::Diagnostic>,'''+fields+'''}
+type Snapshot = {found:bool,reachable:bool,flag:u8};
+type Output = {error:Option<r::Diagnostic>,'''+fields+'''};
 fn empty()->Snapshot{return Snapshot{found:false,reachable:false,flag:0};}
 fn u32_at(raw:&Vec<u8>,at:usize)->usize{return (vec_get_copy(raw,at) as usize)+(vec_get_copy(raw,at+1) as usize)*256+(vec_get_copy(raw,at+2) as usize)*65536+(vec_get_copy(raw,at+3) as usize)*16777216;}
 fn snapshot(p:&r::Moves,raw:&Vec<u8>,q:usize)->Snapshot{

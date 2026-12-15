@@ -38,7 +38,7 @@ def driver(factory):
     factory_call = 'r::analyze(s,64,&grants)' if factory == 'checked' else 'r::analyze(s)'
     grants = 'let grants=vec_new::<r::Grant>();' if factory == 'checked' else ''
     return ('''import compiler::MODULE as r;import compiler::source as text;
-struct Out{phase:u8,code:u8,at:usize,destructors:usize,copyable:bool}
+type Out = {phase:u8,code:u8,at:usize,destructors:usize,copyable:bool};
 fn out(phase:u8,code:u8,at:usize)->Out{return Out{phase:phase,code:code,at:at,destructors:0,copyable:false};}
 fn main()->Out{let mut bytes=vec_new::<u8>();if io_read_input(&mut bytes)!=0{return out(255,255,0);}
 match text::from_bytes(bytes){Err(_)=>{return out(255,254,0);},Ok(s)=>{GRANTS

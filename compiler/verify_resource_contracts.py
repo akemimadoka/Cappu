@@ -53,7 +53,7 @@ def driver(bits=64,compact=False):
             helpers.append('fn q_'+name+'(p:&r::Contracts)->'+ty+'{let n=r::'+count+'(p);if n==0{return '+zeros[table]+';}return r::'+get+'(p,'+('n-1' if name in ('last','path_last','consume_last') else '0')+');}')
             fields.append(name+':'+ty);values.append(name+':q_'+name+'(p)')
     return ('import compiler::resource_contracts as r;import compiler::source as text;import compiler::parser as parser;'
-        +'struct Data{'+','.join(fields)+'}struct Output{data:Option<Data>,error:Option<r::Diagnostic>}'
+        +'type Data = {'+','.join(fields)+'};type Output = {data:Option<Data>,error:Option<r::Diagnostic>};'
         +''.join(helpers)+'fn collect(p:&r::Contracts)->Data{return Data{'+','.join(values)+'};}'
         +'fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
         +'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,'+str(bits)+')'

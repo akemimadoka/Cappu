@@ -52,7 +52,7 @@ def driver(bits=64):
             fields.append(prefix + str(i) + ':' + ty)
             values.append(prefix + str(i) + ':q_' + prefix + '(p,' + str(i) + ')')
     return ('import compiler::resource_typed as r;import compiler::source as text;import compiler::parser as parser;import compiler::bind as common;'
-            + 'struct Data{' + ','.join(fields) + '}struct Output{data:Option<Data>,error:Option<r::Diagnostic>}'
+            + 'type Data = {' + ','.join(fields) + '};type Output = {data:Option<Data>,error:Option<r::Diagnostic>};'
             + ''.join(helpers) + 'fn collect(p:&r::BodyTypes)->Data{return Data{' + ','.join(values) + '};}'
             + 'fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}'
             + 'fn main()->Output{let mut b=vec_new::<u8>();let status=io_read_input(&mut b);if status!=0{return failure(status);}match text::from_bytes(b){Err(_)=>{return failure(254);},Ok(s)=>{match r::analyze(s,'

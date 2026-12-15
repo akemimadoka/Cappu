@@ -25,7 +25,7 @@ KEYS = {'phase', 'code', 'at', 'destructors', 'entry', 'owner_declaration', 'pla
 # When a source starts with `extern`, function 0 is `extern fn observe(tag:usize)`,
 # granted as operation 4; other sources have no host functions.
 DRIVER = '''import compiler::resource_flow as c;import compiler::resource_plan as plan;import compiler::resource_cleanup as clean;import compiler::types as old;import compiler::source as text;
-struct Out{phase:u8,code:u8,at:usize,destructors:usize,entry:bool,owner_declaration:usize,plan_phase:u8,plan_code:u8,plan_at:usize,old_phase:u8,old_code:u8,old_at:usize}
+type Out = {phase:u8,code:u8,at:usize,destructors:usize,entry:bool,owner_declaration:usize,plan_phase:u8,plan_code:u8,plan_at:usize,old_phase:u8,old_code:u8,old_at:usize};
 fn blank(phase:u8,code:u8,at:usize)->Out{return Out{phase:phase,code:code,at:at,destructors:0,entry:false,owner_declaration:0,plan_phase:0,plan_code:0,plan_at:0,old_phase:0,old_code:0,old_at:0};}
 fn main()->Out{let mut b=vec_new::<u8>();if io_read_input(&mut b)!=0{return blank(255,0,0);}
  let mut copy=vec_new::<u8>();let mut i=0usize;while i<vec_len(&b){match vec_try_push(&mut copy,vec_get_copy(&b,i)){None=>{},Some(_)=>{return blank(253,0,0);},};i=i+1;}

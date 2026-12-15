@@ -57,10 +57,10 @@ def driver():
     values += ',' + ','.join(f'c{i}:tag(s,{i})' for i in range(CAPACITY))
     return '''import compiler::resource_flow as r;import compiler::resource_storage as storage;
 import compiler::source as text;
-struct Literal{kind:u8,type_id:usize,start:usize,end:usize,value:u8}
-struct Case{value:usize,negative:bool,member:usize,at:usize}
-struct Data{literals:usize,cases:usize,''' + fields + '''}
-struct Output{data:Option<Data>,error:Option<r::Diagnostic>}
+type Literal = {kind:u8,type_id:usize,start:usize,end:usize,value:u8};
+type Case = {value:usize,negative:bool,member:usize,at:usize};
+type Data = {literals:usize,cases:usize,''' + fields + '''};
+type Output = {data:Option<Data>,error:Option<r::Diagnostic>};
 fn failure(code:u8)->Output{return Output{data:None,error:Some(r::Diagnostic{phase:255,code:code,position:text::Position{byte_offset:0,line:1,column:1}})};}
 fn source(raw:&Vec<u8>)->Option<text::Source>{let mut b=vec_new::<u8>();let mut i=394usize;
  while i<vec_len(raw){match vec_try_push(&mut b,vec_get_copy(raw,i)){None=>{},Some(_)=>{return None;},};i=i+1;}
