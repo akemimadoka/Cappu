@@ -43,6 +43,9 @@ PROBES = (
     ("probe-generic-fn", "pub fn id<T>(x: T) -> T { return x; }\n", "unsupported_feature", {}),
     ("probe-linear-concept", "linear concept Live {}\nclass Ticket {}\npub fn f() -> i32 { return 1; }\n",
      "unsupported_feature", {}),
+    ("probe-exclusive-reference", "pub fn inc(p: &mut i32) { *p = *p + 1; }\n", "unsupported_feature", {}),
+    ("probe-private-reference-only", "fn len(s: &[u8]) -> usize { return 0; }\npub fn f() -> usize { return len(b\"x\"); }\n",
+     "unsupported_feature", {}),
     ("probe-pub-read-field", "pub class R { pub read v: i32 }\npub fn f() -> i32 { return 1; }\n",
      "unsupported_feature", {}),
     ("probe-private-class-leak", "class Hidden { priv v: i32 }\npub fn h(x: Hidden) -> i32 { return 1; }\n",
@@ -91,6 +94,13 @@ AGGREGATE_PROBES = (
      "pub fn get(o: Opt) -> i32 { match o { Some(x) => { return x; }, None(_) => { return 0; } }; }\n"
      "pub fn pick(o: Opt) -> i32 { let v = match o { Some(x) => x, None(_) => 0 }; return v; }\n"
      "pub fn neg(x: i32) -> Signed { return Signed { t: -1, v: Sign { neg: x } }; }\n"),
+    ("aggregate-shared-references", 2,
+     "type Q = { a: u8, b: i32 };\npub type P = { x: i32, y: Q };\n"
+     "pub fn px(p: &P) -> &i32 ensures borrows { return <- p.y.b; } { return &p.y.b; }\n"
+     "pub fn whole(p: &P) -> &P ensures borrows { return <- p; } { return p; }\n"
+     "pub fn sum(p: &P) -> i32 { return p.x + p.y.b; }\n"
+     "pub fn first(s: &[u8]) -> &[u8] ensures borrows { return <- s; } { return s; }\n"
+     "pub fn hello() -> &[u8] { return b\"hi\"; }\n"),
     ("aggregate-class-forward-reference", 2,
      "pub class A { pub z: Z }\npub class Z { priv v: i32 }\npub fn a(x: A) -> i32 { return 1; }\n"),
 )
@@ -99,7 +109,7 @@ AGGREGATE_PROBES = (
 # before it consults the production record.
 V2_CONTROLS = (
     ("v2-resource-feature", '"features":["aggregate-v1","scalar-v1"]',
-     '"features":["aggregate-v1","resource-v1","scalar-v1"]', "unsupported_feature"),
+     '"features":["aggregate-v1","resource-v1","scalar-v1"]', "semantic_mismatch"),
     ("v2-unknown-feature", '"features":["aggregate-v1","scalar-v1"]',
      '"features":["aggregate-v1","generic-v1","scalar-v1"]', "unsupported_feature"),
     ("v2-wrong-offset", '"name":"y","offset":4', '"name":"y","offset":5', "semantic_mismatch"),
@@ -111,8 +121,8 @@ V2_CONTROLS = (
      '"capabilities":[{"linear":true,"name":"Live"}],"copy":true,"destructor":null,"fields":[{"align":4,"name":"x"',
      "unsupported_feature"),
     ("v2-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"f"',
-     '{"borrows":[{"kind":"static"}],"effects":[],"kind":"fn","name":"f"', "unsupported_feature"),
-    ("v2-reference-param", '"params":["i32"]', '"params":["&i32"]', "unsupported_feature"),
+     '{"borrows":[{"kind":"static"}],"effects":[],"kind":"fn","name":"f"', "semantic_mismatch"),
+    ("v2-reference-param", '"params":["i32"]', '"params":["&i32"]', "semantic_mismatch"),
     ("v2-foreign-class-param", '"params":["i32"]', '"params":["root::dep::C"]', "unsupported_feature"),
     ("v2-broken-shape", '"params":["i32"]', '"params":["{x:i32"]', "malformed_format"),
     ("v2-missing-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"g"', '{"effects":[],"kind":"fn","name":"g"',
@@ -149,6 +159,32 @@ CLASS_CONTROLS = (
      '"name":"Pair","shape":"class","tag":{"field":"a","members":[],"payload":"b"}', "semantic_mismatch"),
     ("class-tag-on-record", '"name":"Wrap","shape":"record","tag":null',
      '"name":"Wrap","shape":"record","tag":{"field":"z","members":[],"payload":"c"}', "semantic_mismatch"),
+)
+
+# Mutations of the shared-reference interface (resource-v1, borrows only).
+REFERENCE_CONTROLS = (
+    ("ref-missing-borrows", '{"borrows":[{"kind":"static"}],"effects":[],"kind":"fn","name":"hello"',
+     '{"borrows":[],"effects":[],"kind":"fn","name":"hello"', "semantic_mismatch"),
+    ("ref-static-non-bytes", '{"borrows":[{"kind":"shared","param":0,"source_path":[]}],"effects":[],"kind":"fn","name":"whole"',
+     '{"borrows":[{"kind":"static"}],"effects":[],"kind":"fn","name":"whole"', "semantic_mismatch"),
+    ("ref-path-wrong-type", '"source_path":[{"i":1,"k":"field"},{"i":1,"k":"field"}]',
+     '"source_path":[{"i":1,"k":"field"},{"i":0,"k":"field"}]', "semantic_mismatch"),
+    ("ref-path-out-of-range", '"source_path":[{"i":1,"k":"field"},{"i":1,"k":"field"}]',
+     '"source_path":[{"i":1,"k":"field"},{"i":2,"k":"field"}]', "semantic_mismatch"),
+    ("ref-param-out-of-range", '{"borrows":[{"kind":"shared","param":0,"source_path":[]}],"effects":[],"kind":"fn","name":"first"',
+     '{"borrows":[{"kind":"shared","param":1,"source_path":[]}],"effects":[],"kind":"fn","name":"first"',
+     "semantic_mismatch"),
+    ("ref-unsorted-borrows", '{"borrows":[{"kind":"static"}],"effects":[],"kind":"fn","name":"hello"',
+     '{"borrows":[{"kind":"shared","param":0,"source_path":[]},{"kind":"static"}],"effects":[],"kind":"fn","name":"hello"',
+     "malformed_format"),
+    ("ref-exclusive-source", '"borrows":[{"kind":"shared","param":0,"source_path":[]}],"effects":[],"kind":"fn","name":"first"',
+     '"borrows":[{"kind":"exclusive","param":0,"source_path":[]}],"effects":[],"kind":"fn","name":"first"',
+     "unsupported_feature"),
+    ("ref-variant-step", '"source_path":[{"i":1,"k":"field"},{"i":1,"k":"field"}]', '"source_path":[{"k":"some"}]',
+     "unsupported_feature"),
+    ("ref-exclusive-param", '"params":["&[u8]"]', '"params":["&mut [u8]"]', "unsupported_feature"),
+    ("ref-missing-resource-feature", '"features":["aggregate-v1","resource-v1","scalar-v1"]',
+     '"features":["aggregate-v1","scalar-v1"]', "semantic_mismatch"),
 )
 
 # Mutations of the tag tables in aggregate-tagged-classes (§2.6 invariants).
@@ -319,6 +355,7 @@ def accept(recorder, binary):
     for (name, old, new, category), (payload, context) in [
         *((control, aggregate["aggregate-classes"]) for control in CLASS_CONTROLS),
         *((control, tagged) for control in TAG_CONTROLS),
+        *((control, aggregate["aggregate-shared-references"]) for control in REFERENCE_CONTROLS),
     ]:
         if payload["cappui"].count(old) != 1:
             raise LexerFailure("outcome_mismatch", f"{name}: control anchor is not unique")
@@ -346,7 +383,8 @@ def accept(recorder, binary):
                      kind="decision_mismatch")
     return {"status": "passed", "cases": records, "controls": len(controls), "probes": len(PROBES),
             "aggregate_probes": len(AGGREGATE_PROBES), "v2_controls": len(V2_CONTROLS),
-            "class_controls": len(CLASS_CONTROLS), "tag_controls": len(TAG_CONTROLS), "stage0_ahead": sorted(STAGE0_AHEAD),
+            "class_controls": len(CLASS_CONTROLS), "tag_controls": len(TAG_CONTROLS),
+            "reference_controls": len(REFERENCE_CONTROLS), "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 
 
