@@ -155,6 +155,8 @@ Paths 以 `(local, root)` 区分局部与全局参数编号。模式 0 表示自
 本入口支持具名按值匹配语句，尚未覆盖非 Copy 移动、局部最后使用与语句写入。
 `check` 只统计调用、共享与独占实参数及同时保护的峰值。`accesses` 返回私有的 `Accesses`，另外按检查顺序列出每个受保护的引用实参（A4c-R 首片）：实参表达式开始借用，调用表达式结束借用，`place` 指向 Paths 中的来源位置，`exclusive` 为访问种类，只有独占借用可以写入。它只提供 `counts` / `loan_count` / `loan` 只读查询，不能升级到 Prepared 或 Checked。语句写入、局部引用存活和借用匹配不在其中。
 [loans.json](../../compiler/fixtures/references/loans.json) 对 7 个已接受的调用夹具固定借用行（调用与实参位置、实参序号、来源函数 / 根 / 字段深度、访问种类）；其余已接受夹具的借用数须等于共享与独占实参数之和，拒绝夹具须报同一诊断。
+`Accesses` 也按目标表达式顺序列出可达的引用写入（`write_count` / `write`）：经独占引用形参的赋值语句，记录目标表达式、右值与写入的 Paths 位置。可达性与调用检查相同：已知假分支、`while false` 的循环体和 return 之后的语句不写入，循环体中的写入按语法只记一次；局部存储的写入不是引用写入，不列出。这张表只描述写入效果，不证明局部引用的存活或别名：共享局部引用存活期间经原参数写入，仍待局部存活检查。
+[writes.json](../../compiler/fixtures/references/writes.json) 复用 [write-types.json](../../compiler/fixtures/references/write-types.json) 中 9 个已接受源码，另以 C5150–C5155 固定死分支、return 后语句、`while false`、循环体、匹配各臂及嵌套块 / 已知真分支的写入；新源码须由 Stage 0 接受。调用夹具均不含引用写入。
 
 [C4920–C4939](../../compiler/fixtures/references/calls.json) 覆盖实参顺序、共享重借用、提升字段、
 构造器内部读取、嵌套与顺序调用释放。 [专项](../../compiler/verify_reference_calls.py)

@@ -1,0 +1,218 @@
+{
+  "schema": 1,
+  "scope": "reference-statement-writes",
+  "description": "Writes recorded by reference_calls::accesses: reachable assignments through an exclusive reference parameter, ordered by target expression. Offsets are source bytes of the target expression (its last field name for a field target, the `*` of a dereference) and of the assigned value (the operator of a binary value, the `(` of a call); root is the Paths global parameter ID and depth the real field path length. Cases with from_fixture reuse that accepted source; the others are new sources that Stage 0 must accept. Local writes are not reference writes.",
+  "cases": [
+    {
+      "id": "C5040",
+      "from_fixture": "write-types.json",
+      "writes": [
+        {
+          "target": 19,
+          "value": 22,
+          "function": 0,
+          "root": 0,
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "id": "C5041",
+      "from_fixture": "write-types.json",
+      "writes": [
+        {
+          "target": 49,
+          "value": 51,
+          "function": 0,
+          "root": 0,
+          "depth": 1
+        }
+      ]
+    },
+    {
+      "id": "C5042",
+      "from_fixture": "write-types.json",
+      "writes": [
+        {
+          "target": 52,
+          "value": 54,
+          "function": 0,
+          "root": 0,
+          "depth": 1
+        }
+      ]
+    },
+    {
+      "id": "C5043",
+      "from_fixture": "write-types.json",
+      "writes": [
+        {
+          "target": 75,
+          "value": 77,
+          "function": 0,
+          "root": 0,
+          "depth": 2
+        }
+      ]
+    },
+    {
+      "id": "C5044",
+      "from_fixture": "write-types.json",
+      "writes": [
+        {
+          "target": 24,
+          "value": 27,
+          "function": 0,
+          "root": 0,
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "id": "C5045",
+      "from_fixture": "write-types.json",
+      "writes": [
+        {
+          "target": 37,
+          "value": 40,
+          "function": 0,
+          "root": 0,
+          "depth": 0
+        },
+        {
+          "target": 48,
+          "value": 51,
+          "function": 0,
+          "root": 0,
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "id": "C5053",
+      "from_fixture": "write-types.json",
+      "writes": []
+    },
+    {
+      "id": "C5057",
+      "from_fixture": "write-types.json",
+      "writes": [
+        {
+          "target": 19,
+          "value": 22,
+          "function": 0,
+          "root": 0,
+          "depth": 0
+        },
+        {
+          "target": 45,
+          "value": 48,
+          "function": 1,
+          "root": 1,
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "id": "C5060",
+      "from_fixture": "write-types.json",
+      "writes": []
+    },
+    {
+      "id": "C5150",
+      "note": "a write in a known-false branch is dead",
+      "source": "fn f(p:&mut usize){if false{*p=1;}*p=2;}",
+      "source_sha256": "952e1ea2047ecb71cbfb9f8553712008357d64d40ef8d9ba423af332efda204a",
+      "writes": [
+        {
+          "target": 34,
+          "value": 37,
+          "function": 0,
+          "root": 0,
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "id": "C5151",
+      "note": "statements after return are dead",
+      "source": "fn f(p:&mut usize){*p=1;return;*p=2;}",
+      "source_sha256": "c14e04af4bfe2231fb09afff1b00a201db6645a207ec885e7c664778f4d764b4",
+      "writes": [
+        {
+          "target": 19,
+          "value": 22,
+          "function": 0,
+          "root": 0,
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "id": "C5152",
+      "note": "a while-false body is dead",
+      "source": "fn f(p:&mut usize){while false{*p=1;}}",
+      "source_sha256": "a7b76fe52bdd49c00629fbb3cfb15bf9c99dbb6ae0acbb785433f2dc48f73b92",
+      "writes": []
+    },
+    {
+      "id": "C5153",
+      "note": "a loop body write is listed once, not per iteration",
+      "source": "fn f(p:&mut usize,n:usize){let mut i:usize=0;while i<n{*p=*p+i;i=i+1;}}",
+      "source_sha256": "143a2276771360b640dfa629a1a60a139aa95fd05047a91194a3732b91b204ba",
+      "writes": [
+        {
+          "target": 55,
+          "value": 60,
+          "function": 0,
+          "root": 0,
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "id": "C5154",
+      "note": "each reachable match arm writes the referent",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(p:&mut i32,v:V){match v{Left(x)=>{*p=x;},Right(y)=>{*p=y;}};}",
+      "source_sha256": "b0e8d7b8c2481f39bcae574ccf8a553736c84783a8965a15262703f545b98eec",
+      "writes": [
+        {
+          "target": 237,
+          "value": 240,
+          "function": 0,
+          "root": 0,
+          "depth": 0
+        },
+        {
+          "target": 255,
+          "value": 258,
+          "function": 0,
+          "root": 0,
+          "depth": 0
+        }
+      ]
+    },
+    {
+      "id": "C5155",
+      "note": "a nested block write after a shared call; only the known-true branch writes",
+      "source": "type P={x:usize,y:usize}; fn g(q:&P)->usize{return q.x;} fn f(p:&mut P){{p.y=g(p);}if true{p.x=1;}else{p.x=2;}}",
+      "source_sha256": "4689aeeee67e55f15e951a2be072e854a86da51f3d0e6ac480eb30409bba3352",
+      "writes": [
+        {
+          "target": 75,
+          "value": 78,
+          "function": 1,
+          "root": 1,
+          "depth": 1
+        },
+        {
+          "target": 93,
+          "value": 95,
+          "function": 1,
+          "root": 1,
+          "depth": 1
+        }
+      ]
+    }
+  ]
+}
