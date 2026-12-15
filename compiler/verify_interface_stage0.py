@@ -132,6 +132,17 @@ AGGREGATE_PROBES = (
      "pub fn touch(p: &mut Pair) { p.n = 1; }\n"
      "pub fn rotate(s: &mut Two, t: Ticket +Live) -> Ticket +Live ensures ownership { return <- s.slot; s.slot <- t; }"
      " { return replace(&mut s.slot, t); }\n"),
+    ("aggregate-variant-routes", 2,
+     "pub linear concept Live {}\npub class Ticket {}\ntype Two = union { a: Ticket +Live, b: Ticket +Live };\n"
+     "pub class Either {\n    priv tag: i32,\n    priv payload: Two,\n"
+     "    invariant((self.tag == 2 && active(self.payload.a)) || (self.tag == -1 && active(self.payload.b)))\n"
+     "    pub match { A: a, B: b }\n}\n"
+     "pub fn left(t: Ticket +Live) -> Either ensures ownership { return.payload.a <- t; }"
+     " { return Either { tag: 2, payload: Two { a: t } }; }\n"
+     "pub fn unwrap(e: Either) -> Ticket +Live ensures ownership { return <- e.payload.a; return <- e.payload.b; }"
+     " { match e { A(x) => { return x; }, B(y) => { return y; } }; }\n"
+     "pub fn pick(t: Ticket +Live, l: bool) -> Either ensures ownership { return.payload.a <- t; return.payload.b <- t; }"
+     " { if l { return Either { tag: 2, payload: Two { a: t } }; } return Either { tag: -1, payload: Two { b: t } }; }\n"),
     ("aggregate-class-forward-reference", 2,
      "pub class A { pub z: Z }\npub class Z { priv v: i32 }\npub fn a(x: A) -> i32 { return 1; }\n"),
 )
@@ -295,12 +306,39 @@ OWNERSHIP_CONTROLS = (
      '"name":"touch","ownership":[{"consumed":[],"dest":null,"input_param":0,"input_path":[{"i":1,"k":"field"}]}]',
      "semantic_mismatch"),
     ("own-option-step", WRAPPED, '"dest":{"kind":"return","path":[{"k":"some"}]}', "unsupported_feature"),
-    ("own-return-cases", WRAPPED, '"dest":{"kind":"return_cases","paths":[[]]}', "unsupported_feature"),
+    ("own-untagged-cases", WRAPPED, '"dest":{"kind":"return_cases","paths":[[{"i":0,"k":"field"}],[{"i":1,"k":"field"}]]}',
+     "semantic_mismatch"),
     ("own-extra-field", WRAPPED, WRAPPED[:-1] + ',"x":1}', "malformed_format"),
     ("own-unconsumed-tilde", '"params":["root::main::Ticket +root::main::Live"]',
      '"params":["root::main::Ticket ~root::main::Live"]', "semantic_mismatch"),
     ("own-tilde-result", '"reads":[],"ret":"{t:root::main::Ticket +root::main::Live,n:i32}"',
      '"reads":[],"ret":"{t:root::main::Ticket ~root::main::Live,n:i32}"', "semantic_mismatch"),
+)
+
+# Mutations of the variant routes in aggregate-variant-routes. Member `a`
+# (index 0) has tag value 2 and `b` (index 1) has -1, so path order (by tag,
+# payload, value, member) differs from member order.
+VA = '{"k":"variant","member":0,"payload":1,"tag":0,"value":2}'
+VB = '{"k":"variant","member":1,"payload":1,"tag":0,"value":-1}'
+LEFT = '"name":"left","ownership":[{"consumed":[],"dest":{"kind":"return","path":[' + VA + ']}'
+CASES = '"paths":[[' + VB + '],[' + VA + ']]'
+UNWRAP_B = '{"consumed":[],"dest":{"kind":"return","path":[]},"input_param":0,"input_path":[' + VB + ']}'
+UNWRAP_A = '{"consumed":[],"dest":{"kind":"return","path":[]},"input_param":0,"input_path":[' + VA + ']}'
+VARIANT_CONTROLS = (
+    ("var-cases-unsorted", CASES, '"paths":[[' + VA + '],[' + VB + ']]', "malformed_format"),
+    ("var-single-case", CASES, '"paths":[[' + VA + ']]', "malformed_format"),
+    ("var-cases-same-member", CASES, '"paths":[[' + VB + '],[' + VB.replace('"value":-1', '"value":2') + ']]',
+     "semantic_mismatch"),
+    ("var-unknown-value", LEFT, LEFT.replace('"value":2', '"value":5'), "semantic_mismatch"),
+    ("var-wrong-tag-field", LEFT, LEFT.replace('"tag":0', '"tag":1'), "semantic_mismatch"),
+    ("var-nested-variant", LEFT, LEFT.replace('"path":[' + VA, '"path":[{"i":0,"k":"field"},' + VA), "unsupported_feature"),
+    ("var-extra-field", LEFT, LEFT.replace(VA, VA[:-1] + ',"x":1}'), "malformed_format"),
+    ("var-string-value", LEFT, LEFT.replace('"value":2', '"value":"2"'), "malformed_format"),
+    ("var-missing-case-leaf", UNWRAP_B + ",", "", "semantic_mismatch"),
+    ("var-unsorted-leaves", UNWRAP_B + "," + UNWRAP_A, UNWRAP_A + "," + UNWRAP_B, "malformed_format"),
+    ("var-tagged-input-consumed", UNWRAP_B,
+     UNWRAP_B.replace('"consumed":[],"dest":{"kind":"return","path":[]}', '"consumed":["root::main::Live"],"dest":null'),
+     "unsupported_feature"),
 )
 
 # Mutations of the tag tables in aggregate-tagged-classes (§2.6 invariants).
@@ -485,6 +523,7 @@ def accept(recorder, binary):
         *((control, aggregate["aggregate-shared-references"]) for control in REFERENCE_CONTROLS),
         *((control, aggregate["aggregate-exclusive-references"]) for control in EXCLUSIVE_CONTROLS),
         *((control, aggregate["aggregate-ownership"]) for control in OWNERSHIP_CONTROLS),
+        *((control, aggregate["aggregate-variant-routes"]) for control in VARIANT_CONTROLS),
     ]:
         if payload["cappui"].count(old) != 1:
             raise LexerFailure("outcome_mismatch", f"{name}: control anchor is not unique")
@@ -515,6 +554,7 @@ def accept(recorder, binary):
             "class_controls": len(CLASS_CONTROLS), "tag_controls": len(TAG_CONTROLS),
             "reference_controls": len(REFERENCE_CONTROLS), "exclusive_controls": len(EXCLUSIVE_CONTROLS),
             "capability_controls": len(CAPABILITY_CONTROLS), "ownership_controls": len(OWNERSHIP_CONTROLS),
+            "variant_controls": len(VARIANT_CONTROLS),
             "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 

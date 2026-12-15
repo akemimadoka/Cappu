@@ -355,6 +355,33 @@ struct Class {
     tag: Option<Tag>,
 }
 
+impl Class {
+    /// For a tagged class: the tag and payload field indices and, in tag
+    /// table order, each member's union index, tag value and type.
+    #[allow(clippy::type_complexity)]
+    fn tagged(&self) -> Option<(usize, usize, Vec<(usize, i128, &Shape)>)> {
+        let tag = self.tag.as_ref()?;
+        let index = |name: &[u8]| self.fields.iter().position(|(n, _, _)| n == name);
+        let (t, p) = (index(&tag.field)?, index(&tag.payload)?);
+        let Shape::Record {
+            union: true,
+            fields,
+        } = &self.fields[p].1
+        else {
+            return None;
+        };
+        let members = tag
+            .members
+            .iter()
+            .map(|(name, _, value)| {
+                let m = fields.iter().position(|(n, _)| n == name)?;
+                Some((m, *value, &fields[m].1))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some((t, p, members))
+    }
+}
+
 /// A finite tag invariant (§2.6): an integer tag field selects the active
 /// member of a union payload field; `pub match` names the members.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -486,10 +513,12 @@ impl Shape {
         }
     }
 
-    /// The linear leaves of a value of this type in the order of Stage 0's
-    /// `ownership::leaves`: field paths to classes with capabilities. Unions
-    /// and tagged payloads holding linear values are outside this slice.
-    fn leaves(&self, path: &mut Vec<usize>, out: &mut Vec<(Vec<usize>, Shape)>) -> Res<()> {
+    /// The linear leaves of a value of this type as Stage 0's
+    /// `ownership::leaves` enumerates them: paths to classes with
+    /// capabilities. A linear tagged payload contributes one variant step per
+    /// member, only on an outermost value; linear unions are outside the
+    /// slice.
+    fn leaves(&self, path: &mut Vec<PathStep>, out: &mut Vec<(Vec<PathStep>, Shape)>) -> Res<()> {
         if self.droppable() {
             return Ok(());
         }
@@ -503,43 +532,90 @@ impl Shape {
             }
             Self::Record { fields, .. } => fields.iter().map(|(_, t)| t).collect(),
             Self::Class(class) => {
-                let payload = class.tag.as_ref().and_then(|tag| {
-                    class
-                        .fields
-                        .iter()
-                        .find(|(name, _, _)| *name == tag.payload)
-                });
-                if payload.is_some_and(|(_, ty, _)| !ty.droppable()) {
-                    return unsupported(
-                        "conditional ownership of tagged payloads is outside this slice",
-                    );
+                let tagged = class.tagged();
+                for (index, (_, ty, _)) in class.fields.iter().enumerate() {
+                    match &tagged {
+                        Some((tag, payload, members)) if index == *payload => {
+                            if ty.droppable() {
+                                continue;
+                            }
+                            if !path.is_empty() {
+                                return unsupported(
+                                    "conditional ownership requires one outer tagged value",
+                                );
+                            }
+                            for &(member, value, ty) in members {
+                                path.push(PathStep::Variant {
+                                    tag: *tag,
+                                    payload: *payload,
+                                    value,
+                                    member,
+                                });
+                                ty.leaves(path, out)?;
+                                path.pop();
+                            }
+                        }
+                        _ => {
+                            path.push(PathStep::Field(index));
+                            ty.leaves(path, out)?;
+                            path.pop();
+                        }
+                    }
                 }
-                class.fields.iter().map(|(_, t, _)| t).collect()
+                return Ok(());
             }
             Self::Scalar(_) | Self::Ref(_) | Self::MutRef(_) | Self::Bytes => return Ok(()),
         };
         for (index, ty) in fields.into_iter().enumerate() {
-            path.push(index);
+            path.push(PathStep::Field(index));
             ty.leaves(path, out)?;
             path.pop();
         }
         Ok(())
     }
 
-    /// The type a field path reaches; paths into unions are outside this
-    /// slice.
-    fn at(&self, path: &[usize]) -> Res<Option<&Shape>> {
+    /// The type a path reaches. A variant step must be the first step and
+    /// name a member of the tag table with its value; paths into unions
+    /// otherwise are outside this slice.
+    fn at(&self, path: &[PathStep]) -> Res<Option<&Shape>> {
         let mut at = self;
-        for step in path {
-            at = match at {
-                Self::Record { union: true, .. } => {
+        for (depth, step) in path.iter().enumerate() {
+            at = match (step, at) {
+                (PathStep::Variant { .. }, _) if depth > 0 => {
+                    return unsupported("conditional ownership requires one outer tagged value")
+                }
+                (
+                    PathStep::Variant {
+                        tag,
+                        payload,
+                        value,
+                        member,
+                    },
+                    Self::Class(class),
+                ) => {
+                    let found = class.tagged().and_then(|(t, p, members)| {
+                        (t == *tag && p == *payload)
+                            .then(|| {
+                                members
+                                    .into_iter()
+                                    .find(|(m, v, _)| m == member && v == value)
+                                    .map(|(_, _, ty)| ty)
+                            })
+                            .flatten()
+                    });
+                    match found {
+                        Some(ty) => ty,
+                        None => return Ok(None),
+                    }
+                }
+                (PathStep::Field(_), Self::Record { union: true, .. }) => {
                     return unsupported("ownership paths into unions are outside this slice")
                 }
-                Self::Record { fields, .. } => match fields.get(*step) {
+                (PathStep::Field(i), Self::Record { fields, .. }) => match fields.get(*i) {
                     Some((_, ty)) => ty,
                     None => return Ok(None),
                 },
-                Self::Class(class) => match class.fields.get(*step) {
+                (PathStep::Field(i), Self::Class(class)) => match class.fields.get(*i) {
                     Some((_, ty, _)) => ty,
                     None => return Ok(None),
                 },
@@ -1278,8 +1354,43 @@ struct Export {
 /// of an exclusive parameter's storage (Stage 0 `Destination`).
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Dest {
-    Return(Vec<usize>),
-    Storage { param: usize, path: Vec<usize> },
+    Return(Vec<PathStep>),
+    /// Disjoint members of one tagged result, in path order.
+    Cases(Vec<Vec<PathStep>>),
+    Storage {
+        param: usize,
+        path: Vec<PathStep>,
+    },
+}
+
+/// A J1 v2 path step. The derived order (fields before variants; a variant
+/// by tag, payload, value, member) is Stage 0's `ownership::Step` order.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum PathStep {
+    Field(usize),
+    Variant {
+        tag: usize,
+        payload: usize,
+        value: i128,
+        member: usize,
+    },
+}
+
+fn field_path(path: &[usize]) -> Vec<PathStep> {
+    path.iter().map(|i| PathStep::Field(*i)).collect()
+}
+
+/// Whether two inputs are different members of one tagged value.
+fn disjoint_cases(a: &[PathStep], b: &[PathStep]) -> bool {
+    matches!((a.first(), b.first()),
+        (Some(PathStep::Variant { tag: at, payload: ap, member: am, .. }),
+         Some(PathStep::Variant { tag: bt, payload: bp, member: bm, .. }))
+        if at == bt && ap == bp && am != bm)
+}
+
+fn tagged_path(path: &[PathStep]) -> bool {
+    path.iter()
+        .any(|step| matches!(step, PathStep::Variant { .. }))
 }
 
 /// One linear input leaf of a J1 v2 `ownership` summary: canonical
@@ -1287,18 +1398,29 @@ enum Dest {
 #[derive(Clone, PartialEq, Eq, Debug)]
 struct Ownership {
     param: usize,
-    path: Vec<usize>,
+    path: Vec<PathStep>,
     consumed: Vec<Vec<u8>>,
     dest: Option<Dest>,
 }
 
-fn put_path(out: &mut Vec<u8>, path: &[usize]) {
+fn put_path(out: &mut Vec<u8>, path: &[PathStep]) {
     out.push(b'[');
     for (i, step) in path.iter().enumerate() {
         if i > 0 {
             out.push(b',');
         }
-        out.extend_from_slice(format!("{{\"i\":{step},\"k\":\"field\"}}").as_bytes());
+        let text = match step {
+            PathStep::Field(i) => format!("{{\"i\":{i},\"k\":\"field\"}}"),
+            PathStep::Variant {
+                tag,
+                payload,
+                value,
+                member,
+            } => format!(
+                "{{\"k\":\"variant\",\"member\":{member},\"payload\":{payload},\"tag\":{tag},\"value\":{value}}}"
+            ),
+        };
+        out.extend_from_slice(text.as_bytes());
     }
     out.push(b']');
 }
@@ -1324,6 +1446,16 @@ fn put_ownership(out: &mut Vec<u8>, entries: &[Ownership]) {
                 put_path(out, path);
                 out.push(b'}');
             }
+            Some(Dest::Cases(paths)) => {
+                out.extend_from_slice(b"{\"kind\":\"return_cases\",\"paths\":[");
+                for (j, path) in paths.iter().enumerate() {
+                    if j > 0 {
+                        out.push(b',');
+                    }
+                    put_path(out, path);
+                }
+                out.extend_from_slice(b"]}");
+            }
             Some(Dest::Storage { param, path }) => {
                 out.extend_from_slice(
                     format!("{{\"kind\":\"storage\",\"param\":{param},\"path\":").as_bytes(),
@@ -1341,8 +1473,9 @@ fn put_ownership(out: &mut Vec<u8>, entries: &[Ownership]) {
     out.push(b']');
 }
 
-/// A J1 v2 step list; Stage 0 summarizes field steps only so far.
-fn read_path(json: &Json, number: usize) -> Res<Vec<usize>> {
+/// A J1 v2 step list of field and variant steps; Stage 0 has no option
+/// or heap payloads in interfaces yet.
+fn read_path(json: &Json, number: usize) -> Res<Vec<PathStep>> {
     let Json::Arr(steps) = json else {
         return malformed(format!("line {number}: a path must be an array"));
     };
@@ -1353,9 +1486,27 @@ fn read_path(json: &Json, number: usize) -> Res<Vec<usize>> {
                 let Some(i) = fields(step, &["i", "k"]).and_then(|values| int(values[0])) else {
                     return malformed(format!("line {number}: invalid field step"));
                 };
-                path.push(i);
+                path.push(PathStep::Field(i));
             }
-            Some(b"some" | b"heap" | b"variant" | b"elements") => {
+            Some(b"variant") => {
+                let parts = fields(step, &["k", "member", "payload", "tag", "value"]);
+                let step = parts.and_then(|values| {
+                    let Json::Int(value) = values[4] else {
+                        return None;
+                    };
+                    Some(PathStep::Variant {
+                        tag: int(values[3])?,
+                        payload: int(values[2])?,
+                        value: i128::from(*value),
+                        member: int(values[1])?,
+                    })
+                });
+                let Some(step) = step else {
+                    return malformed(format!("line {number}: invalid variant step"));
+                };
+                path.push(step);
+            }
+            Some(b"some" | b"heap" | b"elements") => {
                 return unsupported(format!(
                     "line {number}: only field steps are supported by Stage 0 here"
                 ))
@@ -1419,11 +1570,30 @@ fn read_ownership(json: &Json, number: usize) -> Res<Vec<Ownership>> {
                     }
                     None => return bad(),
                 },
-                Some(b"return_cases") if fields(dest, &["kind", "paths"]).is_some() => {
-                    return unsupported(format!(
-                        "line {number}: conditional return routes are outside this slice"
-                    ))
-                }
+                Some(b"return_cases") => match fields(dest, &["kind", "paths"]) {
+                    Some(values) => {
+                        let Json::Arr(items) = values[1] else {
+                            return bad();
+                        };
+                        let mut paths: Vec<Vec<PathStep>> = Vec::new();
+                        for item in items {
+                            let path = read_path(item, number)?;
+                            if paths.last().is_some_and(|last| *last >= path) {
+                                return malformed(format!(
+                                    "line {number}: return cases not strictly sorted"
+                                ));
+                            }
+                            paths.push(path);
+                        }
+                        if paths.len() < 2 {
+                            return malformed(format!(
+                                "line {number}: return cases need at least two paths"
+                            ));
+                        }
+                        Some(Dest::Cases(paths))
+                    }
+                    None => return bad(),
+                },
                 _ => return bad(),
             },
         };
@@ -1484,6 +1654,12 @@ fn check_ownership(export: &Export, number: usize) -> Res<()> {
         };
         let mut found = Vec::new();
         value.leaves(&mut Vec::new(), &mut found)?;
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        if matches!(param, Shape::MutRef(_)) && found.iter().any(|(path, _)| tagged_path(path)) {
+            return unsupported(format!(
+                "line {number}: conditional ownership of borrowed tagged storage is not supported"
+            ));
+        }
         if expected.len() + found.len() > 256 {
             return unsupported(format!(
                 "line {number}: ownership summary exceeds 256 linear leaves"
@@ -1499,7 +1675,10 @@ fn check_ownership(export: &Export, number: usize) -> Res<()> {
     if !listed {
         return wrong("ownership entries differ from the linear leaves of the parameters");
     }
-    let mut claimed = std::collections::BTreeSet::new();
+    // Each claimed result or storage leaf, with the inputs claiming it:
+    // only different members of one tagged parameter may share it.
+    let mut claimed: std::collections::BTreeMap<Dest, Vec<(usize, &[PathStep])>> =
+        Default::default();
     for ((_, _, leaf), entry) in expected.iter().zip(&export.ownership) {
         let Shape::Capped(class, caps) = leaf else {
             unreachable!("leaves are capped classes")
@@ -1523,28 +1702,81 @@ fn check_ownership(export: &Export, number: usize) -> Res<()> {
             .filter(|name| !entry.consumed.contains(name))
             .collect();
         let Some(dest) = &entry.dest else {
-            if remaining.is_empty() {
-                continue;
+            if !remaining.is_empty() {
+                return wrong("unconsumed capabilities need a destination");
             }
-            return wrong("unconsumed capabilities need a destination");
+            if tagged_path(&entry.path) {
+                return unsupported(format!(
+                    "line {number}: a tagged input must be routed to the result"
+                ));
+            }
+            continue;
         };
         if remaining.is_empty() {
             return wrong("a fully consumed leaf has no destination");
         }
-        let target = match dest {
-            Dest::Return(path) => export.ret.at(path)?,
+        let (targets, keys): (Vec<_>, Vec<Dest>) = match dest {
+            Dest::Return(path) => (vec![export.ret.at(path)?], vec![dest.clone()]),
+            Dest::Cases(paths) => {
+                let disjoint = paths
+                    .iter()
+                    .enumerate()
+                    .all(|(i, a)| paths[i + 1..].iter().all(|b| disjoint_cases(a, b)));
+                if !disjoint {
+                    return wrong("return cases must be different members of one tagged result");
+                }
+                (
+                    paths
+                        .iter()
+                        .map(|path| export.ret.at(path))
+                        .collect::<Res<_>>()?,
+                    paths
+                        .iter()
+                        .map(|path| Dest::Return(path.clone()))
+                        .collect(),
+                )
+            }
             Dest::Storage { param, path } => match export.params.get(*param) {
-                Some(Shape::MutRef(inner)) => inner.at(path)?,
+                Some(Shape::MutRef(inner)) => (vec![inner.at(path)?], vec![dest.clone()]),
                 _ => return wrong("a storage destination needs an exclusive parameter"),
             },
         };
-        let same = matches!(target, Some(Shape::Capped(to, kept))
-            if to == class && kept.iter().map(|(name, _)| name).eq(remaining.iter().copied()));
-        if !same {
-            return wrong("a destination does not hold the remaining capabilities of its leaf");
+        // Stage 0's case scope (`Leaf::validate_case_scope`): a tagged
+        // input or output keeps every capability and routes between an
+        // owned untagged end and a tagged one; storage is never tagged.
+        let tagged_input = tagged_path(&entry.path);
+        let tagged_output = keys.iter().any(|key| match key {
+            Dest::Return(path) => tagged_path(path),
+            _ => false,
+        });
+        let tagged_storage = matches!(dest, Dest::Storage { path, .. } if tagged_path(path));
+        let borrowed = matches!(export.params[entry.param], Shape::MutRef(_));
+        let returns = !matches!(dest, Dest::Storage { .. });
+        if tagged_storage
+            || (tagged_input || tagged_output)
+                && (borrowed
+                    || tagged_input && (tagged_output || !entry.consumed.is_empty() || !returns))
+        {
+            return unsupported(format!(
+                "line {number}: tagged ownership routes require fixed owned leaves and at most one tagged endpoint"
+            ));
         }
-        if !claimed.insert(dest.clone()) {
-            return wrong("two leaves claim one destination");
+        for target in targets {
+            let same = matches!(target, Some(Shape::Capped(to, kept))
+                if to == class && kept.iter().map(|(name, _)| name).eq(remaining.iter().copied()));
+            if !same {
+                return wrong("a destination does not hold the remaining capabilities of its leaf");
+            }
+        }
+        for key in keys {
+            let previous = claimed.entry(key).or_default();
+            if previous
+                .iter()
+                .any(|(p, path)| *p != entry.param || !disjoint_cases(path, &entry.path))
+            {
+                return wrong("two leaves claim one destination");
+            }
+            previous.push((entry.param, &entry.path));
         }
     }
     Ok(())
@@ -1618,7 +1850,7 @@ fn put_borrows(out: &mut Vec<u8>, borrows: &[Borrow]) {
                 out.extend_from_slice(
                     format!("{{\"kind\":\"{kind}\",\"param\":{param},\"source_path\":").as_bytes(),
                 );
-                put_path(out, path);
+                put_path(out, &field_path(path));
                 out.push(b'}');
             }
         }
@@ -1646,7 +1878,18 @@ fn read_borrows(json: &Json, number: usize) -> Res<Vec<Borrow>> {
                 let Some(param) = int(param) else {
                     return bad();
                 };
-                let path = read_path(path, number)?;
+                let path = read_path(path, number)?
+                    .into_iter()
+                    .map(|step| match step {
+                        PathStep::Field(i) => Some(i),
+                        PathStep::Variant { .. } => None,
+                    })
+                    .collect::<Option<Vec<_>>>();
+                let Some(path) = path else {
+                    return unsupported(format!(
+                        "line {number}: only field steps are supported by Stage 0 here"
+                    ));
+                };
                 Borrow::Param {
                     param,
                     shared,
@@ -3325,8 +3568,19 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
                 ownership: {
                     let fields = |path: &[crate::ownership::Step]| {
                         path.iter()
-                            .map(|step| match step {
-                                crate::ownership::Step::Field(i) => Some(*i),
+                            .map(|step| match *step {
+                                crate::ownership::Step::Field(i) => Some(PathStep::Field(i)),
+                                crate::ownership::Step::Variant {
+                                    tag,
+                                    payload,
+                                    value,
+                                    member,
+                                } => Some(PathStep::Variant {
+                                    tag,
+                                    payload,
+                                    value,
+                                    member,
+                                }),
                                 _ => None,
                             })
                             .collect::<Option<Vec<_>>>()
@@ -3357,8 +3611,13 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
                                         param: *param,
                                         path: fields(path)?,
                                     }),
-                                    Some(crate::ownership::Destination::ReturnCases(_)) => {
-                                        return None
+                                    Some(crate::ownership::Destination::ReturnCases(paths)) => {
+                                        let mut paths = paths
+                                            .iter()
+                                            .map(|path| fields(path))
+                                            .collect::<Option<Vec<_>>>()?;
+                                        paths.sort();
+                                        Some(Dest::Cases(paths))
                                     }
                                 },
                             })
