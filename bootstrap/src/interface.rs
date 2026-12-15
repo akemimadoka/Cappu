@@ -3151,8 +3151,9 @@ fn aggregate_scope(program: &Program) -> Result<(), Diagnostic> {
         ));
     }
     for function in &program.functions {
-        let outside = function.trusted
-            || function.body.is_none()
+        // A private capability primitive (`unsafe extern fn`, §2.2.1) has
+        // no body; other external functions are outside the slice.
+        let outside = function.body.is_none() && !function.trusted
             || function.destructor.is_some()
             || !function.generics.is_empty()
             || !function.brands.is_empty()
@@ -3476,6 +3477,16 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
     let (functions, checked) =
         crate::project::check_module_source(source, &module_path, aggregate_scope)
             .map_err(classify)?;
+    // B3a capability primitives are trusted: the build binds them exactly
+    // when the module declares some (J1 §5 `trust_binding`).
+    let primitives = checked.program.functions.iter().any(|f| f.trusted);
+    if primitives != (bundle.trust == b"linear-cap-v1") {
+        return semantic(if primitives {
+            "capability primitives need the 'linear-cap-v1' trust binding"
+        } else {
+            "the 'linear-cap-v1' trust binding needs a capability primitive"
+        });
+    }
     let shapes = Shapes {
         declarations: checked
             .program
@@ -3524,10 +3535,11 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
     let mut exports = Vec::new();
     for function in &checked.program.functions {
         let name = last_segment(&function.name);
-        if !function
-            .body
-            .as_deref()
-            .is_some_and(|body| shapes.body(body))
+        if !function.trusted
+            && !function
+                .body
+                .as_deref()
+                .is_some_and(|body| shapes.body(body))
         {
             return unsupported(format!(
                 "a body of '{name}' uses values outside aggregate-v1"
@@ -3744,8 +3756,8 @@ mod tests {
         }
     }
 
-    /// Stage 0 cannot emit consumption without extern or trusted
-    /// primitives yet, so the reader's acceptance of `~` is checked here.
+    /// Consumption reaches Stage 0 interfaces only through capability
+    /// primitives; the reader's own acceptance of `~` is checked here.
     #[test]
     fn consumed_capabilities_read_back_canonically() {
         let word = std::mem::size_of::<usize>();
