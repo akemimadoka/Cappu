@@ -331,6 +331,11 @@ enum Shape {
         fields: Vec<(Vec<u8>, Shape)>,
     },
     Class(std::rc::Rc<Class>),
+    /// A shared reference `&T` in a signature (resource-v1); never nested
+    /// or stored in a field.
+    Ref(Box<Shape>),
+    /// The shared byte slice `&[u8]` in a signature (resource-v1).
+    Bytes,
 }
 
 /// A nominal class without capabilities or destructor.
@@ -374,7 +379,16 @@ impl Shape {
                 out.push(b'}');
             }
             Self::Class(class) => out.extend_from_slice(&class.identity),
+            Self::Ref(inner) => {
+                out.push(b'&');
+                inner.put(out);
+            }
+            Self::Bytes => out.extend_from_slice(b"&[u8]"),
         }
+    }
+
+    fn is_reference(&self) -> bool {
+        matches!(self, Self::Ref(_) | Self::Bytes)
     }
 
     fn text(&self) -> Vec<u8> {
@@ -398,7 +412,8 @@ impl Shape {
     /// Every class named by the fields of this type.
     fn classes_inside(&self, out: &mut Vec<std::rc::Rc<Class>>) {
         match self {
-            Self::Scalar(_) => {}
+            Self::Scalar(_) | Self::Bytes => {}
+            Self::Ref(inner) => inner.classes_of(out),
             Self::Record { fields, .. } => fields.iter().for_each(|(_, t)| t.classes_of(out)),
             Self::Class(class) => class.fields.iter().for_each(|(_, t, _)| t.classes_of(out)),
         }
@@ -408,7 +423,7 @@ impl Shape {
     /// Copy only by declaration.
     fn copy(&self) -> bool {
         match self {
-            Self::Scalar(_) => true,
+            Self::Scalar(_) | Self::Ref(_) | Self::Bytes => true,
             Self::Record { fields, .. } => fields.iter().all(|(_, ty)| ty.copy()),
             Self::Class(class) => class.copy,
         }
@@ -424,6 +439,8 @@ impl Shape {
         };
         match self {
             Self::Scalar(scalar) => Layout::of(&scalar.ty()),
+            Self::Ref(_) => Layout::of(&Ty::SharedRef(Box::new(Ty::Bool))),
+            Self::Bytes => Layout::of(&Ty::Slice(Box::new(Ty::Int(crate::scalar::IntTy::U8)))),
             Self::Record {
                 union,
                 fields: members,
@@ -463,6 +480,27 @@ impl Shape {
             return malformed("trailing bytes in a type expression");
         }
         Ok(Some(shape))
+    }
+
+    /// Parse a parameter or result type: a shared reference may wrap the
+    /// whole type once; exclusive references and other slices are outside
+    /// the slice.
+    fn parse_signature(s: &[u8], allow_void: bool, classes: &Classes) -> Res<Self> {
+        if s.starts_with(b"&mut ") {
+            return unsupported("exclusive references are not yet supported by Stage 0");
+        }
+        if s == b"&[u8]" {
+            return Ok(Self::Bytes);
+        }
+        if s.starts_with(b"&[") {
+            return unsupported("slices other than &[u8] are outside resource-v1");
+        }
+        if let Some(inner) = s.strip_prefix(b"&") {
+            return Ok(Self::Ref(Box::new(Self::parse_known(
+                inner, false, classes,
+            )?)));
+        }
+        Self::parse_known(s, allow_void, classes)
     }
 
     /// Parse a type string whose classes must all be known already.
@@ -514,7 +552,7 @@ impl ShapeParser<'_> {
             return self.record(false, depth);
         }
         if rest.starts_with(b"&") {
-            return unsupported("reference types are outside aggregate-v1");
+            return unsupported("references only wrap a whole signature type");
         }
         let start = self.at;
         let mut segments = 0;
@@ -1059,6 +1097,149 @@ struct Export {
     name: Vec<u8>,
     params: Vec<Shape>,
     ret: Shape,
+    borrows: Vec<Borrow>,
+}
+
+/// A source of a returned shared reference: static bytes, or a field path
+/// below a reference parameter. Stage 0 states one source per function; a
+/// reader accepts the sorted list J1 allows.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Borrow {
+    Static,
+    Param { param: usize, path: Vec<usize> },
+}
+
+fn put_borrows(out: &mut Vec<u8>, borrows: &[Borrow]) {
+    out.push(b'[');
+    for (i, borrow) in borrows.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        match borrow {
+            Borrow::Static => out.extend_from_slice(b"{\"kind\":\"static\"}"),
+            Borrow::Param { param, path } => {
+                out.extend_from_slice(
+                    format!("{{\"kind\":\"shared\",\"param\":{param},\"source_path\":[").as_bytes(),
+                );
+                for (j, step) in path.iter().enumerate() {
+                    if j > 0 {
+                        out.push(b',');
+                    }
+                    out.extend_from_slice(format!("{{\"i\":{step},\"k\":\"field\"}}").as_bytes());
+                }
+                out.extend_from_slice(b"]}");
+            }
+        }
+    }
+    out.push(b']');
+}
+
+/// The form of a `borrows` list; meaning is checked by [`check_borrows`].
+fn read_borrows(json: &Json, number: usize) -> Res<Vec<Borrow>> {
+    let Json::Arr(items) = json else {
+        return malformed(format!("line {number}: 'borrows' must be an array"));
+    };
+    let bad = || malformed(format!("line {number}: invalid borrow source"));
+    let mut borrows = Vec::new();
+    for item in items {
+        let borrow = match field(item, "kind").and_then(string) {
+            Some(b"static") if fields(item, &["kind"]).is_some() => Borrow::Static,
+            Some(b"exclusive") => {
+                return unsupported(format!(
+                    "line {number}: exclusive reference sources are not yet supported by Stage 0"
+                ))
+            }
+            Some(b"shared") => {
+                let Some([_, param, path]) = fields(item, &["kind", "param", "source_path"])
+                    .and_then(|values| <[&Json; 3]>::try_from(values).ok())
+                else {
+                    return bad();
+                };
+                let (Some(param), Json::Arr(steps)) = (int(param), path) else {
+                    return bad();
+                };
+                let mut path = Vec::new();
+                for step in steps {
+                    match field(step, "k").and_then(string) {
+                        Some(b"field") => {
+                            let Some(i) =
+                                fields(step, &["i", "k"]).and_then(|values| int(values[0]))
+                            else {
+                                return bad();
+                            };
+                            path.push(i);
+                        }
+                        Some(b"some" | b"heap" | b"variant" | b"elements") => {
+                            return unsupported(format!(
+                                "line {number}: only field steps are supported by Stage 0 here"
+                            ))
+                        }
+                        _ => return bad(),
+                    }
+                }
+                Borrow::Param { param, path }
+            }
+            _ => return bad(),
+        };
+        if borrows.last().is_some_and(|last| *last >= borrow) {
+            return malformed(format!("line {number}: borrow sources not strictly sorted"));
+        }
+        borrows.push(borrow);
+    }
+    Ok(borrows)
+}
+
+/// A reference result needs sources and other results none; each source
+/// must name a reference parameter whose referent reaches, through field
+/// steps, exactly the returned referent. Static sources are bytes only.
+fn check_borrows(export: &Export, number: usize) -> Res<()> {
+    let wrong = |message: &str| semantic(format!("line {number}: {message}"));
+    if export.ret.is_reference() == export.borrows.is_empty() {
+        return wrong("a reference result needs borrow sources, and only it");
+    }
+    for borrow in &export.borrows {
+        match borrow {
+            Borrow::Static => {
+                let bytes = matches!(&export.ret, Shape::Bytes)
+                    || matches!(&export.ret, Shape::Ref(inner) if **inner == Shape::Scalar(Scalar::U8));
+                if !bytes {
+                    return wrong("only byte results may borrow static data");
+                }
+            }
+            Borrow::Param { param, path } => {
+                let Some(source) = export.params.get(*param) else {
+                    return wrong("borrow source names no parameter");
+                };
+                let reached = match (source, &export.ret) {
+                    (Shape::Bytes, Shape::Bytes) => path.is_empty(),
+                    (Shape::Ref(from), Shape::Ref(to)) => {
+                        let mut at: &Shape = from;
+                        let mut ok = true;
+                        for step in path {
+                            let next = match at {
+                                Shape::Record { fields, .. } => fields.get(*step).map(|(_, t)| t),
+                                Shape::Class(class) => class.fields.get(*step).map(|(_, t, _)| t),
+                                _ => None,
+                            };
+                            match next {
+                                Some(next) => at = next,
+                                None => {
+                                    ok = false;
+                                    break;
+                                }
+                            }
+                        }
+                        ok && at == &**to
+                    }
+                    _ => false,
+                };
+                if !reached {
+                    return wrong("borrow source path does not reach the result type");
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A public `type` record of aggregate-v1: a transparent record / union
@@ -1119,6 +1300,16 @@ fn put_deps(out: &mut Vec<u8>, deps: &[Dep]) {
 
 impl Interface {
     /// Modules exporting only scalar signatures keep the frozen v1 bytes.
+    /// `resource-v1` is required exactly when a signature holds a reference
+    /// or a function states borrow sources.
+    fn resource(&self) -> bool {
+        self.exports.iter().any(|e| {
+            !e.borrows.is_empty()
+                || e.ret.is_reference()
+                || e.params.iter().any(Shape::is_reference)
+        })
+    }
+
     fn format(&self) -> i64 {
         let aggregate = !self.types.is_empty()
             || self
@@ -1137,7 +1328,9 @@ impl Interface {
         let mut out = Vec::new();
         out.extend_from_slice(b"{\"deps\":");
         put_deps(&mut out, &self.deps);
-        out.extend_from_slice(if v2 {
+        out.extend_from_slice(if v2 && self.resource() {
+            &b",\"features\":[\"aggregate-v1\",\"resource-v1\",\"scalar-v1\"],\"format\":2,\"kind\":\"header\",\"module\":"[..]
+        } else if v2 {
             &b",\"features\":[\"aggregate-v1\",\"scalar-v1\"],\"format\":2,\"kind\":\"header\",\"module\":"[..]
         } else {
             &b",\"features\":[\"scalar-v1\"],\"format\":1,\"kind\":\"header\",\"module\":"[..]
@@ -1154,11 +1347,13 @@ impl Interface {
             put_type_record(&mut out, record);
         }
         for export in &self.exports {
-            out.extend_from_slice(if v2 {
-                &b"{\"borrows\":[],\"effects\":[],\"kind\":\"fn\",\"name\":"[..]
+            if v2 {
+                out.extend_from_slice(b"{\"borrows\":");
+                put_borrows(&mut out, &export.borrows);
+                out.extend_from_slice(b",\"effects\":[],\"kind\":\"fn\",\"name\":");
             } else {
-                &b"{\"effects\":[],\"kind\":\"fn\",\"name\":"[..]
-            });
+                out.extend_from_slice(b"{\"effects\":[],\"kind\":\"fn\",\"name\":");
+            }
             put_str(&mut out, &export.name);
             out.extend_from_slice(b",\"ownership\":[],\"params\":[");
             for (i, param) in export.params.iter().enumerate() {
@@ -1213,6 +1408,11 @@ impl Interface {
         if classes.is_none() {
             interface.resolve(raw)?;
         }
+        // The header states resource-v1 exactly when the records need it.
+        let declared = format == 2 && header.windows(13).any(|w| w == b"\"resource-v1\"");
+        if declared != interface.resource() {
+            return semantic("resource-v1 in the header disagrees with the records");
+        }
         Ok((interface, format))
     }
 
@@ -1240,9 +1440,7 @@ impl Interface {
             1 if features == [b"scalar-v1"] => {}
             1 => return unsupported("required features other than [\"scalar-v1\"]"),
             2 if features == [&b"aggregate-v1"[..], b"scalar-v1"] => {}
-            2 if features == [&b"aggregate-v1"[..], b"resource-v1", b"scalar-v1"] => {
-                return unsupported("resource-v1 is not yet supported by Stage 0");
-            }
+            2 if features == [&b"aggregate-v1"[..], b"resource-v1", b"scalar-v1"] => {}
             2 => return unsupported("required features outside aggregate-v1"),
             _ => return unsupported(format!("unsupported interface format {format}")),
         }
@@ -1314,7 +1512,9 @@ fn put_type_record(out: &mut Vec<u8>, record: &TypeRecord) {
                 .map(|(n, t, p)| (n.as_slice(), t, *p))
                 .collect(),
         ),
-        Shape::Scalar(_) => unreachable!("type records hold shapes or classes"),
+        Shape::Scalar(_) | Shape::Ref(_) | Shape::Bytes => {
+            unreachable!("type records hold shapes or classes")
+        }
     };
     let layout = record.shape.layout().expect("validated layout");
     out.extend_from_slice(b"{\"allow_drop\":true,\"capabilities\":[],\"copy\":");
@@ -1675,7 +1875,7 @@ impl RawType {
         let types: Vec<&Shape> = match &shape {
             Shape::Record { fields, .. } => fields.iter().map(|(_, t)| t).collect(),
             Shape::Class(class) => class.fields.iter().map(|(_, t, _)| t).collect(),
-            Shape::Scalar(_) => unreachable!(),
+            Shape::Scalar(_) | Shape::Ref(_) | Shape::Bytes => unreachable!(),
         };
         let agrees = computed.align == self.layout[0]
             && computed.size == self.layout[1]
@@ -1802,11 +2002,10 @@ fn read_export(
             "line {number}: fn fields differ from the J1 format"
         ));
     };
-    let values = if format == 2 {
-        empty_summary(values[0], number, "borrows")?;
-        &values[1..]
+    let (borrows, values) = if format == 2 {
+        (read_borrows(values[0], number)?, &values[1..])
     } else {
-        &values[..]
+        (Vec::new(), &values[..])
     };
     let [effects, _, name, ownership, params, reads, ret, visibility, writes] =
         <[&Json; 9]>::try_from(values).expect("nine fn fields");
@@ -1844,9 +2043,9 @@ fn read_export(
     let (params, ret) = if format == 2 {
         let params = params
             .iter()
-            .map(|param| Shape::parse_known(param, false, classes))
+            .map(|param| Shape::parse_signature(param, false, classes))
             .collect::<Res<Vec<_>>>()?;
-        (params, Shape::parse_known(ret, true, classes)?)
+        (params, Shape::parse_signature(ret, true, classes)?)
     } else {
         let Some(params) = params
             .iter()
@@ -1860,11 +2059,14 @@ fn read_export(
         };
         (params, Shape::Scalar(ret))
     };
-    Ok(Export {
+    let export = Export {
         name: name.to_vec(),
         params,
         ret,
-    })
+        borrows,
+    };
+    check_borrows(&export, number)?;
+    Ok(export)
 }
 
 // ---------- The production check record ----------
@@ -2059,6 +2261,16 @@ fn named_or_scalar(ty: &Ty, allow_void: bool) -> bool {
         || matches!(ty, Ty::Resource(_, capabilities) if capabilities.is_empty())
 }
 
+/// A signature type of the slices: a scalar or named type, a shared
+/// reference to one, or `&[u8]`.
+fn signature_type(ty: &Ty, allow_void: bool) -> bool {
+    match ty {
+        Ty::SharedRef(inner) => named_or_scalar(inner, false),
+        Ty::Slice(inner) => **inner == Ty::Int(crate::scalar::IntTy::U8),
+        ty => named_or_scalar(ty, allow_void),
+    }
+}
+
 /// Transparent record / union shapes and classes without capabilities,
 /// destructor or tag table, over scalars and other such types, are the
 /// aggregate-v1 slices Stage 0 summarizes. A class may keep private fields
@@ -2097,14 +2309,12 @@ fn aggregate_scope(program: &Program) -> Result<(), Diagnostic> {
             || !function.brands.is_empty()
             || function.ownership.is_some()
             || !function.contract.is_empty()
-            || function.borrow_return.is_some()
-            || function.borrow_contract.is_some()
             || function.return_case.is_some()
-            || !named_or_scalar(&function.result, true)
+            || !signature_type(&function.result, true)
             || function
                 .params
                 .iter()
-                .any(|param| !param.consumed.is_empty() || !named_or_scalar(&param.ty, false));
+                .any(|param| !param.consumed.is_empty() || !signature_type(&param.ty, false));
         if outside {
             return Err(Diagnostic::unsupported(
                 function.span,
@@ -2120,6 +2330,10 @@ fn aggregate_scope(program: &Program) -> Result<(), Diagnostic> {
 struct Shapes<'p> {
     declarations: std::collections::BTreeMap<&'p str, &'p TypeDecl>,
     module: &'p [u8],
+    /// Some body borrows, dereferences or names bytes. The frozen v1
+    /// classification keeps that unsupported unless the interface is
+    /// resource-v1 anyway.
+    references: std::cell::Cell<bool>,
 }
 
 impl Shapes<'_> {
@@ -2190,6 +2404,16 @@ impl Shapes<'_> {
         if let Some(scalar) = Scalar::from_ty(ty, allow_void) {
             return Some(Shape::Scalar(scalar));
         }
+        match ty {
+            Ty::SharedRef(inner) => {
+                let inner = self.ty(inner, false)?;
+                return (!inner.is_reference()).then(|| Shape::Ref(Box::new(inner)));
+            }
+            Ty::Slice(inner) if **inner == Ty::Int(crate::scalar::IntTy::U8) => {
+                return Some(Shape::Bytes)
+            }
+            _ => {}
+        }
         let Ty::Record(record) = ty else {
             return None;
         };
@@ -2247,6 +2471,17 @@ impl Shapes<'_> {
     }
 
     fn expr(&self, expr: &crate::syntax::Expr) -> bool {
+        if matches!(
+            expr.kind,
+            ExprKind::ByteString(_)
+                | ExprKind::ReadRef { .. }
+                | ExprKind::BorrowPlace { .. }
+                | ExprKind::Borrow(_)
+                | ExprKind::Deref(_)
+        ) || matches!(&expr.checked_ty, Some(Ty::SharedRef(_) | Ty::Slice(_)))
+        {
+            self.references.set(true);
+        }
         let typed = expr
             .checked_ty
             .as_ref()
@@ -2256,8 +2491,12 @@ impl Shapes<'_> {
                 ExprKind::Unit
                 | ExprKind::Boolean(_)
                 | ExprKind::Integer { .. }
+                | ExprKind::ByteString(_)
                 | ExprKind::Read { .. }
-                | ExprKind::ReadPlace { .. } => true,
+                | ExprKind::ReadPlace { .. }
+                | ExprKind::ReadRef { .. }
+                | ExprKind::BorrowPlace { mutable: false, .. } => true,
+                ExprKind::Borrow(value) | ExprKind::Deref(value) => self.expr(value),
                 ExprKind::Unary { value, .. } | ExprKind::Field { value, .. } => self.expr(value),
                 ExprKind::Binary { left, right, .. } => self.expr(left) && self.expr(right),
                 ExprKind::Record { fields, .. } => fields.iter().all(|(_, value)| self.expr(value)),
@@ -2333,6 +2572,7 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
             .map(|declaration| (declaration.name.as_str(), declaration))
             .collect(),
         module: &bundle.module,
+        references: std::cell::Cell::new(false),
     };
     let mut types = Vec::new();
     for declaration in &checked.program.types {
@@ -2376,6 +2616,22 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
                     .map(|param| shapes.ty(&param.ty, false))
                     .collect::<Option<Vec<_>>>()?,
                 ret: shapes.ty(&function.result, true)?,
+                borrows: match &function.borrow_contract {
+                    None => Vec::new(),
+                    Some(crate::borrow::ReturnSource::Static) => vec![Borrow::Static],
+                    Some(crate::borrow::ReturnSource::Param { param, path }) => {
+                        vec![Borrow::Param {
+                            param: *param,
+                            path: path
+                                .iter()
+                                .map(|step| match step {
+                                    crate::ownership::Step::Field(i) => Some(*i),
+                                    _ => None,
+                                })
+                                .collect::<Option<Vec<_>>>()?,
+                        }]
+                    }
+                },
             })
         })();
         let Some(export) = signature else {
@@ -2418,6 +2674,9 @@ fn emit(bundle: &Bundle) -> Res<Vec<u8>> {
         types,
         exports,
     };
+    if shapes.references.get() && !interface.resource() {
+        return unsupported("references in bodies need a resource-v1 interface");
+    }
     let cappui = interface.canonical();
     let record = CheckRecord {
         bundle,
@@ -2528,6 +2787,20 @@ mod tests {
             parse(b"void", true).unwrap().unwrap(),
             Shape::Scalar(Scalar::Void)
         );
+        for text in [&b"&i32"[..], b"&{x:i32}", b"&[u8]", b"&root::geo::Point"] {
+            let shape = Shape::parse_signature(text, false, &classes).unwrap();
+            assert!(shape.is_reference() && shape.copy());
+            assert_eq!(shape.text(), text);
+        }
+        for text in [&b"&&i32"[..], b"&mut i32", b"&[i32]", b"{r:&i32}", b"&void"] {
+            let failure = Shape::parse_signature(text, true, &classes).unwrap_err();
+            assert_eq!(
+                failure.kind,
+                Rejection::Unsupported,
+                "{}",
+                String::from_utf8_lossy(text)
+            );
+        }
         // A class of this module without a record yet waits for resolution.
         assert!(parse(b"{a:root::geo::Line}", false).unwrap().is_none());
         let layout = parse(b"{x:u8,y:usize}", false)
