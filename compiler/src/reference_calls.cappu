@@ -4,14 +4,22 @@ import std::result as result;
 
 // Counts describe only argument protection, never a Checked witness.
 pub type Counts = { calls: usize, shared: usize, exclusive: usize, peak: usize };
-type Loan = { place: usize, exclusive: bool };
+// One protected reference argument (A4c-R): the argument expression `value`
+// starts the loan and the call expression `call` ends it; `place` is the
+// Paths location it protects and `exclusive` its access kind. Only an
+// exclusive loan may write. Loans are listed in check order.
+pub type Loan = { call: usize, argument: usize, value: usize, place: usize, exclusive: bool };
+// The loans of a program that passed the argument check. Read-only queries
+// only: this is not a Prepared or Checked witness.
+pub class Accesses { priv counts: Counts, priv loans: Vec<Loan> }
+type Active = { place: usize, exclusive: bool };
 type Frame = { target: usize, next: usize, start: usize };
 type Visit = { kind: u8, index: usize };
 type Site = { call: usize, argument: usize, base: bool };
 fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, };
 }
-fn error(p: &paths::Paths, code: u8, at: usize) -> result::Result<Counts, paths::Diagnostic> {
+fn error(p: &paths::Paths, code: u8, at: usize) -> result::Result<Accesses, paths::Diagnostic> {
     return result::err(paths::Diagnostic { phase: 6, code: code, position: paths::position(p, at) });
 }
 // D019: check each body under its declared entry permissions. At each call
@@ -21,7 +29,7 @@ fn separated_at_entry(p: &paths::Paths, a: paths::Place, b: paths::Place) -> boo
     return a.function == b.function && a.root != b.root && (a.mode == 2 || b.mode == 2)
         && paths::entry_mode(p, a) == a.mode && paths::entry_mode(p, b) == b.mode;
 }
-fn conflict(p: &paths::Paths, active: &Vec<Loan>, access: Loan) -> u8 {
+fn conflict(p: &paths::Paths, active: &Vec<Active>, access: Active) -> u8 {
     let a = paths::place(p, access.place);
     let mut i = 0usize; let mut pending = 0u8;
     while i < vec_len(active) {
@@ -125,9 +133,19 @@ fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>) -> bool {
 }
 
 pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
+    match accesses(p) {
+        Err(e) => { return result::err(e); },
+        Ok(a) => { return result::ok(a.counts); },
+    };
+}
+pub fn counts(a: &Accesses) -> Counts { return a.counts; }
+pub fn loan_count(a: &Accesses) -> usize { return vec_len(&a.loans); }
+pub fn loan(a: &Accesses, i: usize) -> Loan { return vec_get_copy(&a.loans, i); }
+pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic> {
     let mut sites = vec_new::<Site>();
+    let mut loans = vec_new::<Loan>();
     let mut live = vec_new::<bool>(); let mut truths = vec_new::<u8>(); let mut skipped = vec_new::<bool>();
-    let mut active = vec_new::<Loan>();
+    let mut active = vec_new::<Active>();
     let mut frames = vec_new::<Frame>();
     let mut counts = Counts { calls: 0, shared: 0, exclusive: 0, peak: 0 };
     let mut i = 0usize;
@@ -208,7 +226,7 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
         if !s.base && vec_len(&active) != 0 {
             match v.place {
                 Some(id) => {
-                    let code = conflict(p, &active, Loan { place: id, exclusive: false });
+                    let code = conflict(p, &active, Active { place: id, exclusive: false });
                     if code != 0 { return error(p, code, n.start); }
                 }, None => {},
             };
@@ -222,10 +240,12 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
             vec_set_copy(&mut frames, depth - 1, f);
             match v.view {
                 Some(id) => {
-                    let loan = Loan { place: id, exclusive: paths::argument_exclusive(p, s.call - 1, s.argument) };
+                    let loan = Active { place: id, exclusive: paths::argument_exclusive(p, s.call - 1, s.argument) };
                     let code = conflict(p, &active, loan);
                     if code != 0 { return error(p, code, n.start); }
                     if !push(&mut active, loan) { return error(p, 7, n.start); }
+                    let record = Loan { call: s.call - 1, argument: s.argument, value: i, place: id, exclusive: loan.exclusive };
+                    if !push(&mut loans, record) { return error(p, 7, n.start); }
                     if loan.exclusive { counts.exclusive = counts.exclusive + 1; }
                     else { counts.shared = counts.shared + 1; }
                     if vec_len(&active) > counts.peak { counts.peak = vec_len(&active); }
@@ -236,7 +256,7 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
         i = i + 1;
     }
     if vec_len(&frames) != 0 || vec_len(&active) != 0 { return error(p, 9, 0); }
-    return result::ok(counts);
+    return result::ok(Accesses { counts: counts, loans: loans });
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Counts, paths::Diagnostic> {
     match paths::analyze(source, bits) {
