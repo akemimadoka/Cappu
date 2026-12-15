@@ -819,6 +819,124 @@
         "code": 11,
         "at": 73
       }
+    },
+    {
+      "id": "C5030",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(a:&mut usize,b:usize){} fn test(v:V,p:&mut usize){match v{Left(x)=>{f(p,0);},Right(y)=>{}};}",
+      "source_sha256": "62bcd6b44cecd1e8be4b4f5e6cdab5118609b3ef2cbbb628aa09b2c92f0020a8",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 0,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5031",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(a:&mut usize,b:usize){} fn test(v:V,p:&mut usize){match v{Left(x)=>{},Right(y)=>{f(p,*p);}};}",
+      "source_sha256": "4bddc0aee65eb76481fe7e429d57dda08d91ab6b9e13e2312b3d20a75d766ec9",
+      "expected": {
+        "code": 11,
+        "at": 288
+      }
+    },
+    {
+      "id": "C5032",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(a:&mut usize,b:usize){} fn test(v:V,p:&mut usize){match v{_=>{},Right(y)=>{f(p,*p);}};}",
+      "source_sha256": "9473e07fb622cfc1746908098c20d2915b4ee2367c9cd5dc5da0a60c37ec60cc",
+      "expected": {
+        "counts": {
+          "calls": 0,
+          "shared": 0,
+          "exclusive": 0,
+          "peak": 0
+        }
+      }
+    },
+    {
+      "id": "C5033",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(a:&mut usize,b:usize){} fn test(v:V,p:&mut usize){match v{Left(x)=>{return;},Right(y)=>{return;}};f(p,*p);}",
+      "source_sha256": "d8a1398fd6a7fa52bf0252fe8e873d797fa13481d3581ede24ad61b509224dc2",
+      "expected": {
+        "counts": {
+          "calls": 0,
+          "shared": 0,
+          "exclusive": 0,
+          "peak": 0
+        }
+      }
+    },
+    {
+      "id": "C5034",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(a:&mut usize,b:usize){} fn test(v:V,p:&mut usize){match v{Left(x)=>{return;},Right(y)=>{}};f(p,*p);}",
+      "source_sha256": "5ca201f7f7463842dd8ef27ca171c2fd659692ce26fe39b8e549f4bc349ee897",
+      "expected": {
+        "code": 11,
+        "at": 298
+      }
+    },
+    {
+      "id": "C5035",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(a:&mut usize,b:usize){} fn test(v:V,p:&mut usize){match v{Left(x)=>{if false{f(p,*p);}},Right(y)=>{f(p,1);}};}",
+      "source_sha256": "9d4589fe654029f0482140ad184f5fe91d48dcf7f44f045647ac1488fbf69532",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 0,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5036",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(a:&mut usize,b:usize){} fn test(v:V,p:&mut usize){match v{Left(x)=>{f(p,0);},Right(y)=>{f(p,2);}};}",
+      "source_sha256": "83f11e896cde6fcb2fbcb39b8deb4781ec2800654d0bffee364c3f041b7170d1",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 0,
+          "exclusive": 2,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5037",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(a:&mut usize,b:usize){} fn test(v:V,p:&mut usize){if false{match v{_=>{f(p,*p);}};}}",
+      "source_sha256": "45e564a458f8aa16b00b42d7e3cd96bd908fcd62dfe7a7778d2e6bb59aa7337a",
+      "expected": {
+        "counts": {
+          "calls": 0,
+          "shared": 0,
+          "exclusive": 0,
+          "peak": 0
+        }
+      }
+    },
+    {
+      "id": "C5038",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(a:&mut usize,b:usize){} fn pick(v:V,a:&mut usize,b:usize)->V{return v;}fn test(v:V,p:&mut usize){match pick(v,p,0){Left(x)=>{f(p,0);},Right(y)=>{}};}",
+      "source_sha256": "871f928f748b827d3afc7d1550c0e4c876c32c609cfd268675d246e2ccd45dd8",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 0,
+          "exclusive": 2,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5039",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(a:&mut usize,b:usize){} fn pick(v:V,a:&mut usize,b:usize)->V{return v;}fn test(v:V,p:&mut usize){match pick(v,p,*p){Left(x)=>{f(p,0);},Right(y)=>{}};}",
+      "source_sha256": "02d6d846d47f20c838f787c55de9bc62d8ee8adf49e6b1f57269bfd3208b3a6f",
+      "expected": {
+        "code": 11,
+        "at": 315
+      }
     }
   ]
 }
