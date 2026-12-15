@@ -3650,8 +3650,9 @@ fn owned_by(module: &[u8], identity: &[u8]) -> bool {
 
 /// Source declarations of a dependency interface for an EMIT stub, in the
 /// supported slice: its concepts, transparent shapes and classes (with their
-/// tag tables) whose fields stay in the dependency. Other public names are
-/// deferred: using them is outside the slice rather than absent.
+/// tag tables) whose fields stay in the dependency, and its functions without
+/// summaries. Other public names are deferred: using them is outside the
+/// slice rather than absent.
 fn stub_source(dependency: &Interface) -> crate::project::Stub {
     fn ty(shape: &Shape, module: &[u8], aliases: &mut String, next: &mut usize) -> Option<String> {
         let local = |identity: &[u8]| {
@@ -3672,6 +3673,9 @@ fn stub_source(dependency: &Interface) -> crate::project::Stub {
                 }
                 text
             }
+            Shape::Ref(inner) => format!("&{}", ty(inner, module, aliases, next)?),
+            Shape::MutRef(inner) => format!("&mut {}", ty(inner, module, aliases, next)?),
+            Shape::Bytes => "&[u8]".to_owned(),
             Shape::Record { union, fields } => {
                 let name = format!("shape__{next}");
                 *next += 1;
@@ -3684,7 +3688,6 @@ fn stub_source(dependency: &Interface) -> crate::project::Stub {
                 aliases.push_str(&format!("type {name} = {open}{} }};\n", body.join(", ")));
                 name
             }
-            _ => return None,
         })
     }
     let module = &dependency.module;
@@ -3765,8 +3768,41 @@ fn stub_source(dependency: &Interface) -> crate::project::Stub {
             }
         }
     }
+    // A function without ownership or borrow summaries is stated by its
+    // signature alone; its stub body never returns, so it checks for any
+    // result. Functions with summaries are deferred.
     for export in &dependency.exports {
-        deferred.insert(String::from_utf8_lossy(&export.name).into_owned());
+        let name = String::from_utf8_lossy(&export.name).into_owned();
+        let mut aliases = String::new();
+        let declaration = (|| {
+            if !export.ownership.is_empty() || !export.borrows.is_empty() {
+                return None;
+            }
+            let mut params = Vec::new();
+            for (index, shape) in export.params.iter().enumerate() {
+                params.push(format!(
+                    "p{index}: {}",
+                    ty(shape, module, &mut aliases, &mut next)?
+                ));
+            }
+            let ret = match export.ret.text().as_slice() {
+                b"void" => String::new(),
+                _ => format!(" -> {}", ty(&export.ret, module, &mut aliases, &mut next)?),
+            };
+            Some(format!(
+                "pub fn {name}({}){ret} {{ while true {{ }} }}\n",
+                params.join(", ")
+            ))
+        })();
+        match declaration {
+            Some(declaration) => {
+                text.push_str(&aliases);
+                text.push_str(&declaration);
+            }
+            None => {
+                deferred.insert(name);
+            }
+        }
     }
     crate::project::Stub::Interface { text, deferred }
 }
