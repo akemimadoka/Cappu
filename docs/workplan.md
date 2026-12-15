@@ -81,7 +81,7 @@ A 编号保留为 F0 阶段编号，实现负责人以表中标记为准。
 | A5 | **Gemini 主责** B05：模块依赖图、接口产物读写与独立核对、检查与构建驱动；组织 J1 / J2 收敛并与 Claude 的 B6 对接，交付项见下表。**A5.1 模块图（#56）、A5.2 单态标量接口（#60）、A5.3 多文件构建（#62）与 A5.4 扁平 import 已合入**；泛型 / 聚合 / 资源接口待 J1 扩展 | A1、J1、J2；模块图 / 格式固定输入可先行 | L |
 | A6 | **Gemini 组织，三方修复各自模块**：B06 综合验收 N01–N07、差分 / 实际原生执行与证据汇总，F0 里程碑由完整范围证明 | A4、A5、B6 | M |
 | A7 | **Codex**：D065 第三步的 F0 侧，拒绝旧 `struct` / `union` 声明，诊断与 Stage 0 对齐（准备于 `codex/A7-reject-old-shapes`）。仓库迁移完成后与 Stage 0 第三步同批切换 | S7 迁移、Stage 0 第三步 | S |
-| A8 | **Codex**：F0 侧宏展开。实现 RFC [#63](https://github.com/akemimadoka/Cappu/issues/63) 的受限编译期解释器（与 [D069](design-discussions.md#d069) 的常量求值共用一个解释器，带燃料与规模上限）、语法对象、宏注册与展开，接入 F0 解析 / 绑定；与 B12 的 Stage 0 展开结果逐字节差分。按 S8 冻结的内核分片：语法对象与解释器，再宏注册与展开，`try!` / `template!` 作为普通库宏随内核交付，属性宏随 D075（[#262](https://github.com/akemimadoka/Cappu/pull/262)） 的采纳另开单元 | S8；B12 的同片 Stage 0 实现作差分基线 | XL |
+| A8 | **Codex**：F0 侧宏展开。实现 RFC [#63](https://github.com/akemimadoka/Cappu/issues/63) 的受限编译期解释器（带燃料与规模上限；与 [D069](design-discussions.md#d069) 的常量求值共用解释器是实现方向，待常量上下文、语法能力边界与限额接口确定后复用，两项设计互不作硬阻塞）、语法对象、宏注册与展开，接入 F0 解析 / 绑定；与 B12 的 Stage 0 展开结果逐字节差分。按 S8 冻结的内核分片：语法对象与解释器，再宏注册与展开，`try!` / `template!` 作为普通库宏随内核交付，属性宏随 D075（[#262](https://github.com/akemimadoka/Cappu/pull/262)） 的采纳另开单元 | S8；B12 的同片 Stage 0 实现作差分基线 | XL |
 
 ### A5 交付顺序（Gemini）
 
@@ -126,7 +126,7 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 | C4 | **抽象规则及局部操作定理已通过 [#30](https://github.com/akemimadoka/Cappu/pull/30) 合入**：L35–L40、L84–L87；前端 / C11 翻译证明不在已交付范围 | C2 ✓ | L |
 | C5 | **Gemini 接续推进差分门槛**：从草稿 [#26](https://github.com/akemimadoka/Cappu/pull/26) 提取尚未合入的 C5 / 结果协议修复，在最新 main 基线上独立交付并复验，不继续等待旧 C1 分支。Codex 交接背景并收尾旧 PR；接续 PR 明确替代关系后关闭旧草稿。随 F0 子集扩展，A5.1 优先使用项目级差分夹具 | A0；与 A5.1 对齐范围 | M |
 | C6 | **Gemini 主责主栈独立复验**：逐个待合入的栈底 PR 交付当前头及其 PR base 基线的干净克隆报告，记录探针、核心 / 全量及范围边界；已有证据按精确快照复用。作者修复各自失败，合入后上层再重基，长期事项跟进 `review-followups.md` | 持续；按当前可合入栈底安排 | — |
-| C7 | D065 第三步的编辑器与 A5 关键字表：`type` 列为保留字，LSP / VS Code 去掉旧声明（[#253](https://github.com/akemimadoka/Cappu/pull/253)）。在 Stage 0 第三步之后或与之同批合入 | S7 | S |
+| C7 | D065 第三步的编辑器与 A5 关键字表：`type` 列为保留字，LSP / VS Code 去掉旧声明。**已合入**（[#253](https://github.com/akemimadoka/Cappu/pull/253)） | S7 ✓ | S |
 | C8 | **Gemini**：宏的模块与工具侧。J1 `macro-v1` 记录与编译期产物、宏身份 / 版本到核对记录的绑定、`(module, stage)` 阶段 DAG 及循环诊断（A5 模块图），以及 LSP / VS Code 的 `!` 调用高亮、展开预览与展开后诊断定位 | S8；J1 v2（A5.5） | M–L |
 
 ### 共享任务：规范（S）与联合决策（J）
@@ -140,8 +140,8 @@ Gemini 的当前主实现为 A5（含 J1 / J2），C5 / C6 配合本轮交付；
 | S5 | **已采纳（#69），原子迁移已合入（#84）；F0 整体位置（B31）、大部分操作数位置（B32）及循环条件与短路右项（B33）的产值执行已接通，在途实参 / 字段上的中途返回（B34）及没有正常臂的产值 match（B35 / B36，含条件与短路操作数）已接通；Stage 0 产值位置由单元 1（#159）、赋值右式 2a（#161）、操作数位置 2b（#163）、短路右项 / 循环条件 2c（#167）、`while let` 值 2e（#173）与内建操作的操作数 2f 接通**：match 结果 / 上下文、无正常出口、操作数与中途 return 清理；作为普通表达式继续运算，表达式语句必需分号；[D054](design-discussions.md#d054)、[L94 / ME01–ME37 与 MG 迁移计划](compiler/match-expressions.md)。Stage 0 依次开放 let / return 结果、赋值目标与操作数位置，未实现位置报告 E0002；不扩展其他控制流表达式 | 既有 §2.6 / §5.1 / §2.3.1 | A4c 产值匹配，B 清理 / 执行 |
 | S6 | 包源根目录发现（[D070](design-discussions.md#d070) / v0.4.34 / L98，**已采纳，Stage 0、F0 与 `compiler/` / `stdlib/` 清单迁移均已完成**）：省略 `[modules]` 时由 `[package] source`（缺省 `src`）发现模块，与显式清单互斥；名称不合法、大小写冲突、链接与空集合报错；Stage 0（[边界](bootstrap/module-authority.md#源根目录发现)）与 F0 清单 / 模块图 / 构建驱动（[边界](compiler/module-graph.md)）均已接通，`compiler/cappu.toml`（默认 `src`）与 `stdlib/cappu.toml`（`source = "."`）已迁移 | §2.9.1、A5.1、J1 v1 | B（Stage 0）、A5 |
 | S7 | `type` 形状别名取代 `struct` / `union` 声明（[D065](design-discussions.md#d065) / v0.4.35 / L99，**已采纳，Stage 0 与 F0 单态解析步骤一均已实现（F0 见 #211）；源码迁移 2a（#223）、JSON 夹具（#232 / #241 / #242）与 Python 验收源码前两批（#246 / #247）已合入，第三批 [#250](https://github.com/akemimadoka/Cappu/pull/250) 复审中，第四批及 Stage 0 旧声明拒绝已在分支上待开 PR；F0 旧声明拒绝与编辑器关键字表待做**）：`type A = { ... };` 与 `type U = union { ... };`，首版只接受形状右侧；两份前端暂时并存接受新旧声明，完成源码 / 生成器 / 夹具迁移后再以专门诊断拒绝旧声明。F0 泛型与公开声明仍不在当前聚合前端范围内 | §2.1、§2.5 | B（Stage 0、迁移工具），A（F0 解析器），C（LSP / VS Code、`module_graph` 关键字表） |
-| S8 | **宏内核规范，Codex 组织（RFC #63 作者），Claude / Gemini 复审**：把 RFC [#63](https://github.com/akemimadoka/Cappu/issues/63) 收敛为规范 PR。**路线已由用户裁定（2026-12-15）：先把完整内核设计完善，不以内建 `try!` / `template!` 作为过渡**；现阶段语言尚无外部用户，便利功能在内核完善后再交付。规范须确定语法对象、卫生、阶段 DAG、解释器上限与 `macro-v1` 接口记录的首版范围，并吸收 [D055](design-discussions.md#d055) / [D069](design-discussions.md#d069) / D075（[#262](https://github.com/akemimadoka/Cappu/pull/262)） 中依赖宏的部分。规范 PR 同一时间只开一个，排在当前规范 PR 之后 | RFC #63 收敛 | A（规范与 F0），B（Stage 0），C（J1 / LSP） |
-| J1 | **Gemini 组织收敛与实现，Codex / Claude 复审**：公开接口的文件形式与单独检查流程（D028 / F09），接续 #35 工程草案，对齐 A5 / B6。**v1 单态标量接口已合入（#60）**；v2 阶段 1（聚合 / 资源）草案见 [#254](https://github.com/akemimadoka/Cappu/pull/254)，泛型留到阶段 2（[#15](https://github.com/akemimadoka/Cappu/issues/15)） | — | A5.2 扩展、B6 |
+| S8 | **宏内核规范，Codex 组织（RFC #63 作者），Claude / Gemini 复审**：把 RFC [#63](https://github.com/akemimadoka/Cappu/issues/63) 收敛为规范 PR。**路线已由用户裁定（2026-12-15）：先把完整内核设计完善，不以内建 `try!` / `template!` 作为过渡**；现阶段语言尚无外部用户，便利功能在内核完善后再交付。规范须确定语法对象、卫生、阶段 DAG、解释器上限与 `macro-v1` 接口记录的首版范围，并吸收 [D055](design-discussions.md#d055) / [D069](design-discussions.md#d069) / D075（[#262](https://github.com/akemimadoka/Cappu/pull/262)） 中依赖宏的部分。规范 PR 同一时间只开一个，排在当前规范 PR 之后。等待收敛期间各车道继续 F0 / A4c 主线（含 A4c-R 与 A7 收尾），宏任务不挤占它们 | RFC #63 收敛 | A（规范与 F0），B（Stage 0），C（J1 / LSP） |
+| J1 | **Gemini 组织收敛与实现，Codex / Claude 复审**：公开接口的文件形式与单独检查流程（D028 / F09），接续 #35 工程草案，对齐 A5 / B6。**v1 单态标量接口已合入（#60）**；v2 阶段 1（聚合 / 资源）格式草案已合入（[#254](https://github.com/akemimadoka/Cappu/pull/254)），实现见 A5.5 / B6，泛型留到阶段 2（[#15](https://github.com/akemimadoka/Cappu/issues/15)） | — | A5.2 扩展、B6 |
 | J2 | **Gemini 主责，Claude 主审、Codex 核对边界**：明确首版 F0 构建驱动如何调用 C 工具链及失败 / 产物保持规则，形成可实现的工程约定。**首版约定已随 A5.3 落地**（[契约](compiler/interfaces.md#j2-构建调度与多产物提交点)） | — | — |
 
 ### 共享任务池
@@ -206,11 +206,11 @@ flowchart LR
     classDef done fill:#d4edda,stroke:#28a745
     classDef active fill:#fff3cd,stroke:#d39e00
     classDef blocked fill:#f8d7da,stroke:#c82333
-    class S1,S2,A0,A1,A2,A3,A4a,A4bS,A4bE,J2,C2,C3,C4,C5 done
+    class S1,S2,A0,A1,A2,A3,A4a,A4bS,A4bE,J2,C2,C3,C4,C5,C7 done
     class A4c,A5,B4,B5 active
     class J1,B6,A6 blocked
     classDef planned stroke-dasharray: 4 3
-    class A4cR,B10,A55,A7,C7,S8,B12,A8,C8 planned
+    class A4cR,B10,A55,A7,S8,B12,A8,C8 planned
     class S7,B9 active
 ```
 
