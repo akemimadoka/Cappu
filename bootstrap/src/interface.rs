@@ -333,7 +333,7 @@ enum Shape {
     Class(std::rc::Rc<Class>),
 }
 
-/// A nominal class without capabilities, destructor or tag table.
+/// A nominal class without capabilities or destructor.
 #[derive(PartialEq, Eq, Debug)]
 struct Class {
     /// `<canonical module>::<Name>`.
@@ -341,6 +341,17 @@ struct Class {
     /// Declaration order; `true` marks a private field.
     fields: Vec<(Vec<u8>, Shape, bool)>,
     copy: bool,
+    tag: Option<Tag>,
+}
+
+/// A finite tag invariant (§2.6): an integer tag field selects the active
+/// member of a union payload field; `pub match` names the members.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Tag {
+    field: Vec<u8>,
+    payload: Vec<u8>,
+    /// In invariant case order: union member, public name, tag value.
+    members: Vec<(Vec<u8>, Option<Vec<u8>>, i128)>,
 }
 
 /// Shapes deeper than this are outside the slice rather than unbounded.
@@ -1342,7 +1353,36 @@ fn put_type_record(out: &mut Vec<u8>, record: &TypeRecord) {
     put_str(out, &record.name);
     out.extend_from_slice(b",\"shape\":");
     put_str(out, shape);
-    out.extend_from_slice(b",\"tag\":null,\"visibility\":\"pub\"}\n");
+    out.extend_from_slice(b",\"tag\":");
+    match &record.shape {
+        Shape::Class(class) if class.tag.is_some() => {
+            put_tag(out, class.tag.as_ref().expect("tagged"))
+        }
+        _ => out.extend_from_slice(b"null"),
+    }
+    out.extend_from_slice(b",\"visibility\":\"pub\"}\n");
+}
+
+fn put_tag(out: &mut Vec<u8>, tag: &Tag) {
+    out.extend_from_slice(b"{\"field\":");
+    put_str(out, &tag.field);
+    out.extend_from_slice(b",\"members\":[");
+    for (i, (member, name, value)) in tag.members.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(b"{\"member\":");
+        put_str(out, member);
+        out.extend_from_slice(b",\"name\":");
+        match name {
+            Some(name) => put_str(out, name),
+            None => out.extend_from_slice(b"null"),
+        }
+        out.extend_from_slice(format!(",\"tag_value\":{value}}}").as_bytes());
+    }
+    out.extend_from_slice(b"],\"payload\":");
+    put_str(out, &tag.payload);
+    out.push(b'}');
 }
 
 fn int(json: &Json) -> Option<usize> {
@@ -1372,6 +1412,7 @@ struct RawType {
     allow_drop: bool,
     fields: Vec<RawField>,
     layout: [usize; 2],
+    tag: Option<Tag>,
 }
 
 /// One `type` record, checked for form; layouts and types are checked by
@@ -1425,15 +1466,18 @@ fn read_type(line: &[u8], number: usize, previous: Option<&RawType>) -> Res<RawT
         }
         _ => return malformed(format!("line {number}: 'capabilities' must be an array")),
     }
-    match (destructor, tag) {
-        (Json::Null, Json::Null) => {}
-        (Json::Obj(_) | Json::Null, Json::Obj(_) | Json::Null) => {
-            return unsupported(format!(
-                "line {number}: destructors and tags are not yet supported"
-            ));
-        }
-        _ => return malformed(format!("line {number}: invalid destructor or tag")),
+    match destructor {
+        Json::Null => {}
+        Json::Obj(_) => return unsupported(format!("line {number}: destructors need resource-v1")),
+        _ => return malformed(format!("line {number}: invalid destructor")),
     }
+    let tag = match tag {
+        Json::Null => None,
+        tag => Some(read_tag(tag).ok_or_else(|| Failure {
+            kind: Rejection::Malformed,
+            message: format!("line {number}: invalid tag table"),
+        })?),
+    };
     let Json::Arr(items) = field_list else {
         return malformed(format!("line {number}: 'fields' must be an array"));
     };
@@ -1487,7 +1531,86 @@ fn read_type(line: &[u8], number: usize, previous: Option<&RawType>) -> Res<RawT
         allow_drop: *allow_drop,
         fields: members,
         layout,
+        tag,
     })
+}
+
+/// The form of a tag table; its meaning is checked against the fields.
+fn read_tag(json: &Json) -> Option<Tag> {
+    let [field, members, payload] =
+        <[&Json; 3]>::try_from(fields(json, &["field", "members", "payload"])?).ok()?;
+    let Json::Arr(items) = members else {
+        return None;
+    };
+    let members = items
+        .iter()
+        .map(|item| {
+            let [member, name, value] =
+                <[&Json; 3]>::try_from(fields(item, &["member", "name", "tag_value"])?).ok()?;
+            let name = match name {
+                Json::Null => None,
+                name => Some(string(name).filter(|n| is_ident(n))?.to_vec()),
+            };
+            let Json::Int(value) = value else {
+                return None;
+            };
+            Some((
+                string(member).filter(|m| is_ident(m))?.to_vec(),
+                name,
+                i128::from(*value),
+            ))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(Tag {
+        field: string(field).filter(|f| is_ident(f))?.to_vec(),
+        payload: string(payload).filter(|p| is_ident(p))?.to_vec(),
+        members,
+    })
+}
+
+/// The tag and payload are distinct private fields, an integer and a
+/// union; the members cover every union member once with distinct values
+/// of the tag type; public names are all absent or all present and
+/// distinct, since `pub match` names every member exactly once.
+fn tag_agrees(tag: &Tag, fields: &[(Vec<u8>, Shape, bool)]) -> bool {
+    let find = |name: &[u8]| fields.iter().find(|(n, _, private)| n == name && *private);
+    let (Some((_, tag_ty, _)), Some((_, payload_ty, _))) = (find(&tag.field), find(&tag.payload))
+    else {
+        return false;
+    };
+    let Shape::Scalar(scalar) = tag_ty else {
+        return false;
+    };
+    let Ty::Int(kind) = scalar.ty() else {
+        return false;
+    };
+    let Shape::Record {
+        union: true,
+        fields: union,
+    } = payload_ty
+    else {
+        return false;
+    };
+    let mut members = std::collections::BTreeSet::new();
+    let mut values = std::collections::BTreeSet::new();
+    let mut names = std::collections::BTreeSet::new();
+    for (member, name, value) in &tag.members {
+        if !union.iter().any(|(n, _)| n == member)
+            || !members.insert(member)
+            || !values.insert(*value)
+            || !kind.contains(*value)
+        {
+            return false;
+        }
+        if let Some(name) = name {
+            if !names.insert(name) {
+                return false;
+            }
+        }
+    }
+    tag.field != tag.payload
+        && members.len() == union.len()
+        && (names.is_empty() || names.len() == members.len())
 }
 
 impl RawType {
@@ -1519,12 +1642,23 @@ impl RawType {
             let mut identity = classes.module.clone();
             identity.extend_from_slice(b"::");
             identity.extend_from_slice(&self.name);
+            if let Some(tag) = &self.tag {
+                if !tag_agrees(tag, &members) {
+                    return semantic(format!(
+                        "line {number}: the tag table does not describe the tag and payload fields"
+                    ));
+                }
+            }
             Shape::Class(std::rc::Rc::new(Class {
                 identity,
                 fields: members,
                 copy: self.copy,
+                tag: self.tag.clone(),
             }))
         } else {
+            if self.tag.is_some() {
+                return semantic(format!("line {number}: only classes carry a tag table"));
+            }
             if self.copy != all_copy {
                 return semantic(format!(
                     "line {number}: a transparent shape is Copy exactly when its fields are"
@@ -1938,8 +2072,7 @@ fn plain_declaration(declaration: &TypeDecl) -> bool {
             .copy
             .as_ref()
             .is_none_or(|copy| class && copy.conditions.is_empty())
-        && declaration.invariant.is_none()
-        && declaration.patterns.is_none()
+        && (class || declaration.invariant.is_none() && declaration.patterns.is_none())
         && declaration.fields.iter().all(|field| {
             (field.visibility == FieldVisibility::Public
                 || class && field.visibility == FieldVisibility::Private)
@@ -2016,10 +2149,34 @@ impl Shapes<'_> {
             let mut identity = self.module.to_vec();
             identity.extend_from_slice(b"::");
             identity.extend_from_slice(last_segment(name).as_bytes());
+            let tag = declaration.invariant.as_ref().map(|invariant| {
+                let (field, payload, cases) = invariant.parts();
+                let public = |member: &str| {
+                    declaration.patterns.as_ref().and_then(|table| {
+                        table
+                            .entries
+                            .iter()
+                            .find(|(_, m)| m == member)
+                            .map(|(name, _)| name.as_bytes().to_vec())
+                    })
+                };
+                Tag {
+                    field: field.as_bytes().to_vec(),
+                    payload: payload.as_bytes().to_vec(),
+                    members: cases
+                        .into_iter()
+                        .map(|(value, member)| (member.as_bytes().to_vec(), public(member), value))
+                        .collect(),
+                }
+            });
+            if tag.as_ref().is_some_and(|tag| !tag_agrees(tag, &fields)) {
+                return None;
+            }
             return Some(Shape::Class(std::rc::Rc::new(Class {
                 identity,
                 fields,
                 copy: declaration.copy.is_some(),
+                tag,
             })));
         }
         Some(Shape::Record {
@@ -2038,13 +2195,14 @@ impl Shapes<'_> {
         };
         if record.nominal.as_ref().is_some_and(|n| !n.args.is_empty())
             || record.parameter.is_some()
-            || record.invariant.is_some()
             || record.destructor.is_some()
         {
             return None;
         }
         let shape = self.declaration(&record.name, 0)?;
+        let tagged = matches!(&shape, Shape::Class(class) if class.tag.is_some());
         let agrees = matches!(shape, Shape::Class(_)) == record.nominal.is_some()
+            && tagged == record.invariant.is_some()
             && shape.layout().as_ref() == Some(&record.layout)
             && shape.copy() == record.copyable
             && record.droppable
@@ -2074,6 +2232,15 @@ impl Shapes<'_> {
                 else_body,
             } => self.expr(condition) && self.body(then_body) && self.body(else_body),
             StmtKind::While { condition, body } => self.expr(condition) && self.body(body),
+            // By-value matches on tagged classes of the slice; a borrowed
+            // operand has a reference type and is rejected by `expr`.
+            StmtKind::Match { value, arms, .. } => {
+                self.expr(value) && arms.iter().all(|arm| self.body(&arm.body))
+            }
+            StmtKind::Declare { target, ty, .. } => {
+                target.as_deref().is_none_or(|target| self.expr(target))
+                    && ty.as_ref().is_none_or(|ty| self.ty(ty, true).is_some())
+            }
             StmtKind::Block(body) => self.body(body),
             _ => false,
         })
@@ -2099,6 +2266,10 @@ impl Shapes<'_> {
                 }
                 ExprKind::Call { types, args, .. } => {
                     types.is_empty() && args.iter().all(|arg| self.expr(arg))
+                }
+                ExprKind::MatchValue(value) => {
+                    self.body(std::slice::from_ref(&value.declare))
+                        && self.body(std::slice::from_ref(&value.statement))
                 }
                 _ => false,
             }
@@ -2330,6 +2501,7 @@ mod tests {
             identity: b"root::geo::Point".to_vec(),
             fields: vec![(b"x".to_vec(), Shape::Scalar(Scalar::I32), true)],
             copy: false,
+            tag: None,
         }));
         let classes = Classes {
             module: b"root::geo".to_vec(),
@@ -2383,6 +2555,53 @@ mod tests {
             let failure = parse(text, false).unwrap_err();
             assert_eq!(failure.kind, kind, "{}", String::from_utf8_lossy(text));
         }
+    }
+
+    #[test]
+    fn tag_tables_must_describe_private_tag_and_union_fields() {
+        let union = Shape::Record {
+            union: true,
+            fields: vec![
+                (b"none".to_vec(), Shape::Scalar(Scalar::U8)),
+                (b"some".to_vec(), Shape::Scalar(Scalar::I32)),
+            ],
+        };
+        let fields = vec![
+            (b"tag".to_vec(), Shape::Scalar(Scalar::U8), true),
+            (b"payload".to_vec(), union, true),
+        ];
+        let member = |m: &[u8], n: Option<&[u8]>, v| (m.to_vec(), n.map(<[u8]>::to_vec), v);
+        let tag = |members| Tag {
+            field: b"tag".to_vec(),
+            payload: b"payload".to_vec(),
+            members,
+        };
+        let named = vec![
+            member(b"none", Some(b"None"), 0),
+            member(b"some", Some(b"Some"), 1),
+        ];
+        assert!(tag_agrees(&tag(named.clone()), &fields));
+        let anonymous = vec![member(b"none", None, 0), member(b"some", None, 255)];
+        assert!(tag_agrees(&tag(anonymous), &fields));
+        for members in [
+            vec![member(b"none", None, 0)],
+            vec![member(b"none", None, 0), member(b"some", None, 0)],
+            vec![member(b"none", None, 0), member(b"some", None, 256)],
+            vec![member(b"none", None, 0), member(b"none", None, 1)],
+            vec![member(b"none", Some(b"N"), 0), member(b"some", None, 1)],
+            vec![
+                member(b"none", Some(b"N"), 0),
+                member(b"some", Some(b"N"), 1),
+            ],
+        ] {
+            assert!(!tag_agrees(&tag(members), &fields));
+        }
+        let mut public = fields.clone();
+        public[0].2 = false;
+        assert!(!tag_agrees(&tag(named.clone()), &public));
+        let mut swapped = tag(named);
+        swapped.payload = b"tag".to_vec();
+        assert!(!tag_agrees(&swapped, &fields));
     }
 
     #[test]

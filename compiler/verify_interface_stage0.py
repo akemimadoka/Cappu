@@ -60,7 +60,7 @@ PROBES = (
 )
 
 # J1 v2 aggregate-v1 slices: transparent record / union shapes and classes
-# without capabilities, destructor or tag table. Each source must emit format 2
+# without capabilities or destructor, with or without a finite tag table. Each source must emit format 2
 # (or v1 when only private types are used) and read back unchanged through
 # MODE CHECK.
 AGGREGATE_PROBES = (
@@ -79,6 +79,18 @@ AGGREGATE_PROBES = (
      "pub fn count(c: Counter) -> u32 { return c.n; }\n"
      "pub fn pair(c: Counter, p: Plain) -> Pair { return Pair { a: c, b: Inner { x: 1, y: true }, p: p }; }\n"
      "pub fn wrap(w: Wrap) -> i32 { return w.z; }\n"),
+    ("aggregate-tagged-classes", 2,
+     "type Payload = union { none: u8, some: i32 };\n"
+     "pub class Opt {\n    priv tag: u8,\n    priv payload: Payload,\n"
+     "    invariant((self.tag == 0 && active(self.payload.none)) || (self.tag == 1 && active(self.payload.some)))\n"
+     "    pub match { None: none, Some: some }\n}\n"
+     "type Sign = union { neg: i32, pos: u32 };\n"
+     "pub class Signed {\n    priv t: i32,\n    priv v: Sign,\n"
+     "    invariant((self.t == -1 && active(self.v.neg)) || (self.t == 1 && active(self.v.pos)))\n    pub copy\n}\n"
+     "pub fn some(x: i32) -> Opt { return Opt { tag: 1, payload: Payload { some: x } }; }\n"
+     "pub fn get(o: Opt) -> i32 { match o { Some(x) => { return x; }, None(_) => { return 0; } }; }\n"
+     "pub fn pick(o: Opt) -> i32 { let v = match o { Some(x) => x, None(_) => 0 }; return v; }\n"
+     "pub fn neg(x: i32) -> Signed { return Signed { t: -1, v: Sign { neg: x } }; }\n"),
     ("aggregate-class-forward-reference", 2,
      "pub class A { pub z: Z }\npub class Z { priv v: i32 }\npub fn a(x: A) -> i32 { return 1; }\n"),
 )
@@ -133,8 +145,28 @@ CLASS_CONTROLS = (
      "unsupported_feature"),
     ("class-capability-modifier", '"params":["root::main::Counter"]', '"params":["root::main::Counter +Live"]',
      "unsupported_feature"),
-    ("class-tag-table", '"name":"Pair","shape":"class","tag":null',
-     '"name":"Pair","shape":"class","tag":{"field":"a","members":[]}', "unsupported_feature"),
+    ("class-tag-on-public-field", '"name":"Pair","shape":"class","tag":null',
+     '"name":"Pair","shape":"class","tag":{"field":"a","members":[],"payload":"b"}', "semantic_mismatch"),
+    ("class-tag-on-record", '"name":"Wrap","shape":"record","tag":null',
+     '"name":"Wrap","shape":"record","tag":{"field":"z","members":[],"payload":"c"}', "semantic_mismatch"),
+)
+
+# Mutations of the tag tables in aggregate-tagged-classes (§2.6 invariants).
+TAG_CONTROLS = (
+    ("tag-duplicate-value", '{"member":"some","name":"Some","tag_value":1}',
+     '{"member":"some","name":"Some","tag_value":0}', "semantic_mismatch"),
+    ("tag-value-out-of-range", '{"member":"some","name":"Some","tag_value":1}',
+     '{"member":"some","name":"Some","tag_value":256}', "semantic_mismatch"),
+    ("tag-unknown-member", '{"member":"some","name":"Some","tag_value":1}',
+     '{"member":"other","name":"Some","tag_value":1}', "semantic_mismatch"),
+    ("tag-missing-member", ',{"member":"some","name":"Some","tag_value":1}', '', "semantic_mismatch"),
+    ("tag-partial-names", '{"member":"some","name":"Some","tag_value":1}',
+     '{"member":"some","name":null,"tag_value":1}', "semantic_mismatch"),
+    ("tag-repeated-name", '{"member":"some","name":"Some","tag_value":1}',
+     '{"member":"some","name":"None","tag_value":1}', "semantic_mismatch"),
+    ("tag-payload-not-union", '"payload":"payload"}', '"payload":"tag"}', "semantic_mismatch"),
+    ("tag-malformed-value", '{"member":"some","name":"Some","tag_value":1}',
+     '{"member":"some","name":"Some","tag_value":"1"}', "malformed_format"),
 )
 
 # EMIT checks the module under its requested identity: the same source must be
@@ -283,8 +315,11 @@ def accept(recorder, binary):
             mutated = payload["cappui"].replace(old, new)
         bundle = build_bundle("check", context, cappui=mutated, check=payload["check"])
         _expect_error(_run(recorder, binary, root, name, bundle, expected_exit(category)), category, name)
-    payload, context = aggregate["aggregate-classes"]
-    for name, old, new, category in CLASS_CONTROLS:
+    tagged = aggregate["aggregate-tagged-classes"]
+    for (name, old, new, category), (payload, context) in [
+        *((control, aggregate["aggregate-classes"]) for control in CLASS_CONTROLS),
+        *((control, tagged) for control in TAG_CONTROLS),
+    ]:
         if payload["cappui"].count(old) != 1:
             raise LexerFailure("outcome_mismatch", f"{name}: control anchor is not unique")
         bundle = build_bundle("check", context, cappui=payload["cappui"].replace(old, new), check=payload["check"])
@@ -311,7 +346,7 @@ def accept(recorder, binary):
                      kind="decision_mismatch")
     return {"status": "passed", "cases": records, "controls": len(controls), "probes": len(PROBES),
             "aggregate_probes": len(AGGREGATE_PROBES), "v2_controls": len(V2_CONTROLS),
-            "class_controls": len(CLASS_CONTROLS), "stage0_ahead": sorted(STAGE0_AHEAD),
+            "class_controls": len(CLASS_CONTROLS), "tag_controls": len(TAG_CONTROLS), "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 
 
