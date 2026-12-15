@@ -795,7 +795,7 @@ fn is_reserved_tok(src: &text::Source, t: lex::Token) -> bool {
     if n == 4 {
         return tok_lit(src, t, b"Some") || tok_lit(src, t, b"None") || tok_lit(src, t, b"void")
             || tok_lit(src, t, b"else") || tok_lit(src, t, b"enum") || tok_lit(src, t, b"pure")
-            || tok_lit(src, t, b"impl") || tok_lit(src, t, b"true");
+            || tok_lit(src, t, b"impl") || tok_lit(src, t, b"true") || tok_lit(src, t, b"type");
     }
     if n == 5 {
         return tok_lit(src, t, b"class") || tok_lit(src, t, b"match") || tok_lit(src, t, b"while")
