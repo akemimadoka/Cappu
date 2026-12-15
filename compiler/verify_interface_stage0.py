@@ -174,7 +174,8 @@ V2_CONTROLS = (
     ("v2-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"f"',
      '{"borrows":[{"kind":"static"}],"effects":[],"kind":"fn","name":"f"', "semantic_mismatch"),
     ("v2-reference-param", '"params":["i32"]', '"params":["&i32"]', "semantic_mismatch"),
-    ("v2-foreign-class-param", '"params":["i32"]', '"params":["root::dep::C"]', "unsupported_feature"),
+    # Another module the header does not expect as a dependency.
+    ("v2-foreign-class-param", '"params":["i32"]', '"params":["root::dep::C"]', "semantic_mismatch"),
     ("v2-broken-shape", '"params":["i32"]', '"params":["{x:i32"]', "malformed_format"),
     ("v2-missing-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"g"', '{"effects":[],"kind":"fn","name":"g"',
      "malformed_format"),
@@ -203,9 +204,9 @@ CLASS_CONTROLS = (
     ("class-contains-itself", '"name":"v","offset":0,"size":4,"ty":"i32","visibility":"priv"',
      '"name":"v","offset":0,"size":4,"ty":"root::main::Plain","visibility":"priv"', "semantic_mismatch"),
     ("class-foreign-class", '"params":["root::main::Counter"]', '"params":["root::other::Counter"]',
-     "unsupported_feature"),
+     "semantic_mismatch"),
     ("class-capability-modifier", '"params":["root::main::Counter"]', '"params":["root::main::Counter +root::other::Live"]',
-     "unsupported_feature"),
+     "semantic_mismatch"),
     ("class-tag-on-public-field", '"name":"Pair","shape":"class","tag":null',
      '"name":"Pair","shape":"class","tag":{"field":"a","members":[],"payload":"b"}', "semantic_mismatch"),
     ("class-tag-on-record", '"name":"Wrap","shape":"record","tag":null',
@@ -271,7 +272,7 @@ CONCEPT_LINE = '{"kind":"concept","linear":true,"name":"Live","visibility":"pub"
 PAIR_TICKET = '"ty":"root::main::Ticket +root::main::Live","visibility":"pub"'
 CAPABILITY_CONTROLS = (
     ("cap-unknown-concept", PAIR_TICKET, PAIR_TICKET.replace("main::Live", "main::Dead"), "semantic_mismatch"),
-    ("cap-foreign-concept", PAIR_TICKET, PAIR_TICKET.replace("main::Live", "other::Live"), "unsupported_feature"),
+    ("cap-foreign-concept", PAIR_TICKET, PAIR_TICKET.replace("main::Live", "other::Live"), "semantic_mismatch"),
     ("cap-bare-concept", PAIR_TICKET, PAIR_TICKET.replace("+root::main::Live", "+Live"), "malformed_format"),
     ("cap-consumed-modifier", PAIR_TICKET, PAIR_TICKET.replace("+root", "~root"), "semantic_mismatch"),
     ("cap-linear-record-droppable", '{"allow_drop":false,"capabilities":[],"copy":false,"destructor":null,"fields":[{"align":8,"name":"t"',
@@ -426,6 +427,36 @@ def _dep_bundle(context, source, module, block, placement):
         header = b"CAPPU-INTERFACE-BUNDLE 1\n"
         return header + item + bundle[len(header):]
     return bundle.replace(expect, expect + item * (2 if placement == "repeated" else 1))
+
+
+# CHECK resolves another module's classes through the supplied dependency
+# interface: (name, class named by the parameter, interface supplied, outcome).
+FOREIGN_DEP = "pub class C { pub v: i32 }\npub fn g() -> i32 { return 1; }\n"
+FOREIGN_MAIN = "pub class C { pub v: i32 }\npub fn f(c: C) -> i32 { return c.v; }\n"
+FOREIGN_CHECKS = (
+    ("foreign-class-resolved", "root::dep::C", True, None),
+    ("foreign-class-not-public", "root::dep::D", True, "semantic_mismatch"),
+    ("foreign-class-no-interface", "root::dep::C", False, "unsupported_feature"),
+    ("foreign-class-unexpected-module", "root::else::C", True, "semantic_mismatch"),
+)
+
+
+def _foreign_check(context, payload, dep_block, class_name, supplied):
+    """A CHECK bundle whose interface takes `class_name` in place of its own C."""
+    lines = payload["cappui"].split("\n")
+    own = [line for line in lines if '"kind":"type"' in line]
+    if len(own) != 1:
+        raise LexerFailure("outcome_mismatch", "foreign check: expected one own type record")
+    cappui = "\n".join(line for line in lines if line not in own).replace('"root::main::C"', f'"{class_name}"')
+    new_sha = digest_bytes(cappui.encode("utf-8"))
+    check = payload["check"].replace(payload["interface_sha256"], new_sha)
+    bundle = build_bundle("check", context, cappui=cappui, check=check)
+    if not supplied:
+        return bundle, cappui
+    sha = context["deps"][0]["sha256"]
+    expect = f"EXPECT_DEP 9 64\nroot::dep\n{sha}\n".encode("ascii")
+    item = f"DEP_INTERFACE {len(dep_block)}\n".encode("ascii") + dep_block + b"\n"
+    return bundle.replace(expect, expect + item), cappui
 
 
 # Mutations of the tag tables in aggregate-tagged-classes (§2.6 invariants).
@@ -687,6 +718,20 @@ def accept(recorder, binary):
                 raise LexerFailure("outcome_mismatch", f"{name}: expected an emitted interface: {payload}")
         else:
             _expect_error(payload, category, name)
+    dep_context = {**c1300["context"], "module": "root::dep"}
+    dep_block = _run(recorder, binary, root, "foreign-dep", build_bundle("emit", dep_context, source=FOREIGN_DEP),
+                     0)["cappui"].encode("utf-8")
+    main_context = {**c1300["context"], "deps": [{"module": "root::dep", "sha256": digest_bytes(dep_block)}]}
+    main = _run(recorder, binary, root, "foreign-main", build_bundle("emit", main_context, source=FOREIGN_MAIN), 0)
+    main_context = {**main_context, "source_sha256": main["source_sha256"]}
+    for name, class_name, supplied, category in FOREIGN_CHECKS:
+        bundle, cappui = _foreign_check(main_context, main, dep_block, class_name, supplied)
+        payload = _run(recorder, binary, root, name, bundle, 0 if category is None else expected_exit(category))
+        if category is None:
+            if payload.get("canonical_cappui") != cappui:
+                raise LexerFailure("outcome_mismatch", f"{name}: expected the interface read back: {payload}")
+        else:
+            _expect_error(payload, category, name)
     for name, path, source, category in PROJECT_PROBES:
         context = {**c1300["context"], "module": f"root::{path}"}
         payload = _run(recorder, binary, root, name, build_bundle("emit", context, source=source),
@@ -714,7 +759,7 @@ def accept(recorder, binary):
             "capability_controls": len(CAPABILITY_CONTROLS), "ownership_controls": len(OWNERSHIP_CONTROLS),
             "variant_controls": len(VARIANT_CONTROLS), "trusted_probes": len(TRUSTED_PROBES),
             "destructor_controls": len(DESTRUCTOR_CONTROLS), "dependency_controls": len(DEP_CONTROLS),
-            "alias_probes": len(ALIAS_PROBES),
+            "alias_probes": len(ALIAS_PROBES), "foreign_checks": len(FOREIGN_CHECKS),
             "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 

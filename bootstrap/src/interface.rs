@@ -117,10 +117,10 @@ fn printable(text: &str) -> Vec<u8> {
 
 fn run(raw: &[u8]) -> Res<Vec<u8>> {
     let bundle = Bundle::read(raw)?;
-    dependency_interfaces(&bundle)?;
+    let dependencies = dependency_interfaces(&bundle)?;
     match bundle.mode {
         Mode::Emit => emit(&bundle),
-        Mode::Check => check(&bundle),
+        Mode::Check => check(&bundle, &dependencies),
     }
 }
 
@@ -723,14 +723,44 @@ impl Shape {
 }
 
 /// The classes of the interface being read, by canonical identity.
+#[derive(Default)]
 struct Classes {
     module: Vec<u8>,
     known: std::collections::BTreeMap<Vec<u8>, Shape>,
     /// Canonical identities of this module's concept records.
     concepts: std::collections::BTreeSet<Vec<u8>>,
+    /// Public classes and concepts of the supplied dependency interfaces.
+    foreign: std::collections::BTreeMap<Vec<u8>, Shape>,
+    foreign_concepts: std::collections::BTreeSet<Vec<u8>>,
+    /// Modules whose interfaces are supplied, and those the header expects.
+    provided: std::collections::BTreeSet<Vec<u8>>,
+    expected: std::collections::BTreeSet<Vec<u8>>,
 }
 
 impl Classes {
+    /// Another module's class or concept that is not supplied: a module the
+    /// header does not expect, or one whose supplied interface lacks the
+    /// name, is a mismatch; an expected module without its interface is
+    /// outside the slice.
+    fn absent<T>(&self, word: &[u8], what: &str) -> Res<T> {
+        let module = (0..word.len().saturating_sub(1))
+            .rev()
+            .find(|&i| &word[i..i + 2] == b"::")
+            .map_or(&word[..0], |i| &word[..i]);
+        let word = String::from_utf8_lossy(word);
+        if self.provided.contains(module) {
+            return semantic(format!(
+                "{what} '{word}' is not public in its dependency interface"
+            ));
+        }
+        if !self.expected.contains(module) {
+            return semantic(format!("{what} '{word}' belongs to no expected dependency"));
+        }
+        unsupported(format!(
+            "{what} '{word}' of a dependency without its interface"
+        ))
+    }
+
     /// `<module>::<Name>` of this module, as opposed to another module.
     fn own(&self, word: &[u8]) -> bool {
         word.len() > self.module.len() + 2
@@ -798,15 +828,13 @@ impl ShapeParser<'_> {
                 String::from_utf8_lossy(word)
             ));
         }
-        let Some(class) = self.classes.known.get(word).cloned() else {
+        let found = (self.classes.known.get(word)).or_else(|| self.classes.foreign.get(word));
+        let Some(class) = found.cloned() else {
             if self.classes.own(word) {
                 self.missing = true;
                 return semantic("class without a type record");
             }
-            return unsupported(format!(
-                "class '{}' of another module is outside aggregate-v1",
-                String::from_utf8_lossy(word)
-            ));
+            return self.classes.absent(word, "class");
         };
         if self.s.get(self.at) != Some(&b' ') {
             return Ok(class);
@@ -841,11 +869,13 @@ impl ShapeParser<'_> {
             caps.push((concept, consumed));
         }
         for (concept, _) in &caps {
-            if !self.classes.concepts.contains(concept) {
+            if !self.classes.concepts.contains(concept)
+                && !self.classes.foreign_concepts.contains(concept)
+            {
                 if self.classes.own(concept) {
                     return semantic("a capability names no concept record");
                 }
-                return unsupported("concepts of another module are outside this slice");
+                return self.classes.absent(concept, "concept");
             }
         }
         Ok(Shape::Capped(Box::new(class), caps))
@@ -2160,6 +2190,12 @@ impl Interface {
     /// Parse `.cappui` bytes; the first line is the header. Also returns
     /// the stated format, which the check record must repeat.
     fn read(bytes: &[u8]) -> Res<(Self, i64)> {
+        Self::read_with(bytes, &[])
+    }
+
+    /// As `read`, resolving other modules' classes and concepts through the
+    /// supplied dependency interfaces.
+    fn read_with(bytes: &[u8], dependencies: &[Interface]) -> Res<(Self, i64)> {
         if bytes.is_empty() || bytes.starts_with(b"\xef\xbb\xbf") {
             return malformed("interface is empty or starts with a BOM");
         }
@@ -2197,14 +2233,14 @@ impl Interface {
                 continue;
             }
             if classes.is_none() {
-                classes = Some(interface.resolve(std::mem::take(&mut raw))?);
+                classes = Some(interface.resolve(std::mem::take(&mut raw), dependencies)?);
             }
             let classes = classes.as_ref().expect("resolved");
             let export = read_export(line, number, format, interface.exports.last(), classes)?;
             interface.exports.push(export);
         }
         if classes.is_none() {
-            interface.resolve(raw)?;
+            interface.resolve(raw, dependencies)?;
         }
         // The header states resource-v1 exactly when the records need it.
         if declared != interface.resource() {
@@ -2784,16 +2820,29 @@ impl RawType {
 impl Interface {
     /// Resolve the type records in dependency order; what never resolves
     /// names a missing class or contains itself.
-    fn resolve(&mut self, raw: Vec<RawType>) -> Res<Classes> {
+    fn resolve(&mut self, raw: Vec<RawType>, dependencies: &[Interface]) -> Res<Classes> {
         let mut classes = Classes {
             module: self.module.clone(),
-            known: std::collections::BTreeMap::new(),
             concepts: self
                 .concepts
                 .iter()
                 .map(|name| [&self.module[..], b"::", name].concat())
                 .collect(),
+            expected: self.deps.iter().map(|dep| dep.module.clone()).collect(),
+            ..Classes::default()
         };
+        for dependency in dependencies {
+            classes.provided.insert(dependency.module.clone());
+            for record in &dependency.types {
+                if let Shape::Class(class) = &record.shape {
+                    (classes.foreign).insert(class.identity.clone(), record.shape.clone());
+                }
+            }
+            for name in &dependency.concepts {
+                let concept = [&dependency.module[..], b"::", name].concat();
+                classes.foreign_concepts.insert(concept);
+            }
+        }
         if let Some(record) = raw.iter().find(|r| self.concepts.contains(&r.name)) {
             return semantic(format!(
                 "line {}: a type and a concept share a name",
@@ -3153,8 +3202,8 @@ fn dependency_interfaces(bundle: &Bundle) -> Res<Vec<Interface>> {
     Ok(interfaces)
 }
 
-fn check(bundle: &Bundle) -> Res<Vec<u8>> {
-    let (interface, format) = Interface::read(&bundle.interface)?;
+fn check(bundle: &Bundle, dependencies: &[Interface]) -> Res<Vec<u8>> {
+    let (interface, format) = Interface::read_with(&bundle.interface, dependencies)?;
     if interface.target != bundle.target {
         return semantic("interface target differs from the build target");
     }
@@ -3996,7 +4045,7 @@ mod tests {
         let classes = Classes {
             module: b"root::geo".to_vec(),
             known: [(b"root::geo::Point".to_vec(), point.clone())].into(),
-            concepts: Default::default(),
+            ..Classes::default()
         };
         let parse = |text: &[u8], allow_void| Shape::parse(text, allow_void, &classes);
         for text in [
@@ -4059,12 +4108,10 @@ mod tests {
         for (text, kind) in [
             (&b"&i32"[..], Rejection::Unsupported),
             (b"Option<i32>", Rejection::Unsupported),
-            (b"root::main::C", Rejection::Unsupported),
-            (
-                b"root::geo::Point +root::other::Live",
-                Rejection::Unsupported,
-            ),
-            (b"root::geo::inner::C", Rejection::Unsupported),
+            // Other modules the header does not expect.
+            (b"root::main::C", Rejection::Semantic),
+            (b"root::geo::Point +root::other::Live", Rejection::Semantic),
+            (b"root::geo::inner::C", Rejection::Semantic),
             (b"void", Rejection::Unsupported),
             (b"{x:i32", Rejection::Malformed),
             (b"{x:i32,x:u8}", Rejection::Malformed),
