@@ -128,7 +128,7 @@ fn push<T: allow drop>(items: &mut Vec<T>, value: T) -> bool {
 
 // Codes 1 and 2 are expected_expression and expected_declaration.
 // 3 is expected_token, 4 inconsistent_internal_shape, 5 storage_exhausted, 6 nesting_limit,
-// 7 is unparenthesized_comparison_chain.
+// 7 is unparenthesized_comparison_chain, 8 legacy shape (use type or class).
 fn fail(p: &mut Parser, code: u8, offset: usize) -> bool {
     p.error = Diagnostic { code: code, byte_offset: offset };
     return false;
@@ -179,7 +179,8 @@ fn keyword(source: &text::Source, token: lex::Token) -> u8 {
 fn identifier(source: &text::Source, token: lex::Token) -> bool {
     // Statement keywords are only special where a statement begins; elsewhere
     // they stay names, and B01 reports them as reserved.
-    return token.kind == 1 && !word_fn(source, token) && !word_return(source, token);
+    return token.kind == 1 && !word_fn(source, token) && !word_return(source, token)
+        && !spelled(source, token, 116, 121, 112, 101, 0, 4);
 }
 
 fn take_symbol(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, byte: u8) -> bool {
@@ -1274,6 +1275,14 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
         let kind = aggregate_kind(source, peek(tokens, p.at));
         let mut valid = false;
         let token = peek(tokens, p.at);
+        // A public legacy declaration gets the same migration diagnostic.
+        let mut declaration = kind;
+        if spelled(source, token, 112, 117, 98, 0, 0, 3) {
+            declaration = aggregate_kind(source, peek(tokens, p.at + 1));
+        }
+        if declaration == 1 || declaration == 3 {
+            return result::err(Diagnostic { code: 8, byte_offset: token.start });
+        }
         if spelled(source, token, 108, 105, 110, 101, 97, 6) && text::byte_at(source, token.start + 5) == 114 {
             valid = parse_concept(&mut p, source, tokens);
         } else if spelled(source, token, 101, 120, 116, 101, 114, 6) && text::byte_at(source, token.start + 5) == 110 {
