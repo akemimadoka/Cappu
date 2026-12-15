@@ -47,6 +47,8 @@ PROBES = (
      "pub linear concept Live {}\npub class Ticket {}\nextern fn release(t: Ticket ~Live);\n"
      "pub fn eat(t: Ticket ~Live) { release(t); }\n",
      "unsupported_feature", {}),
+    ("probe-empty-destructor", "pub class G {\n    drop(&mut self) { }\n}\npub fn f(x: i32) -> i32 { return x; }\n",
+     "unsupported_feature", {}),
     ("probe-exclusive-slice", "pub fn zero(s: &mut [u8]) {}\n", "unsupported_feature", {}),
     ("probe-private-exclusive-only",
      "fn inc(p: &mut i32) { *p = *p + 1; }\npub fn f() -> i32 { let mut x: i32 = 1; inc(&mut x); return x; }\n",
@@ -143,6 +145,12 @@ AGGREGATE_PROBES = (
      " { match e { A(x) => { return x; }, B(y) => { return y; } }; }\n"
      "pub fn pick(t: Ticket +Live, l: bool) -> Either ensures ownership { return.payload.a <- t; return.payload.b <- t; }"
      " { if l { return Either { tag: 2, payload: Two { a: t } }; } return Either { tag: -1, payload: Two { b: t } }; }\n"),
+    ("aggregate-destructors", 2,
+     "pub type P = { n: i32 };\npub class Guard {\n    priv n: i32,\n    drop(&mut self) { self.n = 0; }\n}\n"
+     "pub class Outer {\n    pub g: Guard,\n    drop(&mut self) { }\n}\n"
+     "pub fn make(n: i32) -> Guard { return Guard { n: n }; }\npub fn eat(g: Guard) { }\n"
+     "pub fn peek(g: &Guard) -> i32 { return g.n; }\npub fn wrap(n: i32) -> Outer { return Outer { g: make(n) }; }\n"
+     "pub fn p(x: i32) -> P { return P { n: x }; }\n"),
     ("aggregate-class-forward-reference", 2,
      "pub class A { pub z: Z }\npub class Z { priv v: i32 }\npub fn a(x: A) -> i32 { return 1; }\n"),
 )
@@ -339,6 +347,24 @@ VARIANT_CONTROLS = (
     ("var-tagged-input-consumed", UNWRAP_B,
      UNWRAP_B.replace('"consumed":[],"dest":{"kind":"return","path":[]}', '"consumed":["root::main::Live"],"dest":null'),
      "unsupported_feature"),
+)
+
+# Mutations of the destructor records in aggregate-destructors: a stage 1
+# destructor has no cleanup dependencies and the default write domain of
+# its exclusive `self`; its class is droppable and never Copy.
+DTOR = '"destructor":{"deps":[],"writes":[{"kind":"default"}]}'
+GUARD_DTOR = '"copy":false,' + DTOR + ',"fields":[{"align":4,"name":"n"'
+DESTRUCTOR_CONTROLS = (
+    ("dtor-dependency", GUARD_DTOR, GUARD_DTOR.replace('"deps":[]', '"deps":["root::main::P"]'), "unsupported_feature"),
+    ("dtor-dependency-malformed", GUARD_DTOR, GUARD_DTOR.replace('"deps":[]', '"deps":[1]'), "malformed_format"),
+    ("dtor-empty-writes", GUARD_DTOR, GUARD_DTOR.replace('"writes":[{"kind":"default"}]', '"writes":[]'),
+     "unsupported_feature"),
+    ("dtor-duplicate-default", GUARD_DTOR,
+     GUARD_DTOR.replace('[{"kind":"default"}]', '[{"kind":"default"},{"kind":"default"}]'), "malformed_format"),
+    ("dtor-extra-field", GUARD_DTOR, GUARD_DTOR.replace('"deps":[]', '"deps":[],"x":1'), "malformed_format"),
+    ("dtor-not-object", GUARD_DTOR, GUARD_DTOR.replace(DTOR, '"destructor":true'), "malformed_format"),
+    ("dtor-copy", GUARD_DTOR, GUARD_DTOR.replace('"copy":false', '"copy":true'), "semantic_mismatch"),
+    ("dtor-on-record", '"copy":true,"destructor":null', '"copy":true,' + DTOR, "semantic_mismatch"),
 )
 
 # Mutations of the tag tables in aggregate-tagged-classes (§2.6 invariants).
@@ -547,6 +573,7 @@ def accept(recorder, binary):
         *((control, aggregate["aggregate-exclusive-references"]) for control in EXCLUSIVE_CONTROLS),
         *((control, aggregate["aggregate-ownership"]) for control in OWNERSHIP_CONTROLS),
         *((control, aggregate["aggregate-variant-routes"]) for control in VARIANT_CONTROLS),
+        *((control, aggregate["aggregate-destructors"]) for control in DESTRUCTOR_CONTROLS),
     ]:
         if payload["cappui"].count(old) != 1:
             raise LexerFailure("outcome_mismatch", f"{name}: control anchor is not unique")
@@ -597,6 +624,7 @@ def accept(recorder, binary):
             "reference_controls": len(REFERENCE_CONTROLS), "exclusive_controls": len(EXCLUSIVE_CONTROLS),
             "capability_controls": len(CAPABILITY_CONTROLS), "ownership_controls": len(OWNERSHIP_CONTROLS),
             "variant_controls": len(VARIANT_CONTROLS), "trusted_probes": len(TRUSTED_PROBES),
+            "destructor_controls": len(DESTRUCTOR_CONTROLS),
             "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 

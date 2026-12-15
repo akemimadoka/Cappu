@@ -353,6 +353,9 @@ struct Class {
     fields: Vec<(Vec<u8>, Shape, bool)>,
     copy: bool,
     tag: Option<Tag>,
+    /// A monomorphic user destructor (J1 `destructor` non-null): its fields
+    /// are droppable and it is never Copy.
+    destructor: bool,
 }
 
 impl Class {
@@ -484,7 +487,9 @@ impl Shape {
             Self::Scalar(_) | Self::Ref(_) | Self::MutRef(_) | Self::Bytes => true,
             Self::Capped(..) => false,
             Self::Record { fields, .. } => fields.iter().all(|(_, ty)| ty.droppable()),
-            Self::Class(class) => class.fields.iter().all(|(_, ty, _)| ty.droppable()),
+            Self::Class(class) => {
+                class.destructor || class.fields.iter().all(|(_, ty, _)| ty.droppable())
+            }
         }
     }
 
@@ -651,7 +656,7 @@ impl Shape {
             }
             // A class without fields is a resource class (no data
             // declaration): its values are runtime handles.
-            Self::Class(class) if class.fields.is_empty() => {
+            Self::Class(class) if class.fields.is_empty() && !class.destructor => {
                 Layout::of(&Ty::Resource(String::new(), Default::default()))
             }
             Self::Class(class) => {
@@ -2033,7 +2038,9 @@ impl Interface {
     /// or a function states borrow sources or writes.
     fn resource(&self) -> bool {
         !self.concepts.is_empty()
-            || self.types.iter().any(|t| !t.shape.droppable())
+            || self.types.iter().any(|t| {
+                !t.shape.droppable() || matches!(&t.shape, Shape::Class(c) if c.destructor)
+            })
             || self.exports.iter().any(|e| {
                 !e.borrows.is_empty()
                     || !e.ownership.is_empty()
@@ -2138,7 +2145,7 @@ impl Interface {
         let mut classes = None;
         for (index, line) in lines.enumerate() {
             let number = index + 2;
-            if format == 2 && record_kind(line) == Some(b"concept") {
+            if format == 2 && record_kind(line).as_deref() == Some(&b"concept"[..]) {
                 if !raw.is_empty() || classes.is_some() {
                     return malformed(format!(
                         "line {number}: concept record after type or fn records"
@@ -2148,7 +2155,7 @@ impl Interface {
                 interface.concepts.push(name);
                 continue;
             }
-            if format == 2 && record_kind(line) == Some(b"type") {
+            if format == 2 && record_kind(line).as_deref() == Some(&b"type"[..]) {
                 if classes.is_some() {
                     return malformed(format!("line {number}: type record after fn records"));
                 }
@@ -2239,11 +2246,11 @@ impl Interface {
 }
 
 /// The `kind` of a record line when it parses; errors are reported later.
-fn record_kind(line: &[u8]) -> Option<&[u8]> {
-    let kind = b"\"kind\":\"";
-    let start = line.windows(kind.len()).position(|w| w == kind)? + kind.len();
-    let end = line[start..].iter().position(|b| *b == b'"')?;
-    Some(&line[start..start + end])
+/// The top-level `kind` of a record line; nested objects such as a
+/// destructor's write domain carry their own `kind`.
+fn record_kind(line: &[u8]) -> Option<Vec<u8>> {
+    let json = parse_json(line)?;
+    field(&json, "kind").and_then(string).map(<[u8]>::to_vec)
 }
 
 fn put_int(out: &mut Vec<u8>, key: &str, value: usize) {
@@ -2285,7 +2292,12 @@ fn put_type_record(out: &mut Vec<u8>, record: &TypeRecord) {
     } else {
         b"false"
     });
-    out.extend_from_slice(b",\"destructor\":null,\"fields\":[");
+    out.extend_from_slice(match &record.shape {
+        Shape::Class(class) if class.destructor => {
+            &b",\"destructor\":{\"deps\":[],\"writes\":[{\"kind\":\"default\"}]},\"fields\":["[..]
+        }
+        _ => &b",\"destructor\":null,\"fields\":["[..],
+    });
     for (i, (name, ty, private)) in members.iter().enumerate() {
         let field = ty.layout().expect("validated layout");
         if i > 0 {
@@ -2375,6 +2387,7 @@ struct RawType {
     fields: Vec<RawField>,
     layout: [usize; 2],
     tag: Option<Tag>,
+    destructor: bool,
 }
 
 /// One `type` record, checked for form; layouts and types are checked by
@@ -2428,11 +2441,33 @@ fn read_type(line: &[u8], number: usize, previous: Option<&RawType>) -> Res<RawT
         }
         _ => return malformed(format!("line {number}: 'capabilities' must be an array")),
     }
-    match destructor {
-        Json::Null => {}
-        Json::Obj(_) => return unsupported(format!("line {number}: destructors need resource-v1")),
-        _ => return malformed(format!("line {number}: invalid destructor")),
-    }
+    // A monomorphic destructor (§2.3.1): no cleanup dependencies in stage
+    // 1, and the default write domain of its exclusive `self`.
+    let destructor = match destructor {
+        Json::Null => false,
+        destructor => {
+            let Some([deps, writes]) = fields(destructor, &["deps", "writes"])
+                .and_then(|values| <[&Json; 2]>::try_from(values).ok())
+            else {
+                return malformed(format!("line {number}: invalid destructor"));
+            };
+            match deps {
+                Json::Arr(items) if items.is_empty() => {}
+                Json::Arr(items) if items.iter().all(|item| nonempty_string(item).is_some()) => {
+                    return unsupported(format!(
+                        "line {number}: destructor cleanup dependencies are outside stage 1"
+                    ))
+                }
+                _ => return malformed(format!("line {number}: invalid destructor dependencies")),
+            }
+            if !read_writes(writes, number)? {
+                return unsupported(format!(
+                    "line {number}: destructor write domains narrower than the default are not yet supported"
+                ));
+            }
+            true
+        }
+    };
     let tag = match tag {
         Json::Null => None,
         tag => Some(read_tag(tag).ok_or_else(|| Failure {
@@ -2494,6 +2529,7 @@ fn read_type(line: &[u8], number: usize, previous: Option<&RawType>) -> Res<RawT
         fields: members,
         layout,
         tag,
+        destructor,
     })
 }
 
@@ -2606,10 +2642,27 @@ impl RawType {
             if self.copy && !all_copy {
                 return semantic(format!("line {number}: a Copy class needs Copy fields"));
             }
-            if self.copy && members.is_empty() {
+            if self.copy && members.is_empty() && !self.destructor {
                 return semantic(format!(
                     "line {number}: a class without fields is a resource handle and never Copy"
                 ));
+            }
+            if self.destructor {
+                if members.is_empty() {
+                    return unsupported(format!(
+                        "line {number}: destructors of zero-storage classes are outside this slice"
+                    ));
+                }
+                if self.copy {
+                    return semantic(format!(
+                        "line {number}: a class with a destructor is never Copy"
+                    ));
+                }
+                if members.iter().any(|(_, ty, _)| !ty.droppable()) {
+                    return semantic(format!(
+                        "line {number}: a destructor needs droppable fields"
+                    ));
+                }
             }
             let mut identity = classes.module.clone();
             identity.extend_from_slice(b"::");
@@ -2626,10 +2679,14 @@ impl RawType {
                 fields: members,
                 copy: self.copy,
                 tag: self.tag.clone(),
+                destructor: self.destructor,
             }))
         } else {
             if self.tag.is_some() {
                 return semantic(format!("line {number}: only classes carry a tag table"));
+            }
+            if self.destructor {
+                return semantic(format!("line {number}: only classes carry a destructor"));
             }
             if self.copy != all_copy {
                 return semantic(format!(
@@ -3129,7 +3186,9 @@ fn plain_declaration(declaration: &TypeDecl) -> bool {
     let class = declaration.kind == DeclKind::Class;
     (class || matches!(declaration.kind, DeclKind::Struct | DeclKind::Union))
         && declaration.generics.is_empty()
-        && declaration.destructor.is_none()
+        && declaration.destructor.as_ref().is_none_or(|destructor| {
+            class && destructor.conditions.is_empty() && !declaration.fields.is_empty()
+        })
         && declaration.copy.as_ref().is_none_or(|copy| {
             class && copy.conditions.is_empty() && !declaration.fields.is_empty()
         })
@@ -3154,15 +3213,16 @@ fn aggregate_scope(program: &Program) -> Result<(), Diagnostic> {
         // A private capability primitive (`unsafe extern fn`, §2.2.1) has
         // no body; other external functions are outside the slice.
         let outside = function.body.is_none() && !function.trusted
-            || function.destructor.is_some()
             || !function.generics.is_empty()
             || !function.brands.is_empty()
             || function.return_case.is_some()
-            || !signature_type(&function.result, true)
-            || function
-                .params
-                .iter()
-                .any(|param| !signature_type(&param.ty, false));
+            // A destructor's receiver `&mut self` is bound after parsing.
+            || function.destructor.is_none()
+                && (!signature_type(&function.result, true)
+                    || function
+                        .params
+                        .iter()
+                        .any(|param| !signature_type(&param.ty, false)));
         if outside {
             return Err(Diagnostic::unsupported(
                 function.span,
@@ -3287,6 +3347,7 @@ impl Shapes<'_> {
                 fields,
                 copy: declaration.copy.is_some(),
                 tag,
+                destructor: declaration.destructor.is_some(),
             })));
         }
         Some(Shape::Record {
@@ -3322,7 +3383,10 @@ impl Shapes<'_> {
         };
         if record.nominal.as_ref().is_some_and(|n| !n.args.is_empty())
             || record.parameter.is_some()
-            || record.destructor.is_some()
+            || record
+                .destructor
+                .as_ref()
+                .is_some_and(|d| !d.types.is_empty() || !d.enabled)
         {
             return None;
         }
@@ -3845,6 +3909,7 @@ mod tests {
             fields: vec![(b"x".to_vec(), Shape::Scalar(Scalar::I32), true)],
             copy: false,
             tag: None,
+            destructor: false,
         }));
         let classes = Classes {
             module: b"root::geo".to_vec(),
@@ -3927,6 +3992,63 @@ mod tests {
         ] {
             let failure = parse(text, false).unwrap_err();
             assert_eq!(failure.kind, kind, "{}", String::from_utf8_lossy(text));
+        }
+    }
+
+    /// Stage 0 never emits a destructor over a linear field (E2014) or a
+    /// field-less destructor class, so the reader's verdicts on them are
+    /// checked on hand-written records.
+    #[test]
+    fn destructor_classes_hold_droppable_storage() {
+        let w = std::mem::size_of::<usize>();
+        let header = |features: &str| {
+            format!(
+                r#"{{"deps":[],"features":[{features}],"format":2,"kind":"header","module":"root::main","package":"root","spec":"0.4","target":{{"abi":"c11-v1","endian":"little","layout":"c11-v1","ptr_bits":64}}}}"#
+            )
+        };
+        let dtor = r#"{"deps":[],"writes":[{"kind":"default"}]}"#;
+        let guard = |field: &str, size: usize, shape: &str| {
+            format!(
+                r#"{{"allow_drop":true,"capabilities":[],"copy":false,"destructor":{dtor},"fields":[{{"align":{size},"name":"n","offset":0,"size":{size},"ty":"{field}","visibility":"priv"}}],"kind":"type","layout":{{"align":{size},"size":{size}}},"name":"Guard","shape":"{shape}","tag":null,"visibility":"pub"}}"#
+            )
+        };
+        let plain = format!(
+            "{}\n{}\n",
+            header(r#""aggregate-v1","resource-v1","scalar-v1""#),
+            guard("i32", 4, "class")
+        );
+        let (interface, _) = Interface::read(plain.as_bytes()).unwrap();
+        assert_eq!(interface.canonical(), plain.as_bytes());
+        let linear = format!(
+            concat!(
+                "{}\n",
+                r#"{{"kind":"concept","linear":true,"name":"Live","visibility":"pub"}}"#,
+                "\n{}\n",
+                r#"{{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[],"kind":"type","layout":{{"align":{w},"size":{w}}},"name":"Ticket","shape":"class","tag":null,"visibility":"pub"}}"#,
+                "\n",
+            ),
+            header(r#""aggregate-v1","resource-v1","scalar-v1""#),
+            guard("root::main::Ticket +root::main::Live", w, "class"),
+            w = w
+        );
+        let record = plain.replace(r#""shape":"class""#, r#""shape":"record""#);
+        let empty = format!(
+            concat!(
+                "{}\n",
+                r#"{{"allow_drop":true,"capabilities":[],"copy":false,"destructor":{dtor},"fields":[],"kind":"type","layout":{{"align":{w},"size":{w}}},"name":"Guard","shape":"class","tag":null,"visibility":"pub"}}"#,
+                "\n",
+            ),
+            header(r#""aggregate-v1","resource-v1","scalar-v1""#),
+            dtor = dtor,
+            w = w
+        );
+        for (text, kind) in [
+            (linear, Rejection::Semantic),
+            (record, Rejection::Semantic),
+            (empty, Rejection::Unsupported),
+        ] {
+            let failure = Interface::read(text.as_bytes()).err().unwrap();
+            assert_eq!(failure.kind, kind, "{text}");
         }
     }
 
