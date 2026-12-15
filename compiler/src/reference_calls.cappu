@@ -9,9 +9,13 @@ pub type Counts = { calls: usize, shared: usize, exclusive: usize, peak: usize }
 // Paths location it protects and `exclusive` its access kind. Only an
 // exclusive loan may write. Loans are listed in check order.
 pub type Loan = { call: usize, argument: usize, value: usize, place: usize, exclusive: bool };
-// The loans of a program that passed the argument check. Read-only queries
-// only: this is not a Prepared or Checked witness.
-pub class Accesses { priv counts: Counts, priv loans: Vec<Loan> }
+// One reachable assignment through an exclusive reference parameter: the
+// target expression, the assigned value and the Paths place written. Writes
+// are listed by target expression; dead statements write nothing.
+pub type Write = { target: usize, value: usize, place: usize };
+// The loans and reference writes of a program that passed the argument
+// check. Read-only queries only: this is not a Prepared or Checked witness.
+pub class Accesses { priv counts: Counts, priv loans: Vec<Loan>, priv writes: Vec<Write> }
 type Active = { place: usize, exclusive: bool };
 type Frame = { target: usize, next: usize, start: usize };
 type Visit = { kind: u8, index: usize };
@@ -50,7 +54,32 @@ fn conflict(p: &paths::Paths, active: &Vec<Active>, access: Active) -> u8 {
 
 // Visit statement blocks with the same known boolean conditions as typing.
 // All functions are roots, including functions never called by main.
-fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>) -> bool {
+fn record_write(p: &paths::Paths, writes: &mut Vec<Write>, target: usize, value: Option<usize>) -> bool {
+    match paths::value(p, target).place {
+        None => { return true; },
+        Some(id) => {
+            if paths::place(p, id).mode != 2 { return true; }
+            match value {
+                None => { return false; },
+                Some(v) => {
+                    match vec_try_push(writes, Write { target: target, value: v, place: id }) {
+                        None => {}, Some(_) => { return false; },
+                    };
+                    let mut i = vec_len(writes) - 1;
+                    while i > 0 && vec_get_copy(writes, i - 1).target > target {
+                        let prior = vec_get_copy(writes, i - 1);
+                        let later = vec_get_copy(writes, i);
+                        vec_set_copy(writes, i - 1, later);
+                        vec_set_copy(writes, i, prior);
+                        i = i - 1;
+                    }
+                    return true;
+                },
+            };
+        },
+    };
+}
+fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>, writes: &mut Vec<Write>) -> bool {
     let mut work = vec_new::<Visit>(); let mut i = 0usize;
     while i < paths::function_count(p) {
         match paths::function_body(p, i) {
@@ -104,7 +133,10 @@ fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>) -> bool {
                                 known = vec_get_copy(truths, expr); normal = paths::expression_normal(p, expr);
                             }, None => {}, };
                             if s.kind == 9 {
-                                match s.then_block { Some(expr) => { if !push(&mut work, Visit { kind: 2, index: expr }) { return false; } }, None => {}, };
+                                match s.then_block { Some(expr) => {
+                                    if !push(&mut work, Visit { kind: 2, index: expr }) { return false; }
+                                    if !record_write(p, writes, expr, s.item) { return false; }
+                                }, None => {}, };
                             }
                             if s.kind == 1 { normal = false; }
                             if s.kind == 7 || s.kind == 8 {
@@ -141,9 +173,12 @@ pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
 pub fn counts(a: &Accesses) -> Counts { return a.counts; }
 pub fn loan_count(a: &Accesses) -> usize { return vec_len(&a.loans); }
 pub fn loan(a: &Accesses, i: usize) -> Loan { return vec_get_copy(&a.loans, i); }
+pub fn write_count(a: &Accesses) -> usize { return vec_len(&a.writes); }
+pub fn write(a: &Accesses, i: usize) -> Write { return vec_get_copy(&a.writes, i); }
 pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic> {
     let mut sites = vec_new::<Site>();
     let mut loans = vec_new::<Loan>();
+    let mut writes = vec_new::<Write>();
     let mut live = vec_new::<bool>(); let mut truths = vec_new::<u8>(); let mut skipped = vec_new::<bool>();
     let mut active = vec_new::<Active>();
     let mut frames = vec_new::<Frame>();
@@ -183,7 +218,7 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
         }
         i = i + 1;
     }
-    if !reachable(p, &truths, &mut live) { return error(p, 7, 0); }
+    if !reachable(p, &truths, &mut live, &mut writes) { return error(p, 7, 0); }
     // Parents follow their children. Propagate dead RHS roots backwards,
     // including nested call targets, arguments and constructor fields.
     i = paths::value_count(p);
@@ -256,7 +291,7 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
         i = i + 1;
     }
     if vec_len(&frames) != 0 || vec_len(&active) != 0 { return error(p, 9, 0); }
-    return result::ok(Accesses { counts: counts, loans: loans });
+    return result::ok(Accesses { counts: counts, loans: loans, writes: writes });
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Counts, paths::Diagnostic> {
     match paths::analyze(source, bits) {

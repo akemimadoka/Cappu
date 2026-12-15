@@ -13,7 +13,10 @@ from compiler.verify_query_batch import vm_queries
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/calls.json'
 LOANS = ROOT / 'compiler/fixtures/references/loans.json'
+WRITES = ROOT / 'compiler/fixtures/references/writes.json'
+WRITE_TYPES = ROOT / 'compiler/fixtures/references/write-types.json'
 ROWS = 6
+WRITE_ROWS = 4
 
 
 def require(ok, message):
@@ -45,13 +48,53 @@ def pinned_loans(cases):
     return pinned
 
 
+def write_cases():
+    data = protocol.decode(WRITES.read_text(encoding='utf-8'))
+    require(type(data.get('schema')) is int and data['schema'] == 1
+            and data.get('scope') == 'reference-statement-writes', 'wrong statement write scope')
+    reused = {c['id']: c for c in protocol.decode(WRITE_TYPES.read_text(encoding='utf-8'))['cases']}
+    cases = []
+    for c in data['cases']:
+        require(len(c['writes']) <= WRITE_ROWS, f"{c['id']}: more than {WRITE_ROWS} pinned writes")
+        if 'from_fixture' in c:
+            require(c['from_fixture'] == WRITE_TYPES.name and c['id'] in reused and 'source' not in c,
+                    f"{c['id']}: writes must reuse an accepted write type fixture")
+            source = reused[c['id']]['source']
+        else:
+            source = c['source']
+            require(hashlib.sha256(source.encode()).hexdigest() == c['source_sha256'], f"{c['id']}: frozen source changed")
+        cases.append(dict(id=c['id'], source=source, writes=c['writes']))
+    require([c['id'] for c in cases] == sorted((c['id'] for c in cases), key=lambda i: int(i[1:])), 'unsorted write cases')
+    return cases
+
+
+def write_rows(source, writes):
+    rows = {f'w{i}': {'None': True} for i in range(WRITE_ROWS)}
+    for i, w in enumerate(writes):
+        rows[f'w{i}'] = {'Some': dict(target=position(source, w['target']), value=position(source, w['value']),
+                                      function=w['function'], root=w['root'], depth=w['depth'])}
+    return dict(writes=len(writes), **rows)
+
+
+def check_writes(case, output):
+    value = protocol.decode(output)
+    require(protocol.exact(value.get('value', {}).get('error'), {'None': True}), f"{case['id']}: write query failed")
+    data = value['value']['data'].get('Some')
+    want = write_rows(case['source'].encode(), case['writes'])
+    require(isinstance(data, dict) and all(protocol.exact(data.get(k), v) for k, v in want.items()),
+            f"{case['id']}: wrong reference writes")
+
+
 def loans_driver():
-    rows = ''.join(f'r{i}:Option<Row>,' for i in range(ROWS))
-    fill = ''.join(f'r{i}:row(&p,&a,{i}),' for i in range(ROWS))
+    rows = ''.join(f'r{i}:Option<Row>,' for i in range(ROWS)) + 'writes:usize,' + ''.join(
+        f'w{i}:Option<Written>,' for i in range(WRITE_ROWS))
+    fill = ''.join(f'r{i}:row(&p,&a,{i}),' for i in range(ROWS)) + 'writes:calls::write_count(&a),' + ''.join(
+        f'w{i}:written(&p,&a,{i}),' for i in range(WRITE_ROWS))
     return ('import compiler::reference_calls as calls;import compiler::reference_paths as paths;'
             'import compiler::source as text;'
             'type Row = {call:text::Position,at:text::Position,argument:usize,function:usize,local:bool,root:usize,'
             'depth:usize,exclusive:bool};'
+            'type Written = {target:text::Position,value:text::Position,function:usize,root:usize,depth:usize};'
             'type Data = {counts:calls::Counts,loans:usize,' + rows + '};'
             'type Output = {data:Option<Data>,error:Option<paths::Diagnostic>};'
             'fn row(p:&paths::Paths,a:&calls::Accesses,i:usize)->Option<Row>{if i>=calls::loan_count(a){return None;}'
@@ -59,6 +102,11 @@ def loans_driver():
             'return Some(Row{call:paths::position(p,paths::body_node(p,l.call).start),'
             'at:paths::position(p,paths::body_node(p,l.value).start),argument:l.argument,function:q.function,'
             'local:q.local,root:q.root,depth:q.path.count,exclusive:l.exclusive});}'
+            'fn written(p:&paths::Paths,a:&calls::Accesses,i:usize)->Option<Written>{'
+            'if i>=calls::write_count(a){return None;}let w=calls::write(a,i);let q=paths::place(p,w.place);'
+            'return Some(Written{target:paths::position(p,paths::body_node(p,w.target).start),'
+            'value:paths::position(p,paths::body_node(p,w.value).start),function:q.function,root:q.root,'
+            'depth:q.path.count});}'
             'fn main()->Output{let mut b=vec_new::<u8>();if io_read_input(&mut b)==0{'
             'match text::from_bytes(b){Err(_)=>{},Ok(s)=>{match paths::analyze(s,64){'
             'Err(e)=>{return Output{data:None,error:Some(e)};},'
@@ -81,11 +129,13 @@ def check_loans(case, output, pinned):
     require(isinstance(data, dict) and protocol.exact(data.get('counts'), counts)
             and data.get('loans') == counts['shared'] + counts['exclusive'],
             f"{case['id']}: loans differ from the shared and exclusive argument counts")
+    require(all(protocol.exact(data.get(k), v) for k, v in write_rows(b'', []).items()),
+            f"{case['id']}: call fixtures write through no reference")
     rows = pinned.get(case['id'])
     if rows is None:
         return
     source = case['source'].encode()
-    want = {**{f'r{i}': {'None': True} for i in range(ROWS)},
+    want = {**write_rows(source, []), **{f'r{i}': {'None': True} for i in range(ROWS)},
             **{f'r{i}': {'Some': dict(call=position(source, r['call']), at=position(source, r['at']),
                                       argument=r['argument'], function=r['function'], local=r['local'],
                                       root=r['root'], depth=r['depth'], exclusive=r['exclusive'])}
@@ -155,6 +205,14 @@ def accept(recorder, compiler, cc, result):
         if diagnostic:
             require(f'error[{diagnostic}]' in prior, f"{case['id']}: missing Stage 0 {diagnostic}")
         prepared.append((case, source, row))
+    writes = []
+    for case in write_cases():
+        source = root / (case['id'] + '-writes.cappu')
+        source.write_bytes(case['source'].encode())
+        row = dict(id=case['id'], kind='writes', status='incomplete', source_sha256=digest(source))
+        result['cases'].append(row)
+        recorder.run([compiler, 'check', source], expected=0, kind='decision_mismatch')
+        writes.append((case, source, row))
     queries = [['--input', source, '--fuel', '50000000'] for _, source, _ in prepared]
     vm_outputs = {name: vm_queries(recorder, compiler, manifest, standalone, queries)
                   for name, (manifest, _) in programs.items()}
@@ -167,8 +225,16 @@ def accept(recorder, compiler, cc, result):
                     env={**os.environ, 'PATH': ''})
                 (check_loans(case, output, pinned) if name == 'loans' else check(case, output))
         row['status'] = 'passed'
+    manifest, binary = programs['loans']
+    vm = vm_queries(recorder, compiler, manifest, standalone, [['--input', source, '--fuel', '50000000']
+                                                                for _, source, _ in writes])
+    for i, (case, source, row) in enumerate(writes):
+        check_writes(case, vm[i])
+        check_writes(case, recorder.run([binary, '--input', source, '--fuel', '50000000'], cwd=standalone,
+                                        env={**os.environ, 'PATH': ''}))
+        row['status'] = 'passed'
     result.update(status='passed', reference_call_accesses_verified=True, reference_call_loans_verified=True,
-                  pinned_loan_cases=len(pinned))
+                  reference_writes_listed=True, pinned_loan_cases=len(pinned), write_cases=len(writes))
 
 
 def main(argv=None):
