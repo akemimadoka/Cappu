@@ -459,6 +459,52 @@ def _foreign_check(context, payload, dep_block, class_name, supplied):
     return bundle.replace(expect, expect + item), cappui
 
 
+# EMIT builds a stub for each dependency whose interface is supplied: its
+# concepts, shapes and classes without tag tables. Each case emits the
+# dependency under (alias, package, module), then the importing module; an
+# accepted interface must read back with the dependency interface supplied.
+EMIT_DEP = (
+    "pub linear concept Live {}\npub class Ticket {}\npub type P = { x: i32, y: u8 };\n"
+    "pub class C { pub v: i32, priv w: P, pub copy }\npub class Guard { priv n: i32, drop(&mut self) { self.n = 0; } }\n"
+    "pub class E { priv tag: u8, priv payload: U,"
+    " invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b))) }\n"
+    "type U = union { a: i32, b: u32 };\npub fn g() -> i32 { return 1; }\n"
+)
+ROOT_DEP = ("root", "root", "root::dep")
+ALPHA_DEP = ("alpha", "dep:alpha", "dep:alpha::core")
+FOREIGN_EMITS = (
+    ("emit-foreign-class", ROOT_DEP,
+     "import root::dep as d;\npub class Box { pub c: d::C }\npub fn f(c: d::C) -> i32 { return c.v; }\n"
+     "pub fn h(p: d::P) -> i32 { return p.x; }\npub fn k(g: d::Guard) { }\n",
+     ['"ty":"root::dep::C"', '"params":["root::dep::C"]', '"params":["{x:i32,y:u8}"]', '"params":["root::dep::Guard"]']),
+    ("emit-foreign-capability", ROOT_DEP,
+     "import root::dep as d;\npub class Hold { pub t: d::Ticket +d::Live }\npub fn f(h: Hold) -> Hold { return h; }\n",
+     ['"ty":"root::dep::Ticket +root::dep::Live"']),
+    ("emit-foreign-alias", ALPHA_DEP, "import alpha::core as c;\npub fn f(x: c::C) -> i32 { return x.v; }\n",
+     ['"params":["dep:alpha::core::C"]']),
+    ("emit-foreign-tagged", ROOT_DEP, "import root::dep as d;\npub fn f(e: d::E) -> i32 { return 1; }\n",
+     "unsupported_feature"),
+    ("emit-foreign-call", ROOT_DEP, "import root::dep as d;\npub fn f() -> i32 { return d::g(); }\n",
+     "unsupported_feature"),
+    ("emit-foreign-absent", ROOT_DEP, "import root::dep as d;\npub fn f(x: d::Nope) -> i32 { return 1; }\n",
+     "semantic_mismatch"),
+    ("emit-foreign-private-field", ROOT_DEP, "import root::dep as d;\npub fn f(c: d::C) -> i32 { return c.w.x; }\n",
+     "semantic_mismatch"),
+)
+
+
+def _with_dep(bundle, module, sha, block, alias=None):
+    expect = f"EXPECT_DEP {len(module)} 64\n{module}\n{sha}\n".encode("ascii")
+    if bundle.count(expect) != 1:
+        raise LexerFailure("outcome_mismatch", "dependency anchor is not unique")
+    bundle = bundle.replace(expect, expect + f"DEP_INTERFACE {len(block)}\n".encode("ascii") + block + b"\n")
+    if alias is None:
+        return bundle
+    header = b"CAPPU-INTERFACE-BUNDLE 1\n"
+    return header + f"EXPECT_ALIAS {len(alias[0])} {len(alias[1])}\n{alias[0]}\n{alias[1]}\n".encode("ascii") \
+        + bundle[len(header):]
+
+
 # Mutations of the tag tables in aggregate-tagged-classes (§2.6 invariants).
 TAG_CONTROLS = (
     ("tag-duplicate-value", '{"member":"some","name":"Some","tag_value":1}',
@@ -732,6 +778,28 @@ def accept(recorder, binary):
                 raise LexerFailure("outcome_mismatch", f"{name}: expected the interface read back: {payload}")
         else:
             _expect_error(payload, category, name)
+    for name, (alias, package, module), source, expected in FOREIGN_EMITS:
+        dep = _run(recorder, binary, root, f"{name}-dep",
+                   build_bundle("emit", {**c1300["context"], "package": package, "module": module}, source=EMIT_DEP), 0)
+        block = dep["cappui"].encode("utf-8")
+        sha = digest_bytes(block)
+        mapping = None if alias == "root" else (alias, package)
+        context = {**c1300["context"], "deps": [{"module": module, "sha256": sha}]}
+        category = expected if isinstance(expected, str) else None
+        payload = _run(recorder, binary, root, name,
+                       _with_dep(build_bundle("emit", context, source=source), module, sha, block, mapping),
+                       0 if category is None else expected_exit(category))
+        if category is not None:
+            _expect_error(payload, category, name)
+            continue
+        if payload.get("status") != "ok" or not all(part in payload["cappui"] for part in expected):
+            raise LexerFailure("outcome_mismatch", f"{name}: expected the dependency's classes: {payload}")
+        context = {**context, "source_sha256": payload["source_sha256"]}
+        back = _run(recorder, binary, root, f"{name}-roundtrip",
+                    _with_dep(build_bundle("check", context, cappui=payload["cappui"], check=payload["check"]),
+                              module, sha, block), 0)
+        if back.get("canonical_cappui") != payload["cappui"]:
+            raise LexerFailure("outcome_mismatch", f"{name}: round trip differs: {back}")
     for name, path, source, category in PROJECT_PROBES:
         context = {**c1300["context"], "module": f"root::{path}"}
         payload = _run(recorder, binary, root, name, build_bundle("emit", context, source=source),
@@ -760,6 +828,7 @@ def accept(recorder, binary):
             "variant_controls": len(VARIANT_CONTROLS), "trusted_probes": len(TRUSTED_PROBES),
             "destructor_controls": len(DESTRUCTOR_CONTROLS), "dependency_controls": len(DEP_CONTROLS),
             "alias_probes": len(ALIAS_PROBES), "foreign_checks": len(FOREIGN_CHECKS),
+            "foreign_emits": len(FOREIGN_EMITS),
             "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 

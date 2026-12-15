@@ -88,9 +88,26 @@ struct Module {
     package: usize,
     path: String,
     program: Program,
-    /// B6: an interface stub for a module the build does not declare as a
-    /// dependency; naming any of its items is a mismatch, not a gap.
-    undeclared: bool,
+    stub: Stub,
+}
+
+/// B6: how an imported module of an interface check answers for a name it
+/// does not define.
+#[derive(Clone, Debug, Default)]
+pub(crate) enum Stub {
+    /// A real module, or a declared dependency whose interface is not read:
+    /// an unknown item is outside the subset (E1002).
+    #[default]
+    Open,
+    /// A module the build does not declare as a dependency: E1012.
+    Undeclared,
+    /// Built from the dependency's interface: `text` declares what the slice
+    /// supports and `deferred` names its other public items (E1002); any
+    /// other name is absent from the interface (E1012).
+    Interface {
+        text: String,
+        deferred: BTreeSet<String>,
+    },
 }
 
 #[derive(Default)]
@@ -230,7 +247,7 @@ impl Loader {
                 package: id,
                 path: name,
                 program,
-                undeclared: false,
+                stub: Stub::Open,
             });
         }
         for (alias, (location, _)) in manifest.dependencies {
@@ -331,7 +348,7 @@ impl Loader {
             scopes.push(Scope {
                 first_line: self.sources[id].first_line,
                 prefix: format!("{}::{}", module.package, module.path),
-                undeclared: module.undeclared,
+                stub: module.stub.clone(),
                 imports,
                 types,
                 values,
@@ -424,7 +441,7 @@ impl Loader {
 struct Scope {
     first_line: usize,
     prefix: String,
-    undeclared: bool,
+    stub: Stub,
     /// Module aliases: a separate namespace used only before `::`.
     imports: BTreeMap<String, usize>,
     types: BTreeMap<String, bool>,
@@ -452,18 +469,29 @@ impl Scope {
             return Err(
                 if self.types.contains_key(&item.name) || self.values.contains_key(&item.name) {
                     Diagnostic::error("E1012", item.span, format!("'{path}' is module-private"))
-                } else if self.undeclared {
-                    undeclared(item.span, &path)
                 } else {
-                    Diagnostic::error(
-                        "E1002",
-                        item.span,
-                        format!("unknown imported item '{path}'"),
-                    )
+                    self.missing(item.span, &path, &item.name)
                 },
             );
         }
         Ok((types, values))
+    }
+
+    /// An item this module does not define, by what kind of stub it is.
+    fn missing(&self, span: Span, path: &str, item: &str) -> Diagnostic {
+        match &self.stub {
+            Stub::Undeclared => Diagnostic::error(
+                "E1012",
+                span,
+                format!("'{path}' belongs to a module the build does not declare as a dependency"),
+            ),
+            Stub::Interface { deferred, .. } if !deferred.contains(item) => Diagnostic::error(
+                "E1012",
+                span,
+                format!("'{path}' is not public in its dependency interface"),
+            ),
+            _ => Diagnostic::error("E1002", span, format!("unknown imported item '{path}'")),
+        }
     }
 
     fn qualified(&self, name: &str) -> String {
@@ -471,14 +499,6 @@ impl Scope {
         // the public export lookup by spelling an internal identity.
         format!("$p{}::{name}", self.prefix)
     }
-}
-
-fn undeclared(span: Span, path: &str) -> Diagnostic {
-    Diagnostic::error(
-        "E1012",
-        span,
-        format!("'{path}' belongs to a module the build does not declare as a dependency"),
-    )
 }
 
 /// A scope's own declarations (with their visibility) and its item imports
@@ -527,14 +547,7 @@ impl Scopes {
                         format!("'{name}' is module-private"),
                     ))
                 }
-                None if scope.undeclared => return Err(undeclared(span, name)),
-                None => {
-                    return Err(Diagnostic::error(
-                        "E1002",
-                        span,
-                        format!("unknown imported item '{name}'"),
-                    ))
-                }
+                None => return Err(scope.missing(span, name, item)),
             }
         } else if names(source).0.contains_key(name) {
             *name = source.qualified(name);
@@ -643,27 +656,26 @@ impl Scopes {
 /// requested identity without the package), for interface export.
 ///
 /// `scope` sees the parsed module before name resolution and may reject
-/// declarations outside the interface subset. Each imported module becomes an
-/// empty stub, so an import resolves but names nothing: an interface of this
-/// subset carries no dependency items. `declared(alias, module)` tells whether
-/// the build declares an imported module as a dependency; naming an item of
-/// an undeclared one is E1012. Returns the module's parsed functions (source
-/// names) and the checked program, whose functions keep that order.
+/// declarations outside the interface subset. Each imported module becomes a
+/// stub chosen by `stub(alias, module)`: empty, or declaring what the
+/// dependency's interface supplies. Returns the module's parsed functions
+/// (source names), the checked program, whose functions keep that order, and
+/// the package alias of each internal package number (`root` first).
 pub(crate) fn check_module_source(
     source: &str,
     module_path: &str,
     scope: impl FnOnce(&Program) -> Result<(), Diagnostic> + Send,
-    declared: impl Fn(&str, &str) -> bool + Send,
-) -> Result<(Vec<Function>, CheckedProgram), Diagnostic> {
-    crate::compiler_stack::run(|| check_module_inner(source, module_path, scope, declared))
+    stub: impl Fn(&str, &str) -> Stub + Send,
+) -> Result<(Vec<Function>, CheckedProgram, Vec<String>), Diagnostic> {
+    crate::compiler_stack::run(|| check_module_inner(source, module_path, scope, stub))
 }
 
 fn check_module_inner(
     source: &str,
     module_path: &str,
     scope: impl FnOnce(&Program) -> Result<(), Diagnostic> + Send,
-    declared: impl Fn(&str, &str) -> bool,
-) -> Result<(Vec<Function>, CheckedProgram), Diagnostic> {
+    stub: impl Fn(&str, &str) -> Stub,
+) -> Result<(Vec<Function>, CheckedProgram, Vec<String>), Diagnostic> {
     let mut loader = Loader::default();
     loader.packages.push(Package::default());
     let first_line = 2;
@@ -686,10 +698,11 @@ fn check_module_inner(
         package: 0,
         path: module_path.to_owned(),
         program,
-        undeclared: false,
+        stub: Stub::Open,
     });
+    let mut aliases = vec!["root".to_owned()];
     for (alias, module) in imports {
-        let undeclared = !declared(&alias, &module);
+        let kind = stub(&alias, &module);
         let package = if alias == "root" {
             0
         } else if let Some(id) = loader.packages[0].dependencies.get(&alias) {
@@ -697,7 +710,8 @@ fn check_module_inner(
         } else {
             let id = loader.packages.len();
             loader.packages.push(Package::default());
-            loader.packages[0].dependencies.insert(alias, id);
+            loader.packages[0].dependencies.insert(alias.clone(), id);
+            aliases.push(alias);
             id
         };
         if loader.packages[package].modules.contains_key(&module) {
@@ -707,29 +721,28 @@ fn check_module_inner(
         let first_line =
             previous.first_line + previous.text.bytes().filter(|b| *b == b'\n').count() + 1;
         let id = loader.modules.len();
+        let text = match &kind {
+            Stub::Interface { text, .. } => text.clone(),
+            _ => String::new(),
+        };
+        let program = crate::syntax::parse_module(&text, first_line, &mut loader.next_parameter)?;
         loader.sources.push(Source {
             path: PathBuf::from("<stub>"),
-            text: String::new(),
+            text,
             first_line,
         });
         loader.packages[package].modules.insert(module.clone(), id);
         loader.modules.push(Module {
             package,
             path: module,
-            program: Program {
-                module_lines: Vec::new(),
-                imports: Vec::new(),
-                records: Default::default(),
-                types: Vec::new(),
-                functions: Vec::new(),
-            },
-            undeclared,
+            program,
+            stub: kind,
         });
     }
     let scopes = loader.scopes()?;
     let program = scopes.merge(std::mem::take(&mut loader.modules))?;
     let checked = crate::check_program(program, Some(&scopes))?;
-    Ok((functions, checked))
+    Ok((functions, checked, aliases))
 }
 
 pub fn compile_project(path: &Path) -> Result<ProjectProgram, ProjectError> {
