@@ -311,13 +311,18 @@ let s = vec_as_mut_slice(&mut v);";
             (result, _) => panic!("{body}: {:?}", result.err()),
         }
     }
-    // No element is moved out or overwritten without handing back the old value.
-    for body in [
-        "fn main() -> u32 { let mut v = fill(); let s = vec_as_mut_slice(&mut v); let e = slice_get_mut(s, 0); release(*e); return drain(v); }",
-        "fn main() -> u32 { let mut v = fill(); let s = vec_as_mut_slice(&mut v); let e = slice_get_mut(s, 0); *e = issue(); return drain(v); }",
-    ] {
-        rejects(&format!("{IN_PLACE}{DRAIN}{FILL}{body}"), Category::Unsupported, "E0002");
-    }
+    // Overwriting an element would drop the old ticket; `replace` hands it
+    // back (L96 ⑤). Moving an element out leaves a hole: use swap_remove.
+    rejects(
+        &format!("{IN_PLACE}{DRAIN}{FILL}fn main() -> u32 {{ let mut v = fill(); let s = vec_as_mut_slice(&mut v); let e = slice_get_mut(s, 0); *e = issue(); return drain(v); }}"),
+        Category::InvalidProgram,
+        "E3002",
+    );
+    rejects(
+        &format!("{IN_PLACE}{DRAIN}{FILL}fn main() -> u32 {{ let mut v = fill(); let s = vec_as_mut_slice(&mut v); let e = slice_get_mut(s, 0); release(*e); return drain(v); }}"),
+        Category::Unsupported,
+        "E0002",
+    );
     // Copying a linear element out is a type error.
     rejects(
         "fn f(v: &Vec<Ticket +Live>) -> Ticket +Live { return vec_get_copy(v, 0usize); }",

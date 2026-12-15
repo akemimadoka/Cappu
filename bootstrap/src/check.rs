@@ -3187,6 +3187,23 @@ impl Checker<'_> {
                 self.selected(*local, path, *indirect, stmt.span)?;
                 self.writable(*local, *indirect, stmt.span)?;
                 let storage = self.storage_type(*local, path, *indirect);
+                if !storage.copyable() && !storage.droppable() {
+                    // Borrowed storage is always initialized, so overwriting
+                    // an old value that still carries an obligation would
+                    // drop it (§2.3.1, L96 ⑤): `replace` hands it back.
+                    if self.types_only {
+                        self.expr(value, Some(&storage))?;
+                        return Ok(true);
+                    }
+                    let target = self.canonical(*local, path, *indirect);
+                    let tracked = !target.indirect || self.env.storage.contains_key(&target.local);
+                    let old = if tracked {
+                        self.stored_unchecked(&target, stmt.span)?
+                    } else {
+                        ValueInfo::new(storage.clone())
+                    };
+                    self.drop_value(&old, stmt.span, "old referent")?;
+                }
                 if !storage.copyable() {
                     return Err(Diagnostic::unsupported(
                         stmt.span,

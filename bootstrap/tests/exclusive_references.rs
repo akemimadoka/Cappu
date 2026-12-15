@@ -301,8 +301,15 @@ fn main() -> usize {{
 
 #[test]
 fn noncopy_replacement_and_escaping_exclusive_references_remain_explicit_boundaries() {
+    // Overwriting a referent that still carries an obligation would drop
+    // it; `replace` hands the old value back (§2.3.1, L96 ⑤).
+    let overwrite = format!("{RESOURCE} fn replace(p: &mut Ticket +A) {{ *p = issue(); }}");
+    let error = compile(&overwrite).unwrap_err();
+    assert_eq!(
+        (error.category, error.code),
+        (Category::InvalidProgram, "E3002")
+    );
     for source in [
-        format!("{RESOURCE} fn replace(p: &mut Ticket +A) {{ *p = issue(); }}"),
         format!("{RESOURCE} fn take(p: &mut Ticket +A) -> Ticket +A {{ return *p; }}"),
         "fn escape(p: &mut i32) -> &mut i32 { return p; }".into(),
         "fn main() { let mut x = 1; let mut stored = &mut x; }".into(),
