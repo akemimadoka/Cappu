@@ -196,6 +196,17 @@ fn case(expr: &Expr) -> Option<(&str, &str, Case)> {
 }
 
 impl Declaration {
+    /// The tag field, the payload field and the cases in declaration
+    /// order, for the J1 interface writer.
+    pub(crate) fn parts(&self) -> (&str, &str, Vec<(i128, &str)>) {
+        let cases = self
+            .cases
+            .iter()
+            .map(|case| (case.value, case.member.as_str()))
+            .collect();
+        (&self.tag, &self.payload, cases)
+    }
+
     pub fn parse(expr: &Expr, span: Span) -> Result<Self, Diagnostic> {
         let unsupported = || {
             Diagnostic::unsupported(span,
