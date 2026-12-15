@@ -3797,13 +3797,16 @@ fn stub_source(dependency: &Interface) -> crate::project::Stub {
             if !export.ownership.is_empty() {
                 return None;
             }
-            let mut ensures = String::new();
-            for borrow in &export.borrows {
-                if let Borrow::Param { param, path, .. } = borrow {
+            // Stage 0 states one parameter source; several sources, or a
+            // static one only a body can establish, stay deferred.
+            let ensures = match export.borrows.as_slice() {
+                [] => String::new(),
+                [Borrow::Param { param, path, .. }] => {
                     let path = source(export.params.get(*param)?, path)?;
-                    ensures.push_str(&format!(" ensures borrows {{ return <- p{param}{path}; }}"));
+                    format!(" ensures borrows {{ return <- p{param}{path}; }}")
                 }
-            }
+                _ => return None,
+            };
             let mut params = Vec::new();
             for (index, shape) in export.params.iter().enumerate() {
                 params.push(format!(
