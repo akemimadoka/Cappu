@@ -359,6 +359,29 @@ TAG_CONTROLS = (
      '{"member":"some","name":"Some","tag_value":"1"}', "malformed_format"),
 )
 
+# B3a capability primitives (§2.2.1): private `unsafe extern fn` grant or
+# discharge this module's concepts; the build binds them as linear-cap-v1
+# exactly when a module declares some.
+TRUSTED_SOURCE = (
+    "pub linear concept Live {}\npub linear concept Used {}\npub class Ticket {}\n"
+    "unsafe extern fn issue_raw() -> Ticket +Live +Used;\n"
+    "unsafe extern fn burn(t: Ticket +Live ~Used) -> Ticket +Live;\n"
+    "unsafe extern fn release_raw(ticket: Ticket ~Live);\n"
+    "pub fn issue() -> Ticket +Live +Used { unsafe { return issue_raw(); } }\n"
+    "pub fn spend(t: Ticket +Live ~Used) -> Ticket +Live { unsafe { return burn(t); } }\n"
+    "pub fn release(ticket: Ticket ~Live) { unsafe { release_raw(ticket); } }\n")
+TRUSTED_EXPECTED = (
+    '"name":"release","ownership":[{"consumed":["root::main::Live"],"dest":null,"input_param":0,"input_path":[]}],'
+    '"params":["root::main::Ticket ~root::main::Live"]',
+    '"name":"spend","ownership":[{"consumed":["root::main::Used"],"dest":{"kind":"return","path":[]},'
+    '"input_param":0,"input_path":[]}],"params":["root::main::Ticket +root::main::Live ~root::main::Used"]',
+)
+TRUSTED_PROBES = (
+    ("trusted-primitives", TRUSTED_SOURCE, "linear-cap-v1", None),
+    ("trusted-without-binding", TRUSTED_SOURCE, "none-v1", "semantic_mismatch"),
+    ("binding-without-primitives", "pub fn f(x: i32) -> i32 { return x; }\n", "linear-cap-v1", "semantic_mismatch"),
+)
+
 # EMIT checks the module under its requested identity: the same source must be
 # accepted or rejected as in a real project where every imported module exists.
 PROJECT_PROBES = (
@@ -529,6 +552,25 @@ def accept(recorder, binary):
             raise LexerFailure("outcome_mismatch", f"{name}: control anchor is not unique")
         bundle = build_bundle("check", context, cappui=payload["cappui"].replace(old, new), check=payload["check"])
         _expect_error(_run(recorder, binary, root, name, bundle, expected_exit(category)), category, name)
+    for name, source, trust, category in TRUSTED_PROBES:
+        context = {**c1300["context"], "trust_binding": trust}
+        payload = _run(recorder, binary, root, name, build_bundle("emit", context, source=source),
+                       0 if category is None else expected_exit(category))
+        if category is not None:
+            _expect_error(payload, category, name)
+            continue
+        if payload.get("status") != "ok" or not all(part in payload["cappui"] for part in TRUSTED_EXPECTED):
+            raise LexerFailure("outcome_mismatch", f"{name}: expected consuming summaries: {payload}")
+        context = {**context, "source_sha256": payload["source_sha256"]}
+        back = _run(recorder, binary, root, f"{name}-roundtrip",
+                    build_bundle("check", context, cappui=payload["cappui"], check=payload["check"]), 0)
+        if back.get("canonical_cappui") != payload["cappui"]:
+            raise LexerFailure("outcome_mismatch", f"{name}: Stage 0 round trip differs: {back}")
+        unbound = {**context, "trust_binding": "none-v1"}
+        stale = _run(recorder, binary, root, f"{name}-unbound-check",
+                     build_bundle("check", unbound, cappui=payload["cappui"], check=payload["check"]),
+                     expected_exit("provenance_mismatch"))
+        _expect_error(stale, "provenance_mismatch", f"{name}-unbound-check")
     for name, path, source, category in PROJECT_PROBES:
         context = {**c1300["context"], "module": f"root::{path}"}
         payload = _run(recorder, binary, root, name, build_bundle("emit", context, source=source),
@@ -554,7 +596,7 @@ def accept(recorder, binary):
             "class_controls": len(CLASS_CONTROLS), "tag_controls": len(TAG_CONTROLS),
             "reference_controls": len(REFERENCE_CONTROLS), "exclusive_controls": len(EXCLUSIVE_CONTROLS),
             "capability_controls": len(CAPABILITY_CONTROLS), "ownership_controls": len(OWNERSHIP_CONTROLS),
-            "variant_controls": len(VARIANT_CONTROLS),
+            "variant_controls": len(VARIANT_CONTROLS), "trusted_probes": len(TRUSTED_PROBES),
             "stage0_ahead": sorted(STAGE0_AHEAD),
             "project_probes": len(PROJECT_PROBES)}
 
