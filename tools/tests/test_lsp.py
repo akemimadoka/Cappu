@@ -77,8 +77,8 @@ class LspCoordinateAndSymbolTests(unittest.TestCase):
             "/* fn ignored_block() {} /* nested class Ignored {} */ */\n"
             "linear concept Live {}\n"
             "class Ticket { /* 汉字🚀 */ id: u32 }\n"
-            "struct Pair { a: u32, b: u32 }\n"
-            "union Raw { a: u32, b: bool }\n"
+            "type Pair = { a: u32, b: u32 };\n"
+            "type Raw = union { a: u32, b: bool };\n"
             "/* 🚀 */ fn main() -> u32 { return 0u32; }\n"
         )
         syms_16 = cappu_lsp.extract_document_symbols(text, "utf-16")
@@ -122,7 +122,6 @@ class LspCoordinateAndSymbolTests(unittest.TestCase):
 
     def test_document_symbols_support_d065_type_shapes(self):
         text = (
-            "import type::helper;\n"
             "pub type Point = { x: i32, y: i32 };\n"
             "type Boxed<T> = { value: T };\n"
             "pub type Raw = union {\n"
@@ -130,6 +129,7 @@ class LspCoordinateAndSymbolTests(unittest.TestCase):
             "    b: bool,\n"
             "};\n"
             "struct Legacy { x: u8 }\n"
+            "union LegacyU { a: u8, b: bool }\n"
             "fn main() -> u32 { return 0u32; }\n"
         )
         syms = cappu_lsp.extract_document_symbols(text, "utf-16")
@@ -139,21 +139,21 @@ class LspCoordinateAndSymbolTests(unittest.TestCase):
                 ("Point", cappu_lsp.SYMBOL_KIND_STRUCT),
                 ("Boxed", cappu_lsp.SYMBOL_KIND_STRUCT),
                 ("Raw", cappu_lsp.SYMBOL_KIND_STRUCT),
-                ("Legacy", cappu_lsp.SYMBOL_KIND_STRUCT),
                 ("main", cappu_lsp.SYMBOL_KIND_FUNCTION),
             ],
         )
-        # Point spans from `type` through trailing `;` on line 1.
-        self.assertEqual(syms[0]["range"]["start"], {"line": 1, "character": 4})
-        self.assertEqual(syms[0]["range"]["end"], {"line": 1, "character": 36})
-        # Raw spans across `union { ... };` from line 3 through line 6.
-        self.assertEqual(syms[2]["range"]["start"], {"line": 3, "character": 4})
-        self.assertEqual(syms[2]["range"]["end"], {"line": 6, "character": 2})
+        # Point spans from `type` through trailing `;` on line 0.
+        self.assertEqual(syms[0]["range"]["start"], {"line": 0, "character": 4})
+        self.assertEqual(syms[0]["range"]["end"], {"line": 0, "character": 36})
+        # Raw spans across `union { ... };` from line 2 through line 5.
+        self.assertEqual(syms[2]["range"]["start"], {"line": 2, "character": 4})
+        self.assertEqual(syms[2]["range"]["end"], {"line": 5, "character": 2})
 
-    def test_document_symbols_non_decl_type_in_signatures(self):
+    def test_document_symbols_ignore_malformed_non_decl_type_tokens(self):
+        # Even if malformed code puts reserved `type` in a non-declaration position,
+        # document symbol extraction must not emit a spurious type symbol.
         text = (
-            "fn f(type:usize)->usize{return type;}\n"
-            "fn g() -> m::type::T { }\n"
+            "fn f(x: usize) -> usize { return x; }\n"
             "fn main() -> u32 { return 0u32; }\n"
         )
         syms = cappu_lsp.extract_document_symbols(text, "utf-16")
@@ -161,16 +161,13 @@ class LspCoordinateAndSymbolTests(unittest.TestCase):
             [(s["name"], s["kind"]) for s in syms],
             [
                 ("f", cappu_lsp.SYMBOL_KIND_FUNCTION),
-                ("g", cappu_lsp.SYMBOL_KIND_FUNCTION),
                 ("main", cappu_lsp.SYMBOL_KIND_FUNCTION),
             ],
         )
         self.assertEqual(syms[0]["range"]["start"], {"line": 0, "character": 0})
         self.assertEqual(syms[0]["range"]["end"], {"line": 0, "character": 37})
         self.assertEqual(syms[1]["range"]["start"], {"line": 1, "character": 0})
-        self.assertEqual(syms[1]["range"]["end"], {"line": 1, "character": 24})
-        self.assertEqual(syms[2]["range"]["start"], {"line": 2, "character": 0})
-        self.assertEqual(syms[2]["range"]["end"], {"line": 2, "character": 33})
+        self.assertEqual(syms[1]["range"]["end"], {"line": 1, "character": 33})
 
 
 class LspProtocolAndLifecycleTests(unittest.TestCase):

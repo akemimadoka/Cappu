@@ -115,6 +115,10 @@ class VsCodeEditorTests(unittest.TestCase):
             (EXT_DIR / "syntaxes" / "cappu.tmLanguage.json").read_text(encoding="utf-8")
         )
         decls = tm["repository"]["declarations"]["patterns"]
+        class_decl = re.compile(decls[1]["match"])
+        self.assertIsNotNone(class_decl.search("class Ticket { id: u32 }"))
+        self.assertIsNone(class_decl.search("struct Legacy { x: u8 }"))
+        self.assertIsNone(class_decl.search("union Legacy { x: u8 }"))
         type_decl = re.compile(decls[2]["match"])
         m1 = type_decl.search("pub type Point = { x: i32, y: i32 };")
         self.assertIsNotNone(m1)

@@ -363,14 +363,12 @@ def _format_signature(raw: bytes, start_b: int, header_end: int) -> str:
 
 
 def extract_declarations(text: str) -> list[DeclarationInfo]:
-    """Extract top-level Cappu declarations (`fn`, `class`, `struct`, `union`, `type`, `concept`) with signatures & docs."""
+    """Extract top-level Cappu declarations (`fn`, `class`, `type`, `concept`) with signatures & docs."""
     raw = text.encode("utf-8")
     tokens = _tokenize_cappu(raw)
     decl_kinds = {
         "fn": SYMBOL_KIND_FUNCTION,
         "class": SYMBOL_KIND_CLASS,
-        "struct": SYMBOL_KIND_STRUCT,
-        "union": SYMBOL_KIND_STRUCT,
         "type": SYMBOL_KIND_STRUCT,
         "concept": SYMBOL_KIND_INTERFACE,
     }
@@ -1953,7 +1951,7 @@ class CappuLspServer:
         for ch in name[1:]:
             if not (("A" <= ch <= "Z") or ("a" <= ch <= "z") or ("0" <= ch <= "9") or ch == "_"):
                 return False
-        if name in CAPPU_KEYWORDS or name in CAPPU_BUILTIN_TYPES:
+        if name in CAPPU_KEYWORDS or name in CAPPU_BUILTIN_TYPES or name == "struct":
             return False
         return True
 

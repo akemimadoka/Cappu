@@ -1742,10 +1742,11 @@ fn is_reserved_part2(length: usize, first: u32, tail: u32) -> bool {
         || (length == 3 && first == 7370082u32 && tail == 0u32)
         || (length == 6 && first == 1970172769u32 && tail == 26213u32)
         || (length == 4 && first == 1953658213u32 && tail == 0u32)
+        || (length == 4 && first == 1954115685u32 && tail == 0u32)
         || (length == 5 && first == 1717660787u32 && tail == 101u32);
 }
 
-// Matches Stage 0 `syntax.rs::name` and `bind.cappu::reserved` (all 32 keywords + `_`).
+// Matches Stage 0 `syntax.rs::name` and `bind.cappu::reserved` (all 33 keywords incl. D065 `type` + `_`).
 fn is_reserved_tok(src: &text::Source, t: lex::Token) -> bool {
     let length = t.end - t.start;
     if length == 0 || length > 7 { return false; }

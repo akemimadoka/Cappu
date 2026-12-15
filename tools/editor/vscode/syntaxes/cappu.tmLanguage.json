@@ -110,7 +110,7 @@
           }
         },
         {
-          "match": "\\b(class|struct|union|concept)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(class|concept)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "keyword.declaration.type.cappu"

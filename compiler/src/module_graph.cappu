@@ -582,7 +582,7 @@ fn pool_eq_lit(pool: &Vec<u8>, s: usize, e: usize, lit: &[u8]) -> bool {
     return true;
 }
 
-// Matches bootstrap/src/syntax.rs::reserved (32 reserved words).
+// Matches bootstrap/src/syntax.rs::reserved (33 reserved words, incl. D065 `type`).
 fn pool_is_reserved_word(pool: &Vec<u8>, s: usize, e: usize) -> bool {
     let n = e - s;
     if n == 2 {
@@ -603,7 +603,8 @@ fn pool_is_reserved_word(pool: &Vec<u8>, s: usize, e: usize) -> bool {
             || pool_eq_lit(pool, s, e, b"enum")
             || pool_eq_lit(pool, s, e, b"pure")
             || pool_eq_lit(pool, s, e, b"impl")
-            || pool_eq_lit(pool, s, e, b"true");
+            || pool_eq_lit(pool, s, e, b"true")
+            || pool_eq_lit(pool, s, e, b"type");
     }
     if n == 5 {
         return pool_eq_lit(pool, s, e, b"class")
@@ -1104,7 +1105,8 @@ fn is_reserved_name(source: &text::Source, tok: lex::Token) -> bool {
     if tok_eq_4(source, tok, 83, 111, 109, 101) || tok_eq_4(source, tok, 78, 111, 110, 101)
         || tok_eq_4(source, tok, 118, 111, 105, 100) || tok_eq_4(source, tok, 101, 108, 115, 101)
         || tok_eq_4(source, tok, 101, 110, 117, 109) || tok_eq_4(source, tok, 112, 117, 114, 101)
-        || tok_eq_4(source, tok, 105, 109, 112, 108) || tok_eq_4(source, tok, 116, 114, 117, 101) { return true; }
+        || tok_eq_4(source, tok, 105, 109, 112, 108) || tok_eq_4(source, tok, 116, 114, 117, 101)
+        || tok_eq_4(source, tok, 116, 121, 112, 101) { return true; }
     if tok_eq_5(source, tok, 99, 108, 97, 115, 115) || tok_eq_5(source, tok, 109, 97, 116, 99, 104)
         || tok_eq_5(source, tok, 119, 104, 105, 108, 101) || tok_eq_5(source, tok, 117, 110, 105, 111, 110)
         || tok_eq_5(source, tok, 115, 116, 97, 116, 101) || tok_eq_5(source, tok, 103, 104, 111, 115, 116)
