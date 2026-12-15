@@ -2958,7 +2958,9 @@ impl Parser {
                 } else {
                     "`struct` declarations were replaced by D065 shape aliases; write `type A = { ... };` for a transparent shape or `class A { ... }` for a nominal type"
                 };
-                return Err(Diagnostic::error("E0001", self.token().span, message));
+                // Reported at the declaration start, `pub` included, as F0
+                // does (C5024).
+                return Err(Diagnostic::error("E0001", span, message));
             }
             if self.is("struct") || self.is("union") || self.is("type") {
                 // D065: `type A = { ... };` and `type U = union { ... };`.
