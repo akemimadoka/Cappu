@@ -3047,7 +3047,7 @@ impl Checker<'_> {
                     value.ty,
                     Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) | Ty::SliceMut(_)
                 );
-                let stored = matches!(value.ty, Ty::Record(_)) && value.ty.shared_references_only();
+                let stored = matches!(value.ty, Ty::Record(_)) && value.ty.direct_references_only();
                 if value.ty.contains_reference() && (!(direct || stored) || *mutable) {
                     return Err(Diagnostic::unsupported(
                         stmt.span,

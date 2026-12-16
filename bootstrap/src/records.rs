@@ -390,11 +390,11 @@ impl Context {
             replace_parameters(&mut field.ty, &scope, field.span)?;
             self.expand(&mut field.ty, &BTreeMap::new(), field.span)?;
             crate::resolve::validate_ty(&field.ty, &self.kinds, field.span)?;
-            let shared = declaration.kind == DeclKind::Struct && field.ty.shared_references_only();
+            let shared = declaration.kind == DeclKind::Struct && field.ty.direct_references_only();
             if field.ty.contains_reference() && !shared {
                 return Err(Diagnostic::unsupported(
                     field.span,
-                    "stored references are limited to shared references in transparent records",
+                    "stored references are limited to direct references in transparent records",
                 ));
             }
         }

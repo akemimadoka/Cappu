@@ -310,7 +310,7 @@ fn misuse_and_deferred_forms_are_reported() {
             "zero-storage element",
         ),
         (
-            "type Holder = { s: &mut [u32] }; fn main() -> u32 { return 0; }",
+            "class Holder { pub s: &mut [u32] } fn main() -> u32 { return 0; }",
             "stored references",
         ),
     ] {

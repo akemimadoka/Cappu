@@ -102,20 +102,23 @@ impl Ty {
             _ => false,
         }
     }
-    /// Holds references only as shared `&T` / `&[T]` leaves of transparent
-    /// records, the first stored-reference slice (§3.3 item 1).
-    pub fn shared_references_only(&self) -> bool {
+    /// Holds references only as direct `&T` / `&[T]` / `&mut T` /
+    /// `&mut [T]` leaves of transparent records (§3.3 item 1).
+    pub fn direct_references_only(&self) -> bool {
         // The record flag keeps this linear in the declared shapes, which
         // may share subrecords exponentially.
         if !self.contains_reference() {
             return true;
         }
         match self {
-            Self::SharedRef(inner) | Self::Slice(inner) => !inner.contains_reference(),
+            Self::SharedRef(inner)
+            | Self::Slice(inner)
+            | Self::MutRef(inner)
+            | Self::SliceMut(inner) => !inner.contains_reference(),
             Self::Record(record) if record.nominal.is_none() && !record.is_union => record
                 .fields
                 .iter()
-                .all(|field| field.ty.shared_references_only()),
+                .all(|field| field.ty.direct_references_only()),
             other => !other.contains_reference(),
         }
     }
