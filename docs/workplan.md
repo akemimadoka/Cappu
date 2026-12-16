@@ -109,7 +109,7 @@ A5.1–A5.3 是工作单元，不预先规定接口编码、文件名或新增�
 | B7 | 字节字面量 `b'c'`（R3-F13，v0.4.28 / L92）。**Stage 0 已实现**（#47，[边界](bootstrap/m1.md#标量与求值)）；F0 前端（解码值、固定 u8 类型与原始位置）已实现（[F0 词法](compiler/f0-components.md#f0-词法组件)） | S3 | S |
 | B8 | 扁平 `import` 语法：省略 `as` 与单层 `{items}`（v0.4.29 / L93，[D053](design-discussions.md#d053)）。**Stage 0 已实现**（[边界](bootstrap/module-authority.md#已接通的项目入口)）；F0 在 A5 后续阶段按规范接通，不阻塞 A5.1 | S4 | S–M |
 | B9 | **F0 引用执行**：直接引用参数的 C11 与资源执行，包括共享读取、独占写入、字段投影和重借用，与 Stage 0 解释器及实际本机程序对照。可先按 Stage 0 冻结执行先验，执行接入依赖 A4c-R。**Stage 0 先验 C5100–C5113 已合入**（[#256](https://github.com/akemimadoka/Cappu/pull/256)），**F0 执行已接通**（A4c-R R3）：C5100–C5110 由 F0 生成 C11、实际编译执行并与先验一致，C5111–C5113 在检查阶段拒绝且不产出 C；视图执行归 B10 | A4c-R | L |
-| B10 | F0 视图执行：共享 / 可变元素视图的 C11（标准库池 P0“视图增量”的执行侧）。Copy 元素（C5114–C5122）与线性元素（C5123–C5127）视图的 Stage 0 先验均已合入 | B9；A 的 F0 视图静态检查 | M–L |
+| B10 | F0 视图执行：共享 / 可变元素视图的 C11（标准库池 P0“视图增量”的执行侧）。Copy 元素（C5114–C5122）与线性元素（C5123–C5127）视图的 Stage 0 先验均已合入。先验依赖 F0 尚未支持的普通泛型与 `Vec<T>`，接入范围见[F0 泛型与容器草案](compiler/f0-generics.md) | B9；F0 泛型与容器（F04 / F06）；A 的 F0 视图静态检查 | M–L |
 | B11 | 容器归宿摘要：为 stash / enqueue 定义公开摘要（D011 / L58 后续）。先出设计，经采纳后出规范 PR 与 Stage 0 实现。**设计建议 D074 已开 PR**（[#257](https://github.com/akemimadoka/Cappu/pull/257)） | 用户采纳 | M–L，低优先级 |
 | B12 | **Claude**：Stage 0 宏内核，作为参考实现。语法对象与卫生名字、`name!(...)` / 后缀 `value.m!` 的解析与展开、受限解释器（燃料与规模上限、确定性诊断）、库宏 `try!` / `template!`，以及展开后的正常检查与 C11 执行。分片与 A8 对齐，每片附夹具与差分预期；项位置宏（`variant!` / `newtype!`，[D055](design-discussions.md#d055)）与属性宏（D075（[#262](https://github.com/akemimadoka/Cappu/pull/262)））在相应设计采纳后追加 | S8 | L–XL |
 
