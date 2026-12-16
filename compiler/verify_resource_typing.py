@@ -240,6 +240,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_reference_calls
     result['reference_calls'] = {}
     verify_reference_calls.accept(recorder, compiler, cc, result['reference_calls'])
+    from compiler import verify_reference_prepared
+    result['reference_prepared'] = {}
+    verify_reference_prepared.accept(recorder, compiler, cc, result['reference_prepared'])
 
 
 def main(argv=None):

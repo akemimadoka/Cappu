@@ -1,0 +1,185 @@
+{
+  "schema": 1,
+  "component": "reference-prepared",
+  "scope": "reference-prepared-storage",
+  "note": "Storage only: referent (kind 6) places, sealed loans and writes. Counts were derived by hand from the sources before F0 ran. No contracts, moves, flow or execution proof.",
+  "cases": [
+    {
+      "id": "C5100",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 1,
+        "bases": 1,
+        "parameter_bases": 1,
+        "loans": 1,
+        "writes": 1
+      }
+    },
+    {
+      "id": "C5101",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 2,
+        "bases": 2,
+        "parameter_bases": 2,
+        "loans": 5,
+        "writes": 1
+      }
+    },
+    {
+      "id": "C5102",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 3,
+        "bases": 1,
+        "parameter_bases": 1,
+        "loans": 1,
+        "writes": 2
+      }
+    },
+    {
+      "id": "C5103",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 2,
+        "bases": 2,
+        "parameter_bases": 2,
+        "loans": 2,
+        "writes": 2
+      }
+    },
+    {
+      "id": "C5104",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 3,
+        "bases": 1,
+        "parameter_bases": 1,
+        "loans": 1,
+        "writes": 0
+      }
+    },
+    {
+      "id": "C5105",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 2,
+        "bases": 1,
+        "parameter_bases": 1,
+        "loans": 1,
+        "writes": 1
+      }
+    },
+    {
+      "id": "C5106",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 1,
+        "bases": 1,
+        "parameter_bases": 1,
+        "loans": 1,
+        "writes": 0
+      }
+    },
+    {
+      "id": "C5107",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 2,
+        "bases": 2,
+        "parameter_bases": 2,
+        "loans": 4,
+        "writes": 1
+      }
+    },
+    {
+      "id": "C5108",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 1,
+        "bases": 1,
+        "parameter_bases": 1,
+        "loans": 2,
+        "writes": 1
+      }
+    },
+    {
+      "id": "C5109",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 1,
+        "bases": 1,
+        "parameter_bases": 1,
+        "loans": 3,
+        "writes": 1
+      }
+    },
+    {
+      "id": "C5110",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 1,
+        "bases": 1,
+        "parameter_bases": 1,
+        "loans": 2,
+        "writes": 1
+      }
+    },
+    {
+      "id": "C5111",
+      "from_fixture": "execution.json",
+      "expected": {
+        "code": 12,
+        "at": 59
+      }
+    },
+    {
+      "id": "C5112",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 2,
+        "bases": 1,
+        "parameter_bases": 1,
+        "loans": 0,
+        "writes": 1
+      }
+    },
+    {
+      "id": "C5113",
+      "from_fixture": "execution.json",
+      "expected": {
+        "referents": 2,
+        "bases": 1,
+        "parameter_bases": 1,
+        "loans": 1,
+        "writes": 1
+      }
+    },
+    {
+      "id": "C5171",
+      "name": "referent-through-local-descriptor",
+      "source": "fn f(p:&usize)->usize{let q=p;return *q;} fn main()->usize{let x:usize=4;return f(&x);}",
+      "source_sha256": "6038ef2b3131977aabfa6948fedeb38fd1b2b43a5f2a107a5305d76237dff7b1",
+      "expected": {
+        "referents": 1,
+        "bases": 1,
+        "parameter_bases": 0,
+        "loans": 1,
+        "writes": 0
+      }
+    },
+    {
+      "id": "C5172",
+      "name": "implicit-and-explicit-deref-projection-share-place",
+      "source": "type P={x:usize,y:usize}; fn g(p:&P)->usize{return p.x+(*p).x+p.y;} fn main()->usize{let v=P{x:1,y:2};return g(&v);}",
+      "source_sha256": "aaaf60ff65e2a761c99754a00daae465b730cdd8c40ceeb7e1cefdbb5148928d",
+      "expected": {
+        "referents": 3,
+        "bases": 1,
+        "parameter_bases": 1,
+        "loans": 1,
+        "writes": 0
+      }
+    }
+  ]
+}

@@ -4,10 +4,15 @@ import root::parser as parser;
 import root::source as text;
 import root::bind as common;
 import root::resource_model as model;
+import root::reference_paths as paths;
+import root::reference_calls as calls;
 import std::result as result;
 
 // Places: parameter=1 (global parameter ID), local=2 (local ID),
-// temporary=3 (node ID), arm payload=4 (payload ID), match input=5 (match ID).
+// temporary=3 (node ID), arm payload=4 (payload ID), match input=5 (match ID),
+// referent=6 (root is the descriptor's Place ID; only in sealed reference mode).
+// A referent is reached through its descriptor, never owned by this body; two
+// referents of different descriptors are not proven disjoint here.
 // Projection paths reference real fields in the owner.
 // Projection parent is a preceding Place ID. Equal real paths are interned,
 // including promoted and explicit paths to the same subobject.
@@ -54,7 +59,10 @@ class Data {
 }
 // Ordinary types and real storage identities only. Capability flow, moves,
 // initialized flags, reachability and cleanup selection are still unchecked.
-pub class Prepared { priv body: typed::BodyTypes, priv data: Data }
+pub class Prepared { priv body: typed::BodyTypes, priv data: Data, priv references: result::Result<References, u8> }
+// Path tables and accesses sealed with the same body; present only when the
+// program was prepared from a reference_calls::Sealed witness (Err otherwise).
+class References { table: paths::Table, accesses: calls::Accesses }
 type Failure = { code: u8, at: usize };
 type Task = { kind: u8, index: usize, function: usize, scope: usize, parent: Option<usize>, at: usize };
 class Builder { data: Data, work: Vec<Task>, locals: Vec<usize>, targets: Vec<usize>, visited: Vec<bool>, scope_arms: Vec<usize>, error: Failure }
@@ -117,6 +125,23 @@ fn generated_place(b: &mut Builder, body: &typed::BodyTypes, parent: usize, firs
     match second { Some(field) => { count = 2; if !push(&mut b.data.generated_paths, field) { let _ = fail(b, 7, 0); return None; } }, None => {}, };
     let root = vec_get_copy(&b.data.places, parent);
     return place(b, body, Place { kind: root.kind, root: root.root, parent: Some(parent), path: parser::Range { start: start, count: count }, type_id: ty });
+}
+// The one unprojected referent of a descriptor place, created on first use.
+fn referent(b: &mut Builder, body: &typed::BodyTypes, descriptor: usize, at: usize) -> Option<usize> {
+    let mut i = 0usize;
+    while i < vec_len(&b.data.places) {
+        let p = vec_get_copy(&b.data.places, i);
+        if p.kind == 6 && p.root == descriptor { match p.parent { None => { return Some(i); }, Some(_) => {}, }; }
+        i = i + 1;
+    }
+    let ty = typed::type_info(body, vec_get_copy(&b.data.places, descriptor).type_id);
+    if ty.kind != 4 && ty.kind != 5 { let _ = fail(b, 9, at); return None; }
+    let id = vec_len(&b.data.places);
+    if !push(&mut b.data.places, Place { kind: 6, root: descriptor, parent: None, path: blank(), type_id: ty.base }) { let _ = fail(b, 7, at); return None; }
+    return Some(id);
+}
+fn descriptor(body: &typed::BodyTypes, type_id: usize) -> bool {
+    let ty = typed::type_info(body, type_id); return ty.kind == 4 || ty.kind == 5;
 }
 fn initialize_matches(b: &mut Builder, body: &typed::BodyTypes) -> bool {
     if typed::match_count(body) == 0 { return true; }
@@ -197,11 +222,21 @@ fn initialize(b: &mut Builder, body: &typed::BodyTypes) -> bool {
         else if n.kind == 9 {
             match vec_get_copy(&b.data.values, n.left).place {
                 None => { if typed::expression_normal(body, n.left) { return fail(b, 9, n.start); } },
-                Some(parent) => {
+                Some(owner) => {
+                    // A projection through a descriptor selects inside its referent.
+                    let mut parent = owner;
+                    if descriptor(body, vec_get_copy(&b.data.values, n.left).type_id) {
+                        match referent(b, body, owner, n.start) { Some(r) => { parent = r; }, None => { return false; }, };
+                    }
                     let base = vec_get_copy(&b.data.places, parent); let projection = typed::projection(body, n.index);
                     source = place(b, body, Place { kind: base.kind, root: base.root, parent: Some(parent), path: projection.path, type_id: n.type_id });
                     match source { None => { return false; }, Some(_) => {}, }
                 },
+            };
+        } else if n.kind == 16 {
+            match vec_get_copy(&b.data.values, n.left).place {
+                None => { return fail(b, 9, n.start); },
+                Some(owner) => { source = referent(b, body, owner, n.start); match source { None => { return false; }, Some(_) => {}, }; },
             };
         } else if n.kind == 14 {
             let r = typed::match_result(body, n.index); let mut physical = false;
@@ -257,7 +292,7 @@ fn expression(b: &mut Builder, body: &typed::BodyTypes, t: Task) -> bool {
         }
         return task(b, 2, m.operand, t.function, t.scope, None, syntax.keyword.start);
     }
-    if n.kind == 3 || n.kind == 4 || n.kind == 9 || n.kind == 10 || n.kind == 12 {
+    if n.kind == 3 || n.kind == 4 || n.kind == 9 || n.kind == 10 || n.kind == 12 || n.kind == 16 || n.kind == 17 || n.kind == 18 {
         if !task(b, 2, n.left, t.function, t.scope, None, n.start) { return false; }
         if n.kind == 3 && !task(b, 2, n.right, t.function, t.scope, None, n.start) { return false; }
     }
@@ -374,11 +409,11 @@ fn block(b: &mut Builder, body: &typed::BodyTypes, t: Task) -> bool {
     };
     return add_boundary(b, 2, t.function, t.index, None, None, None, t.at);
 }
-fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
-    // An explicit ordinary reference type result has no checked borrow paths.
-    match typed::reference_boundary(body) {
+fn build(body: &typed::BodyTypes, references: bool) -> result::Result<Data, Failure> {
+    // Without a sealed access witness, reference types have no checked borrow paths.
+    if !references { match typed::reference_boundary(body) {
         Some(at) => { return result::err(Failure { code: 10, at: at }); }, None => {},
-    };
+    }; }
     let mut b = Builder { data: Data { places: vec_new(), values: vec_new(), scopes: vec_new(), members: vec_new(), boundaries: vec_new(),
         generated_paths: vec_new(), matches: vec_new(), arms: vec_new(), payloads: vec_new(), results: vec_new(), arm_results: vec_new(),
         inflight: vec_new(), inflight_values: vec_new(), inflight_mode: false },
@@ -404,10 +439,49 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     return result::ok(b.data);
 }
 pub fn prepare(body: typed::BodyTypes) -> result::Result<Prepared, typed::Diagnostic> {
-    match build(&body) {
+    match build(&body, false) {
         Err(e) => { return result::err(typed::Diagnostic { phase: 6, code: e.code, position: typed::position(&body, e.at) }); },
-        Ok(data) => { return result::ok(Prepared { body: body, data: data }); },
+        Ok(data) => { return result::ok(Prepared { body: body, data: data, references: result::err(0) }); },
     };
+}
+// Reference programs enter storage only through a witness whose accesses were
+// checked on the same body. This is storage only: contracts, moves and flow
+// still have to accept the result before any Checked exists.
+pub fn prepare_references(sealed: calls::Sealed) -> result::Result<Prepared, typed::Diagnostic> {
+    let opened = calls::open(sealed);
+    match build(&opened.body, true) {
+        Err(e) => { return result::err(typed::Diagnostic { phase: 6, code: e.code, position: typed::position(&opened.body, e.at) }); },
+        Ok(data) => { return result::ok(Prepared { body: opened.body, data: data,
+            references: result::ok(References { table: opened.table, accesses: opened.accesses }) }); },
+    };
+}
+pub fn analyze_references(source: text::Source, bits: u8) -> result::Result<Prepared, typed::Diagnostic> {
+    match paths::analyze(source, bits) {
+        Err(e) => { return result::err(typed::Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(p) => { match calls::seal(p) {
+            Err(e) => { return result::err(typed::Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+            Ok(sealed) => { return prepare_references(sealed); },
+        }; },
+    };
+}
+pub fn references(p: &Prepared) -> bool { match &p.references { Ok(_) => { return true; }, Err(_) => { return false; }, }; }
+pub fn loan_count(p: &Prepared) -> usize { match &p.references { Ok(r) => { return calls::loan_count(&r.accesses); }, Err(_) => { return 0; }, }; }
+pub fn loan(p: &Prepared, i: usize) -> Option<calls::Loan> {
+    match &p.references { Ok(r) => { if i < calls::loan_count(&r.accesses) { return Some(calls::loan(&r.accesses, i)); } }, Err(_) => {}, };
+    return None;
+}
+pub fn reference_write_count(p: &Prepared) -> usize { match &p.references { Ok(r) => { return calls::write_count(&r.accesses); }, Err(_) => { return 0; }, }; }
+pub fn reference_write(p: &Prepared, i: usize) -> Option<calls::Write> {
+    match &p.references { Ok(r) => { if i < calls::write_count(&r.accesses) { return Some(calls::write(&r.accesses, i)); } }, Err(_) => {}, };
+    return None;
+}
+pub fn path_place(p: &Prepared, i: usize) -> Option<paths::Place> {
+    match &p.references { Ok(r) => { if i < paths::table_place_count(&r.table) { return Some(paths::table_place(&r.table, i)); } }, Err(_) => {}, };
+    return None;
+}
+pub fn path_value(p: &Prepared, node: usize) -> Option<paths::Value> {
+    match &p.references { Ok(r) => { if node < typed::node_count(&p.body) { return Some(paths::table_value(&r.table, node)); } }, Err(_) => {}, };
+    return None;
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Prepared, typed::Diagnostic> {
     match typed::analyze(source, bits) { Err(e) => { return result::err(e); }, Ok(body) => { return prepare(body); }, };
