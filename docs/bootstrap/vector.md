@@ -88,8 +88,11 @@ B4 的可变半部接通 v0.4.32 [§3.3](../language-design.md#33-切片后备�
 | `slice_get_mut(s, i)` | `&mut T`，要求 `i < len` |
 | `slice_subslice_mut(s, a, b)` | `&mut [T]`，要求 `a <= b <= len` |
 | `slice_swap(s, i, j)` | 交换两个完整元素，要求 `i < len` 且 `j < len` |
+| `slice_split_at_mut(s, mid)` | `{ left: &mut [T], right: &mut [T] }`，要求 `mid <= len`（v0.4.36 / [D077](../design-discussions.md#d077)） |
 
 `slice_len`、`slice_get`、`slice_subslice` 与 `slice_as_slice` 接受任何 `&mut [T]` 表达式（包括 `vec_as_mut_slice(&mut v)` 这类临时值），此时取共享再借用。
+
+`slice_split_at_mut` 的结果按结构驻留为透明记录，与同形的 `type Halves<T> = { left: &mut [T], right: &mut [T] }` 是同一类型。两半各为独立的未跟踪根，彼此不重叠，可分别使用、分别结束；任一半存活期间被拆分的描述符与后备 Vec 冻结。`mid > len` 在形成描述符前报 E4006。两半作为逐叶摘要的结果转交见[聚合结果的逐叶来源](references.md#聚合结果的逐叶来源)，[专项验收](../../bootstrap/tests/split_at_mut.rs)覆盖解释器与本机对照、空 / 零存储操作数及越界陷阱。
 
 ## 字节串字面量与静态切片
 

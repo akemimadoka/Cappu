@@ -26,6 +26,9 @@ pub enum Op {
     SliceGetMut,
     SliceRangeMut,
     SliceSwap,
+    /// `slice_split_at_mut(s, mid) -> { left: &mut [T], right: &mut [T] }`
+    /// (D077): two disjoint exclusive halves; `mid > len` traps.
+    SliceSplitMut,
     /// `vec_swap_remove(&mut v, i) -> T`: moves element `i` out (§2.3).
     SwapRemove,
     /// `vec_into_empty(v)`: consumes a vector proven empty (§2.3, L28).
@@ -63,6 +66,7 @@ impl Op {
             "slice_get_mut" => Some(Self::SliceGetMut),
             "slice_subslice_mut" => Some(Self::SliceRangeMut),
             "slice_swap" => Some(Self::SliceSwap),
+            "slice_split_at_mut" => Some(Self::SliceSplitMut),
             "vec_swap_remove" => Some(Self::SwapRemove),
             "vec_into_empty" => Some(Self::IntoEmpty),
             "io_read_input" => Some(Self::ReadInput),
@@ -99,6 +103,7 @@ impl Op {
             Self::SliceGetMut => "slice_get_mut",
             Self::SliceRangeMut => "slice_subslice_mut",
             Self::SliceSwap => "slice_swap",
+            Self::SliceSplitMut => "slice_split_at_mut",
             Self::SwapRemove => "vec_swap_remove",
             Self::IntoEmpty => "vec_into_empty",
             Self::ReadInput => "io_read_input",
@@ -123,6 +128,7 @@ impl Op {
             | Self::GetCopy
             | Self::SliceGet
             | Self::SliceGetMut
+            | Self::SliceSplitMut
             | Self::SwapRemove
             | Self::ArgRead
             | Self::ReadFile
@@ -173,6 +179,7 @@ impl Op {
                 | Self::SliceGetMut
                 | Self::SliceRangeMut
                 | Self::SliceSwap
+                | Self::SliceSplitMut
         )
     }
 
@@ -180,12 +187,14 @@ impl Op {
     pub fn on_mut_slice(self) -> bool {
         matches!(
             self,
-            Self::SliceGetMut | Self::SliceRangeMut | Self::SliceSwap
+            Self::SliceGetMut | Self::SliceRangeMut | Self::SliceSwap | Self::SliceSplitMut
         )
     }
 
+    /// The result type; [`Op::SliceSplitMut`] needs [`split_result`].
     pub fn result(self, item: &Ty) -> Ty {
         match self {
+            Self::SliceSplitMut => unreachable!("split results are interned records"),
             Self::New => Ty::Vector(Box::new(item.clone()), None),
             // The checker adds the region brand from the handle argument.
             Self::NewIn => Ty::Vector(Box::new(item.clone()), None),
@@ -213,6 +222,31 @@ impl Op {
             Self::SetCopy | Self::SetExit | Self::SliceSwap | Self::IntoEmpty => Ty::Unit,
         }
     }
+}
+
+/// The transparent record `{ left: &mut [T], right: &mut [T] }`, interned
+/// structurally so that it is the same type as any alias of that shape.
+pub(crate) fn split_result(
+    item: &Ty,
+    context: &crate::records::SharedContext,
+    span: Span,
+) -> Result<Ty, Diagnostic> {
+    let half = |name: &str| crate::syntax::Field {
+        visibility: crate::syntax::FieldVisibility::Public,
+        name: name.into(),
+        ty: Ty::SliceMut(Box::new(item.clone())),
+        embedded: false,
+        span,
+    };
+    let name = format!("{{ left: &mut [{item}], right: &mut [{item}] }}");
+    let record = context.lock().unwrap().intern(
+        &name,
+        vec![half("left"), half("right")],
+        None,
+        false,
+        span,
+    )?;
+    Ok(Ty::Record(record))
 }
 
 /// A vector owns its elements like `Owned<T>` owns its payload, so linear
