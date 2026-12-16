@@ -1,6 +1,6 @@
 # F0 引用程序进入 Prepared / Checked 的接入设计（A4c-R → B9）
 
-状态：**设计草案**，Codex 离线期间由 Claude 起草，待 Codex 复审。R1（密封见证与所指位置存储）已接入，R2、R3 待做。
+状态：**设计草案**，Codex 离线期间由 Claude 起草，待 Codex 复审。R1（密封见证与所指位置存储）与 R2（引用程序的 Checked）已接入，R3 待做。
 本文不新增语言裁决，
 语义沿用 [D018 / D019](../design-discussions.md#d018)、[Stage 0 引用子集](../bootstrap/references.md)
 及 [F0 引用实现与参考先验](f0-references.md)。
@@ -46,7 +46,11 @@ Checked 的含义随之扩展为“资源检查通过，且若含引用则访问
 ## Contracts 与 Moves
 
 - 引用参数不携带线性义务，也不转移能力：被调者只借用所指对象，契约表对引用参数既不签发也不核销。
-- 所指位置（种类 6）不进入逐路径移动状态。经引用移出非 Copy 值时，沿用 Stage 0 的裁决（E3005）。
+- 所指位置（种类 6）在函数入口即为完全初始化，不记初始化效果，因而不会被本函数清理。
+  经共享引用移出非 Copy 值报 E3005（phase 9 / code 14，单独运行移动分析时为 phase 8 / code 14）；
+  经独占引用移出需要借用存储摘要与恢复，同 Stage 0 报不支持（code 10）。
+- 读取描述符本身不移动它：独占描述符的移动与隐式重借用已由 `accesses` 裁决。
+- 所指类型含 union 时暂报不支持（phase 8 / code 10），所指位置尚无自己的成员事实。
 - 对拥有位置的借用（节点 17 / 18）是一次**读取整体**：被借用的 Place 在所有路径上必须完全初始化（状态 2）。
   部分移动后再借用整体按 E3001 拒绝，对应 C5113。
 - 借用不改变被借用位置的状态，调用结束后原位置仍完全初始化。
@@ -55,8 +59,8 @@ Checked 的含义随之扩展为“资源检查通过，且若含引用则访问
 
 - `accesses` 的可达写入表是经引用写入的唯一来源。写入目标是 Copy 类型时，按 D019 原地更新：
   宿主的原身份与线性义务不变，对应 C5102、C5105。
-- 目标为非 Copy 类型时，先按 Stage 0 先验裁决：带线性义务的目标报 E3002（C5112）。
-  先验没有覆盖的非 Copy 目标在首个执行片中保持 6/10 不支持。
+- 目标为非 Copy 类型时，带线性义务的目标报 E3002（phase 9 / code 2，C5112）；
+  其余非 Copy 目标暂报不支持（phase 9 / code 10）。
 - 线性宿主被独占借用期间，其能力账本保持不变，调用前后核销次数一致。
 
 ## 计划、清理与 C11
@@ -71,12 +75,13 @@ Checked 的含义随之扩展为“资源检查通过，且若含引用则访问
 | 片 | 内容 | 验收 |
 | --- | --- | --- |
 | R1（已接入） | Sealed 见证、`prepare_references`、Place 种类 6 与节点 16–18 的存储 | [存储专项](../../compiler/verify_reference_prepared.py)：C5100–C5113 及 C5171–C5172 的所指位置、借用与写入计数，普通 `prepare` 仍拒绝 |
-| R2 | Contracts / Moves / Flow 接入 Copy 所指写入、借用前的整体初始化检查、E3002 | C5100–C5113 的静态部分：正常用例得到 Checked，拒绝用例与 Stage 0 代码一致 |
+| R2（已接入） | `resource_contracts::analyze_references`；Moves / Flow 接入所指位置、借用前的整体初始化检查、E3001 / E3002 / E3005 | [Checked 专项](../../compiler/verify_reference_checked.py)：C5100–C5113 与 C5171–C5175 正常用例得到 Checked，拒绝用例的诊断与源码位置均与 Stage 0 一致 |
 | R3 | 计划、清理与 C11 指针降级 | C5100–C5110 实际编译执行，与先验的返回值、事件、账本及陷入位置对照（B9） |
 
 R1 的 [夹具](../../compiler/fixtures/references/prepared.json) 复用执行先验的源码，计数按源码手算后写入。
 C5171 为局部描述符的所指位置，C5172 核对 `p.x` 与 `(*p).x` 驻留为同一位置。
-R1 的 Prepared 只是存储，不进入 Contracts，也不是 Checked。
+R1 的 Prepared 只是存储；R2 的 [夹具](../../compiler/fixtures/references/checked.json) 新增
+经共享 / 独占引用移出线性字段（C5173 / C5175）及整体移动后借用（C5174）。R2 的 Checked 尚未进入计划、清理与 C11。
 
 每片都保持资源路径现有夹具不变。在 R3 通过前，引用专项的结果标记 `f0_references_verified=false`。
 
@@ -84,5 +89,5 @@ R1 的 Prepared 只是存储，不进入 Contracts，也不是 Checked。
 
 1. Sealed 放在 `reference_calls` 还是新模块中。前者改动小，后者更明确地把它与只读验收接口分开。
 2. 描述符是否需要独立的 Place 种类，而不是复用临时值种类 3 再加类型标记。
-3. 借用实参读取整体的初始化检查放在 Moves 还是由 `accesses` 预先完成。放在 Moves 可复用现有逐路径状态。
+3. 借用实参读取整体的初始化检查放在 Moves 还是由 `accesses` 预先完成。R2 暂放在 Moves，复用现有逐路径状态，诊断位置取借用表达式。
 4. 非 Copy、非线性所指目标的整体写入，是等 Stage 0 先验补齐后再接，还是在 R2 中直接按 Stage 0 行为实现。

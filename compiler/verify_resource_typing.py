@@ -243,6 +243,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_reference_prepared
     result['reference_prepared'] = {}
     verify_reference_prepared.accept(recorder, compiler, cc, result['reference_prepared'])
+    from compiler import verify_reference_checked
+    result['reference_checked'] = {}
+    verify_reference_checked.accept(recorder, compiler, cc, result['reference_checked'])
 
 
 def main(argv=None):
