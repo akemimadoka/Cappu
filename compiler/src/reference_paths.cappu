@@ -17,6 +17,11 @@ pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 type Failure = { code: u8, at: usize };
 class Data { places: Vec<Place>, paths: Vec<usize>, values: Vec<Value> }
 pub class Paths { priv body: typed::BodyTypes, priv data: Data }
+// The path tables of a Paths split from its BodyTypes. Read-only queries; no
+// factory rebuilds a Paths from parts, so a Table cannot be paired with a
+// different body. Only a sealed access witness should split its Paths.
+pub class Table { priv data: Data }
+pub type Parts = { body: typed::BodyTypes, table: Table };
 class Builder { data: Data, error: Failure }
 
 fn push<T: Copy>(v: &mut Vec<T>, item: T) -> bool {
@@ -265,3 +270,8 @@ pub fn block(p: &Paths, i: usize) -> parser::Range { return typed::block(&p.body
 pub fn statement_at(p: &Paths, i: usize) -> parser::Statement { return typed::statement(&p.body, typed::link(&p.body, i)); }
 pub fn block_normal(p: &Paths, i: usize) -> bool { return typed::block_normal(&p.body, i); }
 pub fn expression_normal(p: &Paths, i: usize) -> bool { return typed::expression_normal(&p.body, i); }
+pub fn split(p: Paths) -> Parts { return Parts { body: p.body, table: Table { data: p.data } }; }
+pub fn table_place_count(t: &Table) -> usize { return vec_len(&t.data.places); }
+pub fn table_place(t: &Table, i: usize) -> Place { return vec_get_copy(&t.data.places, i); }
+pub fn table_path_step(t: &Table, i: usize) -> usize { return vec_get_copy(&t.data.paths, i); }
+pub fn table_value(t: &Table, i: usize) -> Value { return vec_get_copy(&t.data.values, i); }

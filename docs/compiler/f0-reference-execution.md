@@ -1,6 +1,7 @@
 # F0 引用程序进入 Prepared / Checked 的接入设计（A4c-R → B9）
 
-状态：**设计草案**，Codex 离线期间由 Claude 起草，待 Codex 复审后再改动流水线。本文不新增语言裁决，
+状态：**设计草案**，Codex 离线期间由 Claude 起草，待 Codex 复审。R1（密封见证与所指位置存储）已接入，R2、R3 待做。
+本文不新增语言裁决，
 语义沿用 [D018 / D019](../design-discussions.md#d018)、[Stage 0 引用子集](../bootstrap/references.md)
 及 [F0 引用实现与参考先验](f0-references.md)。
 
@@ -69,9 +70,13 @@ Checked 的含义随之扩展为“资源检查通过，且若含引用则访问
 
 | 片 | 内容 | 验收 |
 | --- | --- | --- |
-| R1 | Sealed 见证、`prepare_references`、Place 种类 6 与节点 16–18 的存储 | 专项核对描述符 / 所指位置表；普通 `prepare` 的现有验收不变 |
+| R1（已接入） | Sealed 见证、`prepare_references`、Place 种类 6 与节点 16–18 的存储 | [存储专项](../../compiler/verify_reference_prepared.py)：C5100–C5113 及 C5171–C5172 的所指位置、借用与写入计数，普通 `prepare` 仍拒绝 |
 | R2 | Contracts / Moves / Flow 接入 Copy 所指写入、借用前的整体初始化检查、E3002 | C5100–C5113 的静态部分：正常用例得到 Checked，拒绝用例与 Stage 0 代码一致 |
 | R3 | 计划、清理与 C11 指针降级 | C5100–C5110 实际编译执行，与先验的返回值、事件、账本及陷入位置对照（B9） |
+
+R1 的 [夹具](../../compiler/fixtures/references/prepared.json) 复用执行先验的源码，计数按源码手算后写入。
+C5171 为局部描述符的所指位置，C5172 核对 `p.x` 与 `(*p).x` 驻留为同一位置。
+R1 的 Prepared 只是存储，不进入 Contracts，也不是 Checked。
 
 每片都保持资源路径现有夹具不变。在 R3 通过前，引用专项的结果标记 `f0_references_verified=false`。
 

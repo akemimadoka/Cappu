@@ -1,4 +1,5 @@
 import root::reference_paths as paths;
+import root::resource_typed as typed;
 import root::source as text;
 import std::result as result;
 
@@ -16,6 +17,10 @@ pub type Write = { target: usize, value: usize, place: usize };
 // The loans and reference writes of a program that passed the argument
 // check. Read-only queries only: this is not a Prepared or Checked witness.
 pub class Accesses { priv counts: Counts, priv loans: Vec<Loan>, priv writes: Vec<Write> }
+// An access witness bound to the Paths it was checked on. Only seal builds
+// one, so storage can trust that its body, path tables and accesses agree.
+pub class Sealed { priv paths: paths::Paths, priv accesses: Accesses }
+pub type Opened = { body: typed::BodyTypes, table: paths::Table, accesses: Accesses };
 type Active = { place: usize, exclusive: bool };
 type Frame = { target: usize, next: usize, start: usize };
 type Visit = { kind: u8, index: usize };
@@ -550,4 +555,11 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Counts, paths::
         Err(e) => { return result::err(e); },
         Ok(p) => { return check(&p); },
     };
+}
+pub fn seal(p: paths::Paths) -> result::Result<Sealed, paths::Diagnostic> {
+    match accesses(&p) { Err(e) => { return result::err(e); }, Ok(a) => { return result::ok(Sealed { paths: p, accesses: a }); }, };
+}
+pub fn open(s: Sealed) -> Opened {
+    let parts = paths::split(s.paths);
+    return Opened { body: parts.body, table: parts.table, accesses: s.accesses };
 }
