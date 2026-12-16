@@ -318,7 +318,7 @@ fn local_shadowing_tracks_resolved_storage_and_restores_outer_bindings() {
 #[test]
 fn stored_returned_and_reassignable_reference_values_remain_explicit_boundaries() {
     for source in [
-        "fn main() { let x = 1; let p = Some(&x); }",
+        "fn main() { let x = 1; let p = Some(Some(&x)); }",
         "fn main() { let x = 1; let mut p = &x; }",
         "fn bad(p: &i32) -> &i32 { let q = p; return q; }",
         "class Bad { pub p: &mut i32 }",

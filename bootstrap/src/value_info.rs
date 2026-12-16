@@ -35,7 +35,7 @@ impl ValueInfo {
     /// references (§3.3 item 1), those of its fields at any depth.
     pub fn references(&self) -> Vec<&crate::borrow::Reference> {
         let mut out: Vec<&crate::borrow::Reference> = self.reference.iter().collect();
-        if !matches!(self.ty, Ty::Record(_)) || !self.ty.contains_reference() {
+        if !matches!(self.ty, Ty::Record(_) | Ty::Option(..)) || !self.ty.contains_reference() {
             return out;
         }
         match &self.content {

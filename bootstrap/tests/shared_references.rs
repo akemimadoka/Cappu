@@ -320,7 +320,7 @@ fn unimplemented_reference_storage_forms_have_a_distinct_category() {
         "fn escape(p: &i32) -> &i32 { return p; }",
         "fn main() { let x = 1; let mut p = &x; }",
         "class Bad { pub value: &i32 } fn main() {}",
-        "fn main() { let x = 1; let p = Some(&x); }",
+        "fn main() { let x = 1; let p = Some(Some(&x)); }",
         "fn read(p: &i32) -> i32 { return *p; } fn main() -> i32 { return read(&(1 + 2)); }",
         "fn f(p: &mut i32) { let mut stored = p; }",
         "type Empty = {}; fn f(p: &Empty) {}",
