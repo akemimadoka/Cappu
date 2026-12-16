@@ -49,6 +49,7 @@
 | [Checked 消费接口](compiler/resource-checked-interface.md) | 同 owner 的表 / 真实路径、共用求值步骤、有序 Boundary 事件、显式在途 Checked 与返回状态转发；交错清理待消费 |
 | [A4c 变体静态前端与验收](compiler/f0-variants.md) | union / 有限标签、具名匹配、条件原身份路由与 match 结果源码检查；用户匹配执行待接通 |
 | [F0 引用实现与参考先验](compiler/f0-references.md) | 调用期引用参考、语法 / 签名及显式类型身份；借用检查与执行待接通 |
+| [引用程序接入 Prepared / Checked](compiler/f0-reference-execution.md) | A4c-R → B9 的密封访问见证、所指位置存储、资源检查职责与分片（草案，待复审） |
 | [F0 静态裁决差分](compiler/f0-differential.md) | 固定种子语料、真实本机分析、失败分类与逐场景证据 |
 | [后端交付链路](compiler/f0-backend.md) | B01–B06 阶段、固定验收队列与 LLVM 边界 |
 | [C 互操作与 LLVM C API](compiler/c-interop-llvm.md) | 已确认的后续顺序、接口闭包、资源包装、实际目标程序验收与分工 |
