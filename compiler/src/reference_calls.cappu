@@ -164,6 +164,256 @@ fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>, writes: &
     return true;
 }
 
+// D019: `let q = p` without an annotation moves an exclusive reference, so
+// a later read of `p` (or of `q` after it moves on) reports 6/13, like Stage 0
+// E3001. Bodies are walked in order with the same known conditions and
+// normal completion as `reachable`: a move on any branch counts after the
+// join, and loops repeat until their entry state is stable. Recursion is
+// unavailable, so an explicit stack of Copy frames drives the walk and the
+// moved set is a bit mask over at most 32 exclusive reference roots of a
+// function (more report 6/10).
+type Fault = { code: u8, at: usize };
+// Frame kinds: block=1 (a: block, b: next statement), expression=2 (a: root
+// expression, b: next node to scan), statement=3 (a: statement link, phase),
+// match=4 (a: match node, b: next arm). `c` holds the branch body in flight.
+type Step = { kind: u8, a: usize, b: usize, c: usize, phase: u8, before: usize, after: usize,
+    normal: bool, yes: bool, no: bool };
+fn step(kind: u8, a: usize, b: usize, before: usize) -> Step {
+    return Step { kind: kind, a: a, b: b, c: 0, phase: 0, before: before, after: 0,
+        normal: true, yes: false, no: false };
+}
+fn bit(n: usize) -> usize { let mut v = 1usize; let mut i = 0usize; while i < n { v = v * 2; i = i + 1; } return v; }
+fn has(mask: usize, n: usize) -> bool { return (mask / bit(n)) % 2 == 1; }
+fn with(mask: usize, n: usize) -> usize { if has(mask, n) { return mask; } return mask + bit(n); }
+fn merge_bits(a: usize, b: usize) -> usize {
+    let mut out = a; let mut i = 0usize;
+    while i < 32 { if has(b, i) { out = with(out, i); } i = i + 1; }
+    return out;
+}
+// An exclusive reference parameter or local read; locals and parameters
+// of one function get distinct keys.
+fn moved_key(p: &paths::Paths, i: usize) -> Option<usize> {
+    let n = paths::body_node(p, i);
+    if n.kind != 2 && n.kind != 7 { return None; }
+    match paths::value(p, i).view {
+        Some(id) => {
+            if paths::place(p, id).mode == 2 {
+                let mut key = n.index * 2; if n.kind == 7 { key = key + 1; }
+                return Some(key);
+            }
+        }, None => {},
+    };
+    return None;
+}
+fn slot(keys: &Vec<usize>, key: usize) -> Option<usize> {
+    let mut i = 0usize;
+    while i < vec_len(keys) { if vec_get_copy(keys, i) == key { return Some(i); } i = i + 1; }
+    return None;
+}
+fn moves(p: &paths::Paths, truths: &Vec<u8>, skipped: &Vec<bool>, fault: &mut Fault) -> bool {
+    // Each node belongs to the statement-level expression at the top of its
+    // parent chain; match arm bodies are blocks with their own statements.
+    let mut parent = vec_new::<usize>(); let mut owner = vec_new::<usize>(); let mut first = vec_new::<usize>();
+    let mut i = 0usize;
+    while i < paths::value_count(p) {
+        if !push(&mut parent, i) || !push(&mut owner, i) || !push(&mut first, i) { fault.code = 7; return false; }
+        i = i + 1;
+    }
+    i = 0;
+    while i < paths::value_count(p) {
+        let mut children = 0usize;
+        match paths::child_count(p, i) { Some(count) => { children = count; }, None => { fault.code = 10; return false; }, };
+        let mut j = 0usize;
+        while j < children {
+            let c = paths::child(p, i, j);
+            if c >= i { fault.code = 9; fault.at = paths::body_node(p, i).start; return false; }
+            vec_set_copy(&mut parent, c, i);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = paths::value_count(p);
+    while i > 0 {
+        i = i - 1;
+        let up = vec_get_copy(&parent, i);
+        if up != i {
+            let root = vec_get_copy(&owner, up);
+            vec_set_copy(&mut owner, i, root);
+            if i < vec_get_copy(&first, root) { vec_set_copy(&mut first, root, i); }
+        }
+    }
+    let mut f = 0usize;
+    while f < paths::function_count(p) {
+        match paths::function_body(p, f) {
+            Some(body) => {
+                let mut keys = vec_new::<usize>(); let mut moved = 0usize;
+                let mut stack = vec_new::<Step>();
+                if !push(&mut stack, step(1, body, 0, 0)) { fault.code = 7; return false; }
+                while vec_len(&stack) > 0 {
+                    let top = vec_len(&stack) - 1;
+                    let mut t = vec_get_copy(&stack, top);
+                    let mut done = false;
+                    if t.kind == 1 {
+                        let r = paths::block(p, t.a);
+                        if !t.normal || t.b >= r.count { done = true; }
+                        else {
+                            let link = r.start + t.b; t.b = t.b + 1; vec_set_copy(&mut stack, top, t);
+                            if !push(&mut stack, step(3, link, 0, 0)) { fault.code = 7; return false; }
+                        }
+                    } else if t.kind == 2 {
+                        let mut scanning = true;
+                        while scanning && t.b <= t.a {
+                            let at = t.b; t.b = t.b + 1;
+                            if vec_get_copy(&owner, at) == t.a && !vec_get_copy(skipped, at) {
+                                let n = paths::body_node(p, at);
+                                match moved_key(p, at) {
+                                    Some(key) => {
+                                        match slot(&keys, key) {
+                                            Some(k) => { if has(moved, k) { fault.code = 13; fault.at = n.start; return false; } },
+                                            None => {},
+                                        };
+                                    }, None => {},
+                                };
+                                if n.kind == 14 && paths::expression_normal(p, n.left) {
+                                    // Arms run after the scrutinee and before later siblings.
+                                    vec_set_copy(&mut stack, top, t);
+                                    if !push(&mut stack, step(4, at, 0, moved)) { fault.code = 7; return false; }
+                                    scanning = false;
+                                }
+                            }
+                        }
+                        if scanning { done = true; }
+                    } else if t.kind == 4 {
+                        if t.phase == 1 {
+                            if paths::block_normal(p, t.c) { t.after = merge_bits(t.after, moved); t.yes = true; }
+                            t.phase = 0;
+                        }
+                        let n = paths::body_node(p, t.a); let arms = paths::arm_range(p, n.index);
+                        let mut next = false;
+                        while !next && t.b < arms.count {
+                            match paths::live_arm_body(p, arms.start + t.b) {
+                                Some(arm) => { t.c = arm; t.phase = 1; next = true; }, None => {},
+                            };
+                            t.b = t.b + 1;
+                        }
+                        if next {
+                            moved = t.before; vec_set_copy(&mut stack, top, t);
+                            if !push(&mut stack, step(1, t.c, 0, 0)) { fault.code = 7; return false; }
+                        } else {
+                            if t.yes { moved = t.after; } else { moved = t.before; }
+                            done = true;
+                        }
+                    } else {
+                        let s = paths::statement_at(p, t.a); let mut known = 0u8;
+                        match s.item { Some(e) => { known = vec_get_copy(truths, e); }, None => {}, };
+                        let mut push_block = false; let mut push_expr = false; let mut target = 0usize;
+                        if t.phase == 0 {
+                            if s.kind == 3 {
+                                match s.item {
+                                    Some(child) => { t.normal = paths::block_normal(p, child); target = child; push_block = true; },
+                                    None => {},
+                                };
+                                t.phase = 99;
+                            } else {
+                                t.phase = 1;
+                                match s.item { Some(e) => { target = e; push_expr = true; }, None => {}, };
+                            }
+                        } else if t.phase == 1 {
+                            match s.item {
+                                Some(e) => {
+                                    t.normal = paths::expression_normal(p, e);
+                                    if s.kind == 4 {
+                                        match moved_key(p, e) {
+                                            Some(key) => {
+                                                let mut k = vec_len(&keys);
+                                                match slot(&keys, key) {
+                                                    Some(found) => { k = found; },
+                                                    None => {
+                                                        if k >= 32 { fault.code = 10; fault.at = s.byte_offset; return false; }
+                                                        if !push(&mut keys, key) { fault.code = 7; return false; }
+                                                    },
+                                                };
+                                                moved = with(moved, k);
+                                            }, None => {},
+                                        };
+                                    }
+                                }, None => {},
+                            };
+                            if s.kind == 1 { t.normal = false; }
+                            t.phase = 2;
+                            if s.kind == 9 {
+                                match s.then_block { Some(e) => { target = e; push_expr = true; }, None => {}, };
+                            }
+                        } else if t.phase == 2 {
+                            t.phase = 99;
+                            if s.kind == 7 {
+                                t.before = moved; t.after = 0; t.phase = 5;
+                                match s.then_block {
+                                    Some(child) => {
+                                        if known != 1 { t.c = child; target = child; push_block = true; t.phase = 4; }
+                                    }, None => {},
+                                };
+                            } else if s.kind == 8 {
+                                if known == 2 { t.normal = false; }
+                                match s.then_block {
+                                    Some(child) => {
+                                        if known != 1 { t.before = moved; t.c = child; target = child; push_block = true; t.phase = 10; }
+                                    }, None => {},
+                                };
+                            }
+                        } else if t.phase == 4 {
+                            if paths::block_normal(p, t.c) { t.yes = true; t.after = merge_bits(t.after, moved); }
+                            t.phase = 5;
+                        } else if t.phase == 5 {
+                            t.phase = 7;
+                            if known != 2 {
+                                match s.else_block {
+                                    Some(child) => { moved = t.before; t.c = child; target = child; push_block = true; t.phase = 6; },
+                                    None => { t.no = true; t.after = merge_bits(t.after, t.before); },
+                                };
+                            }
+                        } else if t.phase == 6 {
+                            if paths::block_normal(p, t.c) { t.no = true; t.after = merge_bits(t.after, moved); }
+                            t.phase = 7;
+                        } else if t.phase == 7 {
+                            t.normal = t.normal && (t.yes || t.no);
+                            if t.yes || t.no { moved = t.after; } else { moved = t.before; }
+                            t.phase = 99;
+                        } else if t.phase == 10 {
+                            // Exit from the loop head sees the stable entry state.
+                            let merged = merge_bits(t.before, moved);
+                            if paths::block_normal(p, t.c) && merged != t.before {
+                                t.before = merged; moved = merged; t.phase = 11;
+                                match s.item { Some(e) => { target = e; push_expr = true; }, None => {}, };
+                            } else { moved = t.before; t.phase = 99; }
+                        } else if t.phase == 11 {
+                            target = t.c; push_block = true; t.phase = 10;
+                        }
+                        if t.phase == 99 && !push_block && !push_expr { done = true; }
+                        else {
+                            vec_set_copy(&mut stack, top, t);
+                            if push_block && !push(&mut stack, step(1, target, 0, 0)) { fault.code = 7; return false; }
+                            if push_expr && !push(&mut stack, step(2, target, vec_get_copy(&first, target), 0)) { fault.code = 7; return false; }
+                        }
+                    }
+                    if done {
+                        let _ = vec_pop(&mut stack);
+                        if t.kind == 3 && vec_len(&stack) > 0 {
+                            // A statement's completion decides whether its block goes on.
+                            let below = vec_len(&stack) - 1;
+                            let mut b = vec_get_copy(&stack, below);
+                            b.normal = t.normal;
+                            vec_set_copy(&mut stack, below, b);
+                        }
+                    }
+                }
+            }, None => {},
+        };
+        f = f + 1;
+    }
+    return true;
+}
+
 pub fn check(p: &paths::Paths) -> result::Result<Counts, paths::Diagnostic> {
     match accesses(p) {
         Err(e) => { return result::err(e); },
@@ -291,6 +541,8 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
         i = i + 1;
     }
     if vec_len(&frames) != 0 || vec_len(&active) != 0 { return error(p, 9, 0); }
+    let mut fault = Fault { code: 0, at: 0 };
+    if !moves(p, &truths, &skipped, &mut fault) { return error(p, fault.code, fault.at); }
     return result::ok(Accesses { counts: counts, loans: loans, writes: writes });
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Counts, paths::Diagnostic> {

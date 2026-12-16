@@ -1059,6 +1059,173 @@
           "peak": 2
         }
       }
+    },
+    {
+      "id": "C5156",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{let q=p;g(p);return h(q);}",
+      "source_sha256": "701bfc7f54b14a2f31915c5e28aba7e52a09d7010cb17c32751e0c2cf3dc956d",
+      "expected": {
+        "code": 13,
+        "at": 125
+      }
+    },
+    {
+      "id": "C5157",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{let q=p;g(q);return p.x;}",
+      "source_sha256": "0e0df5bea4c20b4ccb2f97de7b52a4a8d171395399e5d3446a5a074c34542098",
+      "expected": {
+        "code": 13,
+        "at": 135
+      }
+    },
+    {
+      "id": "C5158",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{let q=p;g(q);return h(q);}",
+      "source_sha256": "8aea27d6d3cbef2e65491ad23f0ad3bbb5c82348790a6b9b8eb6e9218d21d5be",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 1,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5159",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{let q=p;let r=q;g(r);return h(q);}",
+      "source_sha256": "dbe3381b056a768ca3953936d8eea49efb61483e4bf0b2062cf43d973de94399",
+      "expected": {
+        "code": 13,
+        "at": 145
+      }
+    },
+    {
+      "id": "C5160",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{if c(){let q=p;g(q);return 1;}return h(p);}",
+      "source_sha256": "5bd87e08fe39166ccf8dc883c821c3fa0051aa0d1eaf022603f61c53507f7311",
+      "expected": {
+        "counts": {
+          "calls": 3,
+          "shared": 1,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5161",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{if c(){let q=p;g(q);}return h(p);}",
+      "source_sha256": "eaf12978ecdca015e536815b9681715de3a01f5b60c4ad077eb669c6c9f0e0e7",
+      "expected": {
+        "code": 13,
+        "at": 145
+      }
+    },
+    {
+      "id": "C5162",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{if c(){let q=p;g(q);}else{g(p);}return 1;}",
+      "source_sha256": "3c6434bebe27e4bc3a8888435c672b6d42607a720414238a3bc457723d5f90ee",
+      "expected": {
+        "counts": {
+          "calls": 3,
+          "shared": 0,
+          "exclusive": 2,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5163",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{if false{let q=p;g(q);}return h(p);}",
+      "source_sha256": "bcb0a16631f011152ec0c5098875ca63a130b07ccafbaecefe2e927abceafbb6",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 1,
+          "exclusive": 0,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5164",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{while c(){g(p);let q=p;g(q);}return 1;}",
+      "source_sha256": "6d50c3b4e1c7d7d9ad9c9ca7ddf1712b0b8be4df49f7af01b76dd478e3b82038",
+      "expected": {
+        "code": 13,
+        "at": 127
+      }
+    },
+    {
+      "id": "C5165",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{while c(){let q=p;g(q);return 1;}return h(p);}",
+      "source_sha256": "948c252a2249f1669cb6ae257e967648dbaf74e100412890b39af4f79540ce85",
+      "expected": {
+        "counts": {
+          "calls": 3,
+          "shared": 1,
+          "exclusive": 1,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5166",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{while false{let q=p;g(q);}return h(p);}",
+      "source_sha256": "8f9b486bc710b81c19f88be575b383de78f27041d01694194075b7cdfd9ae4d5",
+      "expected": {
+        "counts": {
+          "calls": 1,
+          "shared": 1,
+          "exclusive": 0,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5167",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&P)->i32{let q=p;return h(q)+h(p);}",
+      "source_sha256": "ac51c60abe8f8bdc695b4d386657f555d784e326090c97550384831d073d63db",
+      "expected": {
+        "counts": {
+          "calls": 2,
+          "shared": 2,
+          "exclusive": 0,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5168",
+      "source": "type P={x:i32,y:i32}; type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}} fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn f(p:&mut P,v:V)->i32{match v{Left(x)=>{let q=p;g(q);},Right(y)=>{},};return h(p);}",
+      "source_sha256": "a3d6684d89a66a8f6826ff15547b7e9845c3622ed08d2fb77101c801e7e7ddfd",
+      "expected": {
+        "code": 13,
+        "at": 348
+      }
+    },
+    {
+      "id": "C5169",
+      "source": "type P={x:i32,y:i32}; type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}} fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn f(p:&mut P,v:V)->i32{match v{Left(x)=>{let q=p;g(q);return 1;},Right(y)=>{g(p);},};return h(p);}",
+      "source_sha256": "c66d1af409c8425a0fd8f75cdda50416a656deb5d131c0ad0d821938845c30d2",
+      "expected": {
+        "counts": {
+          "calls": 3,
+          "shared": 1,
+          "exclusive": 2,
+          "peak": 1
+        }
+      }
+    },
+    {
+      "id": "C5170",
+      "source": "type P={x:i32,y:i32}; fn g(a:&mut P){} fn h(a:&P)->i32{return a.x;} fn c()->bool{return true;} fn f(p:&mut P)->i32{let q=p;let k=h(q)+h(p);return k;}",
+      "source_sha256": "3ef481e4c0efbfe7b3f28910f3ce698e39eca4504ae05e6ec5f8da8318debd21",
+      "expected": {
+        "code": 13,
+        "at": 136
+      }
     }
   ]
 }
