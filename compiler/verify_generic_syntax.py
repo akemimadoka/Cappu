@@ -30,7 +30,11 @@ def fixtures():
         s, f = c['stage0'], c['f0']
         require(set(f) == {'code', 'line', 'column'}, f"{c['id']}: wrong F0 expectation shape")
         if s['status'] == 'ok':
-            require(set(s) == {'status'} and f['code'] == 10, f"{c['id']}: an accepted program must be the F0 boundary")
+            require(set(s) == {'status'} and f['code'] == 10 and 'resource' in c,
+                    f"{c['id']}: an accepted program must be the scalar boundary with a resource expectation")
+            r = c['resource']
+            require(r is None or (set(r) == {'code', 'line', 'column'} and r['code'] == 10),
+                    f"{c['id']}: wrong resource expectation shape")
         else:
             require(set(s) == {'status', 'code', 'line', 'column'} and (s['line'], s['column']) == (f['line'], f['column']),
                     f"{c['id']}: F0 and Stage 0 positions must agree")
@@ -48,17 +52,22 @@ def driver():
             'return o;}')
 
 
+def position_of(source, e):
+    start = 0
+    for _ in range(e['line'] - 1):
+        start = source.index(b'\n', start) + 1
+    return dict(byte_offset=start + e['column'] - 1, line=e['line'], column=e['column'])
+
+
 def check(case, output):
     f = case['f0']
     source = case['source'].encode()
-    line_start = 0
-    for _ in range(f['line'] - 1):
-        line_start = source.index(b'\n', line_start) + 1
-    position = dict(byte_offset=line_start + f['column'] - 1, line=f['line'], column=f['column'])
 
-    def diagnostic(phase):
-        return {'Some': dict(phase=0 if f['code'] == 3 else phase, code=f['code'], position=position)}
-    value = dict(plain=diagnostic(1), resource=diagnostic(2))
+    def diagnostic(phase, e):
+        if e is None:
+            return {'None': True}
+        return {'Some': dict(phase=0 if e['code'] == 3 else phase, code=e['code'], position=position_of(source, e))}
+    value = dict(plain=diagnostic(1, f), resource=diagnostic(2, case.get('resource', f)))
     require(protocol.exact(protocol.decode(output), protocol.returned(value)), f"{case['id']}: wrong F0 generic diagnostic")
 
 

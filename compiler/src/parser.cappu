@@ -1404,6 +1404,65 @@ fn same_spelling(source: &text::Source, a: lex::Token, b: lex::Token) -> bool {
 // explicit type-argument counts that disagree with a named function (E2012),
 // and finally the generic feature itself, which F0 does not yet type (E0002).
 pub fn generic_boundary(source: &text::Source, ast: &Ast) -> Option<GenericBoundary> {
+    match generic_structure(source, ast) { Some(e) => { return Some(e); }, None => {}, };
+    let mut first: Option<usize> = None;
+    let mut i = 0usize;
+    while i < vec_len(&ast.type_applications) {
+        let at = vec_get_copy(&ast.type_applications, i).open.start;
+        match first { None => { first = Some(at); }, Some(old) => { if at < old { first = Some(at); } }, };
+        i = i + 1;
+    }
+    if vec_len(&ast.type_parameters) != 0 {
+        let at = vec_get_copy(&ast.type_parameters, 0).name.start;
+        match first { None => { first = Some(at); }, Some(old) => { if at < old { first = Some(at); } }, };
+    }
+    match first {
+        Some(at) => { return Some(GenericBoundary { code: 10, byte_offset: at }); },
+        None => { return None; },
+    };
+}
+
+// The type parameter a type token names: the innermost enclosing top-level
+// item must be a function declaring a parameter with that spelling. Items do
+// not nest, so a function's scope runs from its name to the next item.
+pub fn type_parameter_at(source: &text::Source, ast: &Ast, token: lex::Token) -> Option<usize> {
+    if vec_len(&ast.type_parameters) == 0 { return None; }
+    let mut owner: Option<usize> = None; let mut best = 0usize; let mut found = false;
+    let mut i = 0usize;
+    while i < vec_len(&ast.functions) {
+        let at = vec_get_copy(&ast.functions, i).name.start;
+        if at < token.start && (!found || at > best) { best = at; found = true; owner = Some(i); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&ast.aggregates) {
+        let at = vec_get_copy(&ast.aggregates, i).name.start;
+        if at < token.start && (!found || at > best) { best = at; found = true; owner = None; }
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&ast.concepts) {
+        let at = vec_get_copy(&ast.concepts, i).name.start;
+        if at < token.start && (!found || at > best) { best = at; found = true; owner = None; }
+        i = i + 1;
+    }
+    match owner {
+        None => { return None; },
+        Some(f) => {
+            let range = vec_get_copy(&ast.functions, f).type_parameters;
+            let mut j = 0usize;
+            while j < range.count {
+                if same_spelling(source, vec_get_copy(&ast.type_parameters, range.start + j).name, token) { return Some(range.start + j); }
+                j = j + 1;
+            }
+            return None;
+        },
+    };
+}
+
+// Structural generic errors shared by every entry: duplicate type parameters
+// (E1001), unsupported bounds (E0002) and explicit argument counts (E2012).
+pub fn generic_structure(source: &text::Source, ast: &Ast) -> Option<GenericBoundary> {
     let mut f = 0usize;
     while f < vec_len(&ast.functions) {
         let range = vec_get_copy(&ast.functions, f).type_parameters;
@@ -1429,7 +1488,6 @@ pub fn generic_boundary(source: &text::Source, ast: &Ast) -> Option<GenericBound
         }; }
         i = i + 1;
     }
-    let mut first: Option<usize> = None;
     i = 0;
     while i < vec_len(&ast.type_applications) {
         let entry = vec_get_copy(&ast.type_applications, i);
@@ -1445,17 +1503,9 @@ pub fn generic_boundary(source: &text::Source, ast: &Ast) -> Option<GenericBound
             }
             k = k + 1;
         }
-        match first { None => { first = Some(entry.open.start); }, Some(at) => { if entry.open.start < at { first = Some(entry.open.start); } }, };
         i = i + 1;
     }
-    if vec_len(&ast.type_parameters) != 0 {
-        let at = vec_get_copy(&ast.type_parameters, 0).name.start;
-        match first { None => { first = Some(at); }, Some(old) => { if at < old { first = Some(at); } }, };
-    }
-    match first {
-        Some(at) => { return Some(GenericBoundary { code: 10, byte_offset: at }); },
-        None => { return None; },
-    };
+    return None;
 }
 pub fn parameter_count(ast: &Ast) -> usize { return vec_len(&ast.parameters); }
 pub fn block_count(ast: &Ast) -> usize { return vec_len(&ast.blocks); }

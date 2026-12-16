@@ -14,6 +14,13 @@ import std::result as result;
 // schedules them, so code generation must consume Cleanup, not Program.
 pub class Program { pub read checked: checked::Checked, priv data: plan::Plan }
 pub fn lower(p: checked::Checked) -> result::Result<Program, typed::Diagnostic> {
+    // Generic definitions are checked with opaque parameter types (kind 6)
+    // but have no layout; planning waits for instantiation (F04 G3).
+    let mut t = 0usize;
+    while t < checked::type_count(&p) {
+        if checked::type_info(&p, t).kind == 6 { return result::err(typed::Diagnostic { phase: 10, code: 10, position: checked::position(&p, 0) }); }
+        t = t + 1;
+    }
     match input::from_checked(&p) {
         Err(e) => { return result::err(typed::Diagnostic { phase: 10, code: e.code, position: checked::position(&p, e.at) }); },
         Ok(normalized) => {

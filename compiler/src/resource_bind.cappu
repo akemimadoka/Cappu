@@ -99,6 +99,8 @@ fn name(b: &mut Binder, source: &resource::Signatures, function: usize, index: u
     match lookup(&*b, source, function, index, token) {
         Some(binding) => {
             if callable && binding.kind != 2 { return fail(b, 5, token.start); }
+            // Calling a generic function needs instantiation (F04 G3).
+            if callable && resource::function_type_parameters(source, binding.index).count != 0 { return fail(b, 10, token.start); }
             if !push(&mut b.program.bindings, binding) { return fail(b, 7, token.start); }
             if callable {
                 if !push(&mut b.edges, Edge { caller: function, callee: binding.index }) {
@@ -156,6 +158,9 @@ fn expression(b: &mut Binder, source: &resource::Signatures, function: usize, in
 
 fn bind_constructor(b:&mut Binder, source:&resource::Signatures, index:usize, e:parser::Expression)->bool {
     let mut token=e.origin;match e.token{Some(t)=>{token=t;},None=>{return fail(b,12,token.start);},};
+    // An opaque type parameter has no constructor (Stage 0 E2013), even when
+    // it shadows a declaration of the same name.
+    match resource::type_parameter_at(source,token){Some(_)=>{return fail(b,14,token.start);},None=>{},};
     let mut declaration=resource::declaration_count(source);let mut i=0usize;
     while i<resource::declaration_count(source){if equal(source,resource::declaration(source,i).name,token){declaration=i;}i=i+1;}
     if declaration==resource::declaration_count(source){return fail(b,3,token.start);}
@@ -488,6 +493,9 @@ pub fn type_reference(p:&Bound,i:usize)->Option<parser::ReferenceType>{return re
 pub fn capability(p:&Bound,i:usize)->resource::Capability{return resource::capability(&p.signatures,i);}
 pub fn field_type_use(p:&Bound,i:usize)->usize{return resource::field_type_use(&p.signatures,i);}
 pub fn concept_count(p:&Bound)->usize{return resource::concept_count(&p.signatures);}
+pub fn type_parameter_count(p:&Bound)->usize{return resource::type_parameter_count(&p.signatures);}
+pub fn type_parameter(p:&Bound,i:usize)->parser::TypeParameter{return resource::type_parameter(&p.signatures,i);}
+pub fn function_type_parameters(p:&Bound,f:usize)->parser::Range{return resource::function_type_parameters(&p.signatures,f);}
 pub fn concept_name(p:&Bound,i:usize)->lex::Token{return resource::concept_name(&p.signatures,i);}
 pub fn block_count(p:&Bound)->usize{return resource::block_count(&p.signatures);}
 pub fn block(p:&Bound,i:usize)->parser::Range{return resource::block(&p.signatures,i);}

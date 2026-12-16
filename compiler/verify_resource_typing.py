@@ -249,6 +249,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_generic_syntax
     result['generic_syntax'] = {}
     verify_generic_syntax.accept(recorder, compiler, cc, result['generic_syntax'])
+    from compiler import verify_generic_definitions
+    result['generic_definitions'] = {}
+    verify_generic_definitions.accept(recorder, compiler, cc, result['generic_definitions'])
 
 
 def main(argv=None):

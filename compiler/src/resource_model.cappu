@@ -12,6 +12,11 @@ import std::result as result;
 // Reference kinds 4/5 are shared/exclusive descriptors; base is the complete
 // referent type ID, with no owning fields/projections/capabilities on the view.
 // Capabilities qualify an existing base; consumed flags remain in signatures.
+// Kind 6 is a function type parameter checked as an opaque type (F04 G2): no
+// fields, projections, layout or construction. `T: Copy` is copyable and
+// discardable, `T: allow drop` discardable only. An unbounded parameter
+// carries one private obligation capability, concept ID concept_count + its
+// type parameter ID, which no source name can issue or consume.
 pub type Type = {
     kind: u8, declaration: usize, base: usize, fields: parser::Range,
     projections: parser::Range, capabilities: parser::Range,
@@ -30,7 +35,7 @@ type Failure = { code: u8, at: usize };
 class Data {
     types: Vec<Type>, fields: Vec<Field>, declarations: Vec<usize>, uses: Vec<usize>,
     capabilities: Vec<usize>, projections: Vec<Projection>, paths: Vec<usize>,
-    destructors: Vec<Destructor>
+    destructors: Vec<Destructor>, generics: Vec<usize>
 }
 pub class Types { priv bound: bound::Bound, priv data: Data }
 type Edge = { parent: usize, next: usize };
@@ -161,7 +166,8 @@ fn qualify(b: &mut Builder, p: &bound::Bound, base: usize, use_id: usize) -> Opt
 
 fn resolve_use(b: &mut Builder, p: &bound::Bound, use_id: usize) -> Option<usize> {
     let use = bound::type_use(p, use_id); let mut base = use.index;
-    if use.kind != 0 { base = vec_get_copy(&b.data.declarations, use.index); }
+    if use.kind == 4 { base = vec_get_copy(&b.data.generics, use.index); }
+    else if use.kind != 0 { base = vec_get_copy(&b.data.declarations, use.index); }
     match qualify(b, p, base, use_id) {
         Some(id) => { base = id; }, None => { return None; },
     };
@@ -308,7 +314,7 @@ fn build(p: &bound::Bound, references: bool) -> result::Result<Data, Failure> {
         types: vec_new(), fields: vec_new(), declarations: vec_new(),
         uses: vec_new(), capabilities: vec_new(),
         projections: vec_new(), paths: vec_new(),
-        destructors: vec_new()
+        destructors: vec_new(), generics: vec_new()
     }, pending: vec_new(), heads: vec_new(), edges: vec_new(), queue: vec_new(),
        error: Failure { code: 0, at: 0 } };
     if !prepare(&mut b, p, references) { return result::err(b.error); }
@@ -338,6 +344,20 @@ fn build(p: &bound::Bound, references: bool) -> result::Result<Data, Failure> {
         }
     }
     let mut i = 0usize;
+    while i < bound::type_parameter_count(p) {
+        let parameter = bound::type_parameter(p, i); let id = vec_len(&b.data.types);
+        let mut capabilities = blank();
+        if parameter.bound == 0 {
+            capabilities = parser::Range { start: vec_len(&b.data.capabilities), count: 1 };
+            if !push(&mut b.data.capabilities, bound::concept_count(p) + i) { return result::err(Failure { code: 7, at: parameter.name.start }); }
+        }
+        if !push(&mut b.data.types, Type {
+            kind: 6, declaration: bound::declaration_count(p), base: id, fields: blank(), projections: blank(),
+            capabilities: capabilities, copyable: parameter.bound == 1, discardable: parameter.bound == 1 || parameter.bound == 2, opaque: false
+        }) || !push(&mut b.data.generics, id) { return result::err(Failure { code: 7, at: parameter.name.start }); }
+        i = i + 1;
+    }
+    i = 0;
     while i < bound::type_use_count(p) {
         match resolve_use(&mut b, p, i) {
             Some(id) => { if !push(&mut b.data.uses, id) { return result::err(Failure { code: 7, at: 0 }); } },
@@ -416,6 +436,9 @@ pub fn ownership_path(p: &Types, i: usize) -> parser::OwnershipPath { return bou
 pub fn ownership_step(p: &Types, i: usize) -> lex::Token { return bound::ownership_step(&p.bound, i); }
 pub fn ownership_capability(p: &Types, i: usize) -> parser::Capability { return bound::ownership_capability(&p.bound, i); }
 pub fn concept_count(p: &Types) -> usize { return bound::concept_count(&p.bound); }
+pub fn type_parameter_count(p: &Types) -> usize { return bound::type_parameter_count(&p.bound); }
+pub fn function_type_parameters(p: &Types, f: usize) -> parser::Range { return bound::function_type_parameters(&p.bound, f); }
+pub fn type_parameter_type(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.generics, i); }
 pub fn concept_name(p: &Types, i: usize) -> lex::Token { return bound::concept_name(&p.bound, i); }
 // Source name of an aggregate type; capability-qualified types name their base.
 pub fn type_name(p: &Types, i: usize) -> lex::Token { return declaration_syntax(p, type_info(p, type_info(p, i).base).declaration).name; }

@@ -139,9 +139,13 @@ fn is_destructor(ast: &parser::Ast, function: usize) -> bool {
     match parser::destructor_of(ast, function) { Some(_) => { return true; }, None => { return false; }, };
 }
 
-fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token: lex::Token, parameter: bool) -> Option<usize> {
+// kind 4 names a function type parameter; index is its parser type_parameter ID.
+fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token: lex::Token, parameter: bool, field: bool) -> Option<usize> {
     let mut kind = 0u8; let mut index = 0usize;
-    match types::builtin_type(source, token) {
+    let mut generic: Option<usize> = None;
+    if parameter || !field { generic = parser::type_parameter_at(source, ast, token); }
+    match generic { Some(id) => { kind = 4; index = id; }, None => {}, };
+    match generic { Some(_) => {}, None => { match types::builtin_type(source, token) {
         Some(id) => { index = id; },
         None => { match aggregate_named(source, ast, token) {
             Some(id) => { index = id; kind = parser::aggregate(ast, id).kind; },
@@ -152,7 +156,7 @@ fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token:
                 let _ = fail(b, 2, code, token.start); return None;
             },
         } },
-    };
+    }; }, };
     let start = vec_len(&b.data.capabilities); let mut i = 0usize;
     while i < parser::type_use_count(ast) {
         let use = parser::type_use(ast, i);
@@ -213,7 +217,7 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
     let mut i = 0usize;
     while i < parser::field_count(ast) {
         let f = parser::field(ast, i);
-        match resolve_use(&mut *b, source, ast, f.type_name, false) {
+        match resolve_use(&mut *b, source, ast, f.type_name, false, true) {
             Some(id) => { if !push(&mut b.data.fields, id) { return fail(b, 2, 7, f.name.start); } }, None => { return false; },
         };
         i = i + 1;
@@ -223,7 +227,7 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
         let f = parser::function(ast, i); let start = vec_len(&b.data.parameters); let mut j = 0usize;
         while j < f.parameters.count {
             let p = parser::parameter(ast, f.parameters.start + j);
-            match resolve_use(&mut *b, source, ast, p.type_name, true) {
+            match resolve_use(&mut *b, source, ast, p.type_name, true, false) {
                 Some(id) => { if !push(&mut b.data.parameters, Parameter { name: p.name, type_use: id }) { return fail(b, 2, 7, p.name.start); } },
                 None => { return false; },
             };
@@ -231,7 +235,7 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
         }
         let mut result_use: Option<usize> = None;
         match f.result_type {
-            Some(token) => { match resolve_use(&mut *b, source, ast, token, false) { Some(id) => { result_use = Some(id); }, None => { return false; }, } },
+            Some(token) => { match resolve_use(&mut *b, source, ast, token, false, false) { Some(id) => { result_use = Some(id); }, None => { return false; }, } },
             None => {},
         };
         let mut external = false; j = 0;
@@ -243,7 +247,7 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
     i = 0;
     while i < parser::statement_count(ast) {
         match parser::statement(ast, i).type_name {
-            Some(token) => { match resolve_use(&mut *b, source, ast, token, false) {
+            Some(token) => { match resolve_use(&mut *b, source, ast, token, false, false) {
                 Some(id) => { if !push(&mut b.data.annotations, Annotation { statement: i, type_use: id }) { return fail(b, 2, 7, token.start); } },
                 None => { return false; },
             } }, None => {},
@@ -555,11 +559,19 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
     match parser::parse(&source) {
         Err(e) => { return result::err(Diagnostic { phase: 0, code: e.code, position: text::position(&source, e.byte_offset) }); },
         Ok(ast) => {
-            match parser::generic_boundary(&source, &ast) {
+            match types::shadowing_type_parameter(&source, &ast) {
+                Some(at) => { return result::err(Diagnostic { phase: 2, code: 1, position: text::position(&source, at) }); }, None => {},
+            };
+            match parser::generic_structure(&source, &ast) {
                 Some(e) => { return result::err(Diagnostic {
                     phase: 2, code: e.code, position: text::position(&source, e.byte_offset)
                 }); }, None => {},
             };
+            // Generic definitions are checked with opaque parameter types (G2);
+            // explicit instantiation arrives with G3.
+            if parser::type_application_count(&ast) != 0 { return result::err(Diagnostic {
+                phase: 2, code: 10, position: text::position(&source, parser::type_application(&ast, 0).open.start)
+            }); }
             match reference_boundary(&ast) {
                 Some(at) => { return result::err(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             };
@@ -635,6 +647,10 @@ pub fn tagged_start(p:&Signatures) -> Option<usize>{return parser::tagged_start(
 pub fn annotation_count(p: &Signatures) -> usize { return vec_len(&p.data.annotations); }
 pub fn annotation(p: &Signatures, i: usize) -> Annotation { return vec_get_copy(&p.data.annotations, i); }
 pub fn concept_count(p: &Signatures) -> usize { return parser::concept_count(&p.ast); }
+pub fn type_parameter_at(p: &Signatures, token: lex::Token) -> Option<usize> { return parser::type_parameter_at(&p.source, &p.ast, token); }
+pub fn type_parameter_count(p: &Signatures) -> usize { return parser::type_parameter_count(&p.ast); }
+pub fn type_parameter(p: &Signatures, i: usize) -> parser::TypeParameter { return parser::type_parameter(&p.ast, i); }
+pub fn function_type_parameters(p: &Signatures, f: usize) -> parser::Range { return parser::function(&p.ast, f).type_parameters; }
 pub fn concept_name(p: &Signatures, i: usize) -> lex::Token { return parser::concept_info(&p.ast, i).name; }
 pub fn declaration_count(p: &Signatures) -> usize { return parser::aggregate_count(&p.ast); }
 pub fn declaration(p: &Signatures, i: usize) -> parser::Aggregate { return parser::aggregate(&p.ast, i); }
