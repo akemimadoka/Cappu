@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "scope": "f0-generic-definitions",
- "note": "G2: generic definitions are checked with opaque parameter types through the resource reference entry (resource_plan::analyze_references). A Stage 0-accepted program stops at a code 10 boundary: planning (phase 10, byte 0) until instantiation, or a generic call (phase 3) until inference. Rejections keep F0's own phase, code and position for the same rule; Stage 0 code and position are recorded separately.",
+ "note": "G2: generic definitions are checked with opaque parameter types through the resource reference entry (resource_plan::analyze_references). A Stage 0-accepted program stops at a code 10 boundary: planning (phase 10, byte 0) until instantiation, or a generic call (phase 5, typed) until instances are checked. Rejections keep F0's own phase, code and position for the same rule; Stage 0 code and position are recorded separately.",
  "cases": [
   {
    "id": "G2-01",
@@ -348,7 +348,7 @@
     "status": "ok"
    },
    "f0": {
-    "phase": 3,
+    "phase": 5,
     "code": 10,
     "line": 1,
     "column": 64

@@ -252,6 +252,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_generic_definitions
     result['generic_definitions'] = {}
     verify_generic_definitions.accept(recorder, compiler, cc, result['generic_definitions'])
+    from compiler import verify_generic_instances
+    result['generic_instances'] = {}
+    verify_generic_instances.accept(recorder, compiler, cc, result['generic_instances'])
 
 
 def main(argv=None):

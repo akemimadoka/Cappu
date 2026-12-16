@@ -436,6 +436,10 @@ pub fn ownership_path(p: &Types, i: usize) -> parser::OwnershipPath { return bou
 pub fn ownership_step(p: &Types, i: usize) -> lex::Token { return bound::ownership_step(&p.bound, i); }
 pub fn ownership_capability(p: &Types, i: usize) -> parser::Capability { return bound::ownership_capability(&p.bound, i); }
 pub fn concept_count(p: &Types) -> usize { return bound::concept_count(&p.bound); }
+pub fn type_argument_type(p: &Types, i: usize) -> usize { return use_type(p, bound::type_argument_use(&p.bound, i)); }
+pub fn type_application_count(p: &Types) -> usize { return bound::type_application_count(&p.bound); }
+pub fn type_application(p: &Types, i: usize) -> parser::TypeApplication { return bound::type_application(&p.bound, i); }
+pub fn type_parameter(p: &Types, i: usize) -> parser::TypeParameter { return bound::type_parameter(&p.bound, i); }
 pub fn type_parameter_count(p: &Types) -> usize { return bound::type_parameter_count(&p.bound); }
 pub fn function_type_parameters(p: &Types, f: usize) -> parser::Range { return bound::function_type_parameters(&p.bound, f); }
 pub fn type_parameter_type(p: &Types, i: usize) -> usize { return vec_get_copy(&p.data.generics, i); }
