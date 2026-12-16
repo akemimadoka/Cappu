@@ -321,7 +321,7 @@ fn stored_returned_and_reassignable_reference_values_remain_explicit_boundaries(
         "fn main() { let x = 1; let p = Some(&x); }",
         "fn main() { let x = 1; let mut p = &x; }",
         "fn bad(p: &i32) -> &i32 { let q = p; return q; }",
-        "type Bad = { p: &i32 };",
+        "type Bad = { p: &mut i32 };",
         "fn main() { let p = &(1 + 2); }",
     ] {
         assert_eq!(

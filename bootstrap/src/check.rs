@@ -618,15 +618,11 @@ impl Checker<'_> {
     fn active_loans(&self) -> Vec<&Reference> {
         let mut ids = BTreeSet::new();
         for local in &self.live {
-            if let Some(reference) = self
-                .env
-                .slots
-                .get(local)
-                .and_then(Option::as_ref)
-                .and_then(|value| value.reference.as_ref())
-            {
-                ids.insert(reference.id);
-                ids.extend(&reference.parents);
+            if let Some(value) = self.env.slots.get(local).and_then(Option::as_ref) {
+                for reference in value.references() {
+                    ids.insert(reference.id);
+                    ids.extend(&reference.parents);
+                }
             }
         }
         for reference in &self.loans {
@@ -1270,6 +1266,14 @@ impl Checker<'_> {
                         expr.span,
                         "dereference requires a reference",
                     ));
+                }
+                // A shared reference stored in a record field is a Copy
+                // value: `*v.a` reads it and dereferences the copy.
+                if !place.path.is_empty()
+                    && !place.indirect
+                    && matches!(selected.ty, Ty::SharedRef(_))
+                {
+                    return Ok(None);
                 }
                 if !place.path.is_empty() || place.indirect {
                     return Err(Diagnostic::unsupported(
@@ -3039,12 +3043,12 @@ impl Checker<'_> {
                 }
                 let fresh = fresh_vector(value);
                 let mut value = self.expr(value, annotation.as_ref())?;
-                if value.ty.contains_reference()
-                    && (!matches!(
-                        value.ty,
-                        Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) | Ty::SliceMut(_)
-                    ) || *mutable)
-                {
+                let direct = matches!(
+                    value.ty,
+                    Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) | Ty::SliceMut(_)
+                );
+                let stored = matches!(value.ty, Ty::Record(_)) && value.ty.shared_references_only();
+                if value.ty.contains_reference() && (!(direct || stored) || *mutable) {
                     return Err(Diagnostic::unsupported(
                         stmt.span,
                         "aggregate and reassignable reference storage require a later lifetime subset",

@@ -390,10 +390,11 @@ impl Context {
             replace_parameters(&mut field.ty, &scope, field.span)?;
             self.expand(&mut field.ty, &BTreeMap::new(), field.span)?;
             crate::resolve::validate_ty(&field.ty, &self.kinds, field.span)?;
-            if field.ty.contains_reference() {
+            let shared = declaration.kind == DeclKind::Struct && field.ty.shared_references_only();
+            if field.ty.contains_reference() && !shared {
                 return Err(Diagnostic::unsupported(
                     field.span,
-                    "stored references require later lifetime-aware records",
+                    "stored references are limited to shared references in transparent records",
                 ));
             }
         }
@@ -578,6 +579,7 @@ impl Context {
                 copyable,
                 droppable,
                 has_linear: fields.iter().any(|f| f.ty.has_linear()),
+                has_reference: fields.iter().any(|f| f.ty.contains_reference()),
                 fields,
                 projections,
                 depth: shape_depth,

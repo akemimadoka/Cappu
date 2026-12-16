@@ -98,8 +98,25 @@ impl Ty {
             | Self::Owned(inner)
             | Self::Vector(inner, _) => inner.contains_reference(),
             Self::Apply(_, args) => args.iter().any(Self::contains_reference),
-            // Reference-bearing records are rejected before shape expansion.
+            Self::Record(record) => record.has_reference,
             _ => false,
+        }
+    }
+    /// Holds references only as shared `&T` / `&[T]` leaves of transparent
+    /// records, the first stored-reference slice (§3.3 item 1).
+    pub fn shared_references_only(&self) -> bool {
+        // The record flag keeps this linear in the declared shapes, which
+        // may share subrecords exponentially.
+        if !self.contains_reference() {
+            return true;
+        }
+        match self {
+            Self::SharedRef(inner) | Self::Slice(inner) => !inner.contains_reference(),
+            Self::Record(record) if record.nominal.is_none() && !record.is_union => record
+                .fields
+                .iter()
+                .all(|field| field.ty.shared_references_only()),
+            other => !other.contains_reference(),
         }
     }
     pub fn has_storage(&self) -> bool {
@@ -417,6 +434,8 @@ pub struct RecordTy {
     pub copyable: bool,
     pub droppable: bool,
     pub has_linear: bool,
+    /// Some field, at any depth, holds a reference (§3.3 item 1).
+    pub has_reference: bool,
     pub depth: usize,
     pub layout: crate::layout::Layout,
 }
