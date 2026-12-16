@@ -3047,7 +3047,17 @@ impl Checker<'_> {
                     value.ty,
                     Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) | Ty::SliceMut(_)
                 );
-                let stored = matches!(value.ty, Ty::Record(_)) && value.ty.direct_references_only();
+                let stored = match &value.ty {
+                    Ty::Record(_) => value.ty.direct_references_only(),
+                    // An optional direct reference (§3.3 item 1, L47).
+                    Ty::Option(inner, _) => {
+                        matches!(
+                            **inner,
+                            Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) | Ty::SliceMut(_)
+                        ) && inner.direct_references_only()
+                    }
+                    _ => false,
+                };
                 if value.ty.contains_reference() && (!(direct || stored) || *mutable) {
                     return Err(Diagnostic::unsupported(
                         stmt.span,

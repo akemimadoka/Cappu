@@ -187,6 +187,43 @@ fn main() -> i32 {{
 }
 
 #[test]
+fn optional_references_hold_their_loan_until_the_last_use() {
+    parity(
+        "type P = { x: i32, y: i32 };
+fn main() -> i32 {
+    let mut p = P { x: 1, y: 2 };
+    let o = Some(&p.x);
+    let c = o;
+    let mut i = 0;
+    while i < 3 { p.y = p.y + match c { Some(r) => *r, None => 0 }; i = i + 1; }
+    let k = match o { Some(r) => *r, None => 0 };
+    p.x = 9;
+    let e = Some(&mut p.x);
+    match e { Some(r) => { *r = *r + 1; }, None => {} };
+    let n: Option<&i32> = None;
+    let s = Some(b\"abc\");
+    return k + p.x + p.y + match n { Some(r) => *r, None => 100 }
+        + match s { Some(b) => slice_len(b) as i32, None => 0 };
+}",
+        Value::Integer(119, IntTy::I32),
+    );
+    for body in [
+        "let o = Some(&p.x); p.x = 9; let k = match o { Some(r) => *r, None => 0 };",
+        "let o = Some(&p.x); let c = o; p.x = 9; let k = match c { Some(r) => *r, None => 0 };",
+        "let o = Some(&p.x); let mut i = 0; while i < 3 { p.x = i; i = i + 1; } \
+         let k = match o { Some(r) => *r, None => 0 };",
+        "let o = Some(&p.x); let mut k = 0; match o { Some(r) => { p.x = 3; k = *r; }, None => {} };",
+        "let e = Some(&mut p.x); let k = p.x; match e { Some(r) => { *r = 7; }, None => {} };",
+    ] {
+        rejects(
+            &format!("type P = {{ x: i32, y: i32 }};\nfn main() {{ let mut p = P {{ x: 1, y: 2 }}; {body} }}"),
+            Category::InvalidProgram,
+            "E3006",
+        );
+    }
+}
+
+#[test]
 fn other_stored_reference_forms_remain_outside_the_slice() {
     for source in [
         "class C { pub a: &i32 }",
@@ -198,6 +235,8 @@ fn other_stored_reference_forms_remain_outside_the_slice() {
         "fn f(v: One) -> i32 { return *v.a; }",
         "fn main() { let x = 1; let mut v = One { a: &x }; }",
         "fn main() { let x = 1; let o = Some(One { a: &x }); }",
+        "fn main() { let x = 1; let mut o = Some(&x); }",
+        "fn f(p: &P) -> Option<&i32> { return Some(&p.x); }",
         "fn main() { let v = vec_new::<One>(); }",
     ] {
         rejects(
