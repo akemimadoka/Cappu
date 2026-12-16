@@ -1883,7 +1883,7 @@ fn dequeue(q: &mut Vec<Ticket +Live>) -> Option<Ticket +Live> { return vec_pop(q
 
 **聚合引用结果与不相交拆分的公开来源摘要**
 
-状态：**已采纳 v0.4.36**（2026-12-16 车道 B 整理，经车道 C 复审合入 [#291](https://github.com/akemimadoka/Cappu/pull/291)，同日用户确认采纳。对应规范 §3.3 与 L100；Stage 0、J1 与 F0 按结论第 5 点分单元实现）。
+状态：**已采纳 v0.4.36**（2026-12-16 车道 B 整理，经车道 C 复审合入 [#291](https://github.com/akemimadoka/Cappu/pull/291)，同日用户确认采纳。对应规范 §3.3 与 L100；Stage 0、J1 与 F0 按结论第 5 点分单元实现）。同日实现时勘误 L100 ①：按第 1 点“源锁保留规则逐叶沿用”，`name` 存活期间写同一实参的 `p.count` 也因 L61 的祖先锁拒绝，原表误写为通过。
 
 问题：S2 与 B4 剩下的两项都卡在同一处。
 
