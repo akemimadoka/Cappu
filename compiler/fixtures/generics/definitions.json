@@ -1,0 +1,358 @@
+{
+ "schema": 1,
+ "scope": "f0-generic-definitions",
+ "note": "G2: generic definitions are checked with opaque parameter types through the resource reference entry (resource_plan::analyze_references). A Stage 0-accepted program stops at a code 10 boundary: planning (phase 10, byte 0) until instantiation, or a generic call (phase 3) until inference. Rejections keep F0's own phase, code and position for the same rule; Stage 0 code and position are recorded separately.",
+ "cases": [
+  {
+   "id": "G2-01",
+   "source": "fn relay<T>(v: T) -> T { return v; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "phase": 10,
+    "code": 10,
+    "line": 1,
+    "column": 1
+   }
+  },
+  {
+   "id": "G2-02",
+   "source": "fn relay<T>(v: T) -> T { let w = v; return w; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "phase": 10,
+    "code": 10,
+    "line": 1,
+    "column": 1
+   }
+  },
+  {
+   "id": "G2-03",
+   "source": "fn dup<T: Copy>(v: T) -> T { let a = v; let b = v; return a; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "phase": 10,
+    "code": 10,
+    "line": 1,
+    "column": 1
+   }
+  },
+  {
+   "id": "G2-04",
+   "source": "fn discard<T: allow drop>(v: T) { } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "phase": 10,
+    "code": 10,
+    "line": 1,
+    "column": 1
+   }
+  },
+  {
+   "id": "G2-05",
+   "source": "fn discard<T: Copy>(v: T) { } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "phase": 10,
+    "code": 10,
+    "line": 1,
+    "column": 1
+   }
+  },
+  {
+   "id": "G2-06",
+   "source": "fn keep<T: allow drop>(v: T, w: T) -> T { let a = v; return w; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "phase": 10,
+    "code": 10,
+    "line": 1,
+    "column": 1
+   }
+  },
+  {
+   "id": "G2-07",
+   "source": "type T = { a: i32 }; fn f<T>(v: T) -> T { return v; } fn g(v: T) -> i32 { return v.a; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "phase": 10,
+    "code": 10,
+    "line": 1,
+    "column": 1
+   }
+  },
+  {
+   "id": "G2-08",
+   "source": "fn first<T: Copy, U: allow drop>(a: T, b: U) -> T { return a; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "phase": 10,
+    "code": 10,
+    "line": 1,
+    "column": 1
+   }
+  },
+  {
+   "id": "G2-09",
+   "source": "fn pick<T: allow drop>(c: bool, a: T, b: T) -> T { if c { return a; } return b; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "phase": 10,
+    "code": 10,
+    "line": 1,
+    "column": 1
+   }
+  },
+  {
+   "id": "G2-10",
+   "source": "fn read<T: Copy>(v: &T) -> T { return *v; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "phase": 10,
+    "code": 10,
+    "line": 1,
+    "column": 1
+   }
+  },
+  {
+   "id": "G2-11",
+   "source": "fn f<T>(v: T) -> T { let a = v; let b = v; return a; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E3001",
+    "line": 1,
+    "column": 41
+   },
+   "f0": {
+    "phase": 9,
+    "code": 1,
+    "line": 1,
+    "column": 41
+   }
+  },
+  {
+   "id": "G2-12",
+   "source": "fn f<T: allow drop>(v: T) -> T { let a = v; return v; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E3001",
+    "line": 1,
+    "column": 52
+   },
+   "f0": {
+    "phase": 8,
+    "code": 1,
+    "line": 1,
+    "column": 52
+   }
+  },
+  {
+   "id": "G2-13",
+   "source": "fn f<T>(v: T) { } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E2009",
+    "line": 1,
+    "column": 1
+   },
+   "f0": {
+    "phase": 7,
+    "code": 8,
+    "line": 1,
+    "column": 4
+   }
+  },
+  {
+   "id": "G2-14",
+   "source": "fn f<T, U>(v: T) -> U { return v; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E2009",
+    "line": 1,
+    "column": 1
+   },
+   "f0": {
+    "phase": 7,
+    "code": 8,
+    "line": 1,
+    "column": 4
+   }
+  },
+  {
+   "id": "G2-15",
+   "source": "fn f<T: Copy, U: Copy>(v: T) -> U { return v; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E2001",
+    "line": 1,
+    "column": 44
+   },
+   "f0": {
+    "phase": 5,
+    "code": 4,
+    "line": 1,
+    "column": 37
+   }
+  },
+  {
+   "id": "G2-16",
+   "source": "fn f<T: Copy>(v: T) -> T { return v + v; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E2005",
+    "line": 1,
+    "column": 35
+   },
+   "f0": {
+    "phase": 5,
+    "code": 4,
+    "line": 1,
+    "column": 28
+   }
+  },
+  {
+   "id": "G2-17",
+   "source": "fn f<T: Copy>(v: T) -> bool { return v == v; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E2005",
+    "line": 1,
+    "column": 38
+   },
+   "f0": {
+    "phase": 5,
+    "code": 1,
+    "line": 1,
+    "column": 40
+   }
+  },
+  {
+   "id": "G2-18",
+   "source": "fn f<T: Copy>(v: T) -> i32 { return v.a; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E2008",
+    "line": 1,
+    "column": 37
+   },
+   "f0": {
+    "phase": 5,
+    "code": 13,
+    "line": 1,
+    "column": 39
+   }
+  },
+  {
+   "id": "G2-19",
+   "source": "fn f<T>() -> T { return T {}; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E2013",
+    "line": 1,
+    "column": 25
+   },
+   "f0": {
+    "phase": 3,
+    "code": 14,
+    "line": 1,
+    "column": 25
+   }
+  },
+  {
+   "id": "G2-20",
+   "source": "fn take<T>(v: &T) -> T { return *v; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E3005",
+    "line": 1,
+    "column": 33
+   },
+   "f0": {
+    "phase": 9,
+    "code": 14,
+    "line": 1,
+    "column": 33
+   }
+  },
+  {
+   "id": "G2-21",
+   "source": "fn put<T: allow drop>(slot: &mut T, v: T) { *slot = v; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E0002",
+    "line": 1,
+    "column": 45
+   },
+   "f0": {
+    "phase": 9,
+    "code": 10,
+    "line": 1,
+    "column": 45
+   }
+  },
+  {
+   "id": "G2-22",
+   "source": "fn pick<T>(c: bool, a: T, b: T) -> T { if c { return a; } return b; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E2009",
+    "line": 1,
+    "column": 1
+   },
+   "f0": {
+    "phase": 7,
+    "code": 5,
+    "line": 1,
+    "column": 4
+   }
+  },
+  {
+   "id": "G2-23",
+   "source": "fn f<i32>(v: i32) -> i32 { return v; } fn main() -> i32 { return 0; }\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E1001",
+    "line": 1,
+    "column": 6
+   },
+   "f0": {
+    "phase": 2,
+    "code": 1,
+    "line": 1,
+    "column": 6
+   }
+  },
+  {
+   "id": "G2-24",
+   "source": "fn relay<T>(v: T) -> T { return v; } fn main() -> i32 { return relay(1); }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "phase": 3,
+    "code": 10,
+    "line": 1,
+    "column": 64
+   }
+  }
+ ]
+}

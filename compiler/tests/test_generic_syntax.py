@@ -11,21 +11,25 @@ from compiler import verify_generic_syntax as v
 
 class GenericSyntax(unittest.TestCase):
     def raw(self, case):
-        f = case['f0']
         source = case['source'].encode()
-        start = 0
-        for _ in range(f['line'] - 1):
-            start = source.index(b'\n', start) + 1
-        position = dict(byte_offset=start + f['column'] - 1, line=f['line'], column=f['column'])
-        return v.protocol.returned({entry: {'Some': dict(phase=0 if f['code'] == 3 else phase, code=f['code'],
-                                                         position=position)}
-                                    for entry, phase in (('plain', 1), ('resource', 2))})
+
+        def row(phase, e):
+            if e is None:
+                return {'None': True}
+            return {'Some': dict(phase=0 if e['code'] == 3 else phase, code=e['code'], position=v.position_of(source, e))}
+        return v.protocol.returned(dict(plain=row(1, case['f0']), resource=row(2, case.get('resource', case['f0']))))
 
     def test_diagnostics(self):
         for case in v.fixtures():
             raw = self.raw(case)
             v.check(case, json.dumps(raw))
             for entry in ('plain', 'resource'):
+                if 'None' in raw['value'][entry]:
+                    corrupt = copy.deepcopy(raw)
+                    corrupt['value'][entry] = raw['value']['plain']
+                    with self.assertRaises(ValueError):
+                        v.check(case, json.dumps(corrupt))
+                    continue
                 for field in ('phase', 'code', 'byte_offset'):
                     corrupt = copy.deepcopy(raw)
                     row = corrupt['value'][entry]['Some']

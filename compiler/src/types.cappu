@@ -134,6 +134,21 @@ fn reserved(source: &text::Source, token: lex::Token) -> bool {
 }
 
 pub fn builtin_type(source: &text::Source, token: lex::Token) -> Option<usize> { return builtin(source, token); }
+// A type parameter cannot shadow a built-in type or the Copy bound (Stage 0
+// E1001, code 1 at its name).
+pub fn shadowing_type_parameter(source: &text::Source, ast: &parser::Ast) -> Option<usize> {
+    let mut i = 0usize;
+    while i < parser::type_parameter_count(ast) {
+        let name = parser::type_parameter(ast, i).name;
+        let mut shadows = name.end - name.start == 4 && text::byte_at(source, name.start) == 67
+            && text::byte_at(source, name.start + 1) == 111 && text::byte_at(source, name.start + 2) == 112
+            && text::byte_at(source, name.start + 3) == 121;
+        match builtin(source, name) { Some(_) => { shadows = true; }, None => {}, };
+        if shadows { return Some(name.start); }
+        i = i + 1;
+    }
+    return None;
+}
 pub fn reserved_identifier(source: &text::Source, token: lex::Token) -> bool { return reserved(source, token); }
 
 
@@ -398,6 +413,9 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagno
             phase: 0, code: error.code, position: text::position(&source, error.byte_offset)
         }); },
         Ok(ast) => {
+            match shadowing_type_parameter(&source, &ast) {
+                Some(at) => { return result::err(Diagnostic { phase: 1, code: 1, position: text::position(&source, at) }); }, None => {},
+            };
             match parser::generic_boundary(&source, &ast) {
                 Some(e) => { return result::err(Diagnostic {
                     phase: 1, code: e.code, position: text::position(&source, e.byte_offset)
