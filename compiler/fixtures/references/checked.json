@@ -1,0 +1,243 @@
+{
+  "schema": 1,
+  "component": "reference-checked",
+  "scope": "reference-checked-static",
+  "note": "Static decisions of the reference Contracts -> Checked factory. Rejections pin the Stage 0 diagnostic and its byte position; extern grants are 1 issue, 2 consume, 4 observe. No plan, cleanup or execution proof.",
+  "cases": [
+    {
+      "id": "C5100",
+      "from_fixture": "execution.json",
+      "grants": [],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5101",
+      "from_fixture": "execution.json",
+      "grants": [],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5102",
+      "from_fixture": "execution.json",
+      "grants": [],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5103",
+      "from_fixture": "execution.json",
+      "grants": [],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5104",
+      "from_fixture": "execution.json",
+      "grants": [],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5105",
+      "from_fixture": "execution.json",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        }
+      ],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5106",
+      "from_fixture": "execution.json",
+      "grants": [],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5107",
+      "from_fixture": "execution.json",
+      "grants": [],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5108",
+      "from_fixture": "execution.json",
+      "grants": [],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5109",
+      "from_fixture": "execution.json",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 4
+        }
+      ],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5110",
+      "from_fixture": "execution.json",
+      "grants": [],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5111",
+      "from_fixture": "execution.json",
+      "grants": [],
+      "expected": {
+        "phase": 6,
+        "code": 12,
+        "at": 59,
+        "stage0": "E2007"
+      }
+    },
+    {
+      "id": "C5112",
+      "from_fixture": "execution.json",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        }
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 2,
+        "at": 163,
+        "stage0": "E3002"
+      }
+    },
+    {
+      "id": "C5113",
+      "from_fixture": "execution.json",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        }
+      ],
+      "expected": {
+        "phase": 8,
+        "code": 1,
+        "at": 231,
+        "stage0": "E3001"
+      }
+    },
+    {
+      "id": "C5171",
+      "from_fixture": "prepared.json",
+      "grants": [],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5172",
+      "from_fixture": "prepared.json",
+      "grants": [],
+      "expected": {
+        "checked": true
+      }
+    },
+    {
+      "id": "C5173",
+      "name": "move-out-of-shared-referent",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn take(s:&Slot)->Ticket +Live{return s.t;} fn main(){}",
+      "source_sha256": "49f5bb108332ba62676e0bbb8398221288d8a560ec13f6659de03f333a24cd16",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        }
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 14,
+        "at": 181,
+        "stage0": "E3005"
+      }
+    },
+    {
+      "id": "C5174",
+      "name": "borrow-after-whole-move",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn tick(s:&mut Slot){s.n=s.n+1;} fn main(){let mut s=Slot{n:0,t:issue()};let u=s;tick(&mut s);release(u.t);}",
+      "source_sha256": "896da48aafd42638b6f0763b4500a7dd3e00b8b97d76a23276baa43e90a618b0",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        }
+      ],
+      "expected": {
+        "phase": 8,
+        "code": 1,
+        "at": 229,
+        "stage0": "E3001"
+      }
+    },
+    {
+      "id": "C5175",
+      "name": "move-out-of-exclusive-referent-unsupported",
+      "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live); type Slot={n:usize,t:Ticket +Live}; fn take(s:&mut Slot)->Ticket +Live{return s.t;} fn main(){}",
+      "source_sha256": "91e1f3e9beca4cc8a102deaa90f05f39acf28ec2b9032c923617aa465bdb642d",
+      "grants": [
+        {
+          "function": 0,
+          "operation": 1
+        },
+        {
+          "function": 1,
+          "operation": 2
+        }
+      ],
+      "expected": {
+        "phase": 9,
+        "code": 10,
+        "at": 185,
+        "stage0": "E0002"
+      }
+    }
+  ]
+}

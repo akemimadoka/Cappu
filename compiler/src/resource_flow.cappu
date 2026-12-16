@@ -130,8 +130,9 @@ fn root(c:&mut Context,p:&input::Contracts,kind:u8,index:usize,ty:usize,at:usize
 fn value_root(p:&input::Contracts,node:usize) -> usize {return input::parameter_count(p)+input::local_count(p)+node;}
 fn payload_root(p:&input::Contracts,i:usize) -> usize {return input::parameter_count(p)+input::local_count(p)+input::value_count(p)+i;}
 fn match_root(p:&input::Contracts,i:usize) -> usize {return payload_root(p,input::payload_count(p))+i;}
+// A referent (kind 6) has no slots of its own: map it to its descriptor.
 fn storage_root(p:&input::Contracts,place:usize) -> usize {
-    let pl=input::place(p,place);
+    let mut pl=input::place(p,place);if pl.kind==6{pl=input::place(p,pl.root);}
     if pl.kind==1{return pl.root;}if pl.kind==2{return input::parameter_count(p)+pl.root;}
     if pl.kind==4{return payload_root(p,pl.root);}if pl.kind==5{return match_root(p,pl.root);}return value_root(p,pl.root);
 }
@@ -323,6 +324,12 @@ fn transfer(c:&mut Context,p:&input::Contracts,source:usize,target:usize,at:usiz
 }
 fn read_place(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
     let mut place=0usize;match input::value(p,node).place{Some(id)=>{place=id;},None=>{return fail(c,9,input::value(p,node).origin);},};
+    // Same rule as the move analysis: no non-Copy value leaves a referent.
+    let pl=input::place(p,place);
+    if pl.kind==6 && !input::type_info(p,input::value(p,node).type_id).copyable{
+        if input::type_info(p,input::place(p,pl.root).type_id).kind==4{return fail(c,14,input::value(p,node).origin);}
+        return fail(c,10,input::value(p,node).origin);
+    }
     let source=storage_root(p,place);let targets=vec_get_copy(&c.data.roots,value_root(p,node)).slots;let mut i=0usize;
     while i<targets.count{let target=targets.start+i;let path=vec_get_copy(&c.data.slots,target).path;
         match prefixed_slot(&*c,p,source,Some(place),None,path){Some(id)=>{
@@ -740,7 +747,7 @@ fn expression(c:&mut Context,p:&input::Contracts,index:usize,mode:u8) -> bool {
     if n.kind==3{if n.operator>=12{return work(c,11,index,0,0,0)&&work(c,2,n.left,0,0,0);}return work(c,2,n.right,0,0,0)&&work(c,2,n.left,0,0,0);}
     if n.kind==4{let mut i=n.arguments.count;while i!=0{i=i-1;if !work(c,2,input::link(p,n.arguments.start+i),0,0,0){return false;}}}
     else if n.kind==8{let init=input::constructor(p,n.index).initializers;let mut i=init.count;while i!=0{i=i-1;if !work(c,2,input::initializer(p,init.start+i).value,0,0,0){return false;}}}
-    else if n.kind==9{return work(c,2,n.left,1,0,0);}
+    else if n.kind==9||n.kind==16||n.kind==17||n.kind==18{return work(c,2,n.left,1,0,0);}
     else if n.kind==10{return work(c,2,n.left,0,0,0);}
     else if n.kind!=1 && n.kind!=2 && n.kind!=5 && n.kind!=7 && n.kind!=11 && n.kind!=12 && n.kind!=15{return fail(c,9,n.start);}
     return true;
@@ -748,7 +755,7 @@ fn expression(c:&mut Context,p:&input::Contracts,index:usize,mode:u8) -> bool {
 fn complete_value(c:&mut Context,p:&input::Contracts,index:usize,mode:u8) -> bool {
     if !c.falls{return true;}
     let n=input::node(p,index);
-    if n.kind==2 || n.kind==7 || n.kind==9 || n.kind==15{if mode==0{return read_place(c,p,index);}return true;}
+    if n.kind==2 || n.kind==7 || n.kind==9 || n.kind==15 || n.kind==16{if mode==0{return read_place(c,p,index);}return true;}
     if n.kind==4{return invoke(c,p,index);}
     if n.kind==8{let init=input::constructor(p,n.index).initializers;let mut i=0usize;let target_root=value_root(p,index);
         clear_members(c,p,target_root,None,None);
@@ -794,6 +801,14 @@ fn complete_statement(c:&mut Context,p:&input::Contracts,index:usize) -> bool {
     let s=input::statement(p,index);
     if s.kind==1{if !return_value(c,p,s.item,Some(index),s.byte_offset){return false;}c.falls=false;return true;}
     let target=vec_get_copy(&c.targets,index);
+    // A store through a reference updates the referent in place (D019). A
+    // non-Copy store would drop the old value's obligations (E3002 when it
+    // has any); ownerless non-Copy referent stores stay unsupported.
+    if target!=0 && input::place(p,target-1).kind==6{
+        let ty=input::type_info(p,input::place(p,target-1).type_id);
+        if !ty.copyable{if !ty.discardable{return fail(c,2,s.byte_offset);}return fail(c,10,s.byte_offset);}
+        return statement_temporaries(c,p,index);
+    }
     if target!=0{if !retire_target(c,p,target-1,s.byte_offset){return false;}match s.item{Some(node)=>{if !store(c,p,node,target-1,s.byte_offset){return false;}},None=>{return fail(c,9,s.byte_offset);},};}
     return statement_temporaries(c,p,index);
 }

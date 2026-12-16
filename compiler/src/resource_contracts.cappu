@@ -3,6 +3,8 @@ import root::resource_bind as bound;
 import root::resource_model as model;
 import root::resource_typed as typed;
 import root::resource_storage as storage;
+import root::reference_paths as refpaths;
+import root::reference_calls as refcalls;
 import root::resource_path_state as states;
 import root::parser as parser;
 import root::lexer as lex;
@@ -435,6 +437,39 @@ pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic
         }},
     };
 }
+// Reference programs: signature contracts, reference body types, then the
+// sealed access check, then storage. Access diagnostics precede storage.
+pub fn resolve_references(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic> {
+    match build(&p) {
+        Err(e)=>{return result::err(Diagnostic { phase:7,code:e.code,position:model::position(&p,e.at) });},
+        Ok(data)=>{match typed::check_reference_types(p,bits) {
+            Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+            Ok(body)=>{match refpaths::resolve(body) {
+                Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+                Ok(paths)=>{match refcalls::seal(paths) {
+                    Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+                    Ok(sealed)=>{match storage::prepare_references(sealed) {
+                        Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+                        Ok(prepared)=>{return result::ok(Contracts { prepared:prepared,data:data,paths:empty_paths(),paths_ready:false });},
+                    }},
+                }},
+            }},
+        }},
+    };
+}
+pub fn analyze_references(source: text::Source, bits: u8) -> result::Result<Contracts,Diagnostic> {
+    match signatures::parse_contract_source(source) {
+        Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+        Ok(sig)=>{match bound::bind(sig) {
+            Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+            Ok(b)=>{match model::resolve_reference_types(b) {
+                Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
+                Ok(p)=>{return resolve_references(p,bits);},
+            }},
+        }},
+    };
+}
+pub fn references(p:&Contracts) -> bool{return storage::references(&p.prepared);}
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Contracts,Diagnostic> {
     match signatures::parse_contract_source(source) {
         Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},

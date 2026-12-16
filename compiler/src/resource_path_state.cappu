@@ -128,14 +128,20 @@ fn boundary_effects_record(c:&mut Context,p:&input::Prepared,anchor:usize) -> bo
 fn union_type(p:&input::Prepared,ty:usize) -> bool {return ty>=7 && input::type_info(p,ty).kind==3;}
 fn extra_width(c:&Context) -> usize {return c.active_extra.count;}
 fn extra_mark(c:&Context,mark:usize) -> usize {if c.active.count==0{return 0;}return mark/c.active.count*c.active_saves.count;}
-fn owns_value(kind:u8) -> bool {return kind!=2 && kind!=7 && kind!=9 && kind!=15;}
+fn owns_value(kind:u8) -> bool {return kind!=2 && kind!=7 && kind!=9 && kind!=15 && kind!=16;}
+// A referent (Place kind 6) belongs to the function of its descriptor place.
+fn descriptor_place(p:&input::Prepared,place:usize) -> usize {
+    let x=input::place_info(p,place);if x.kind==6{return x.root;}return place;
+}
+fn referent(p:&input::Prepared,place:usize) -> bool {return input::place_info(p,place).kind==6;}
+fn reference_type(p:&input::Prepared,ty:usize) -> bool {let t=input::type_info(p,ty);return t.kind==4||t.kind==5;}
 fn result_enabled(p:&input::Prepared) -> bool {match input::result_feature_at(p){Some(_)=>{return true;},None=>{return false;}};}
 fn bit(x:bool) -> u8 {if x{return 1;}return 0;}
 fn value_root(p:&input::Prepared,v:usize) -> usize {return input::parameter_count(p)+input::local_count(p)+v;}
 fn payload_root(p:&input::Prepared,i:usize) -> usize {return value_root(p,input::value_count(p))+i;}
 fn match_root(p:&input::Prepared,i:usize) -> usize {return payload_root(p,input::payload_count(p))+i;}
 fn place_root(p:&input::Prepared,place:usize) -> usize {
-    let x=input::place_info(p,place);if x.kind==1{return x.root;}
+    let x=input::place_info(p,descriptor_place(p,place));if x.kind==1{return x.root;}
     if x.kind==2{return input::parameter_count(p)+x.root;}
     if x.kind==4{return payload_root(p,x.root);}if x.kind==5{return match_root(p,x.root);}return value_root(p,x.root);
 }
@@ -482,7 +488,7 @@ fn partition(c:&mut Context,p:&input::Prepared) -> bool {
     }
     i=0;
     while i<count{
-        let cell=vec_get_copy(&c.data.cells,i);let place=input::place_info(p,cell.place);let mut f=input::function_count(p);
+        let cell=vec_get_copy(&c.data.cells,i);let place=input::place_info(p,descriptor_place(p,cell.place));let mut f=input::function_count(p);
         if place.kind==1{f=vec_get_copy(&parameters,place.root);}
         else if place.kind==2{f=input::local(p,place.root).function;}
         else if place.kind==3{f=input::value(p,place.root).function;}
@@ -557,7 +563,7 @@ fn root_function(c:&Context,p:&input::Prepared,kind:u8,index:usize) -> usize{
 }
 fn group_extras(c:&mut Context,p:&input::Prepared) -> bool{
     let mut all=vec_new::<usize>();let mut i=0usize;
-    while i<vec_len(&c.presence){let cell=vec_get_copy(&c.data.cells,i);let place=input::place_info(p,cell.place);
+    while i<vec_len(&c.presence){let cell=vec_get_copy(&c.data.cells,i);let place=input::place_info(p,descriptor_place(p,cell.place));
         let f=root_function(&*c,p,place.kind,place.root);if !push(&mut c.data.extra_functions,f){return fail(c,7,0);}i=i+1;
     }
     i=0;while i<vec_len(&c.data.unions){let root=vec_get_copy(&c.data.roots,vec_get_copy(&c.data.unions,i).root);
@@ -609,6 +615,9 @@ fn prepare(c:&mut Context,p:&input::Prepared) -> bool {
         };
         if !push(&mut c.data.places,index) {return fail(c,7,0);}i=i+1;
     }
+    // Referents carry no union facts of their own yet.
+    i=0;while i<input::place_count(p){let x=input::place_info(p,i);
+        if x.kind==6 && vec_get_copy(&c.contains,x.type_id){return fail(c,10,0);}i=i+1;}
     if !partition(c,p){return false;}
     let width=vec_len(&c.data.cells);if width>1048576{return fail(c,10,0);}
     if vec_len(&c.members)!=0{i=0;while i<width{if !push(&mut c.presence,0){return fail(c,7,0);}i=i+1;}}
@@ -962,8 +971,10 @@ fn expression(c:&mut Context,p:&input::Prepared,index:usize,mode:u8) -> bool {
     } else if n.kind==8 {
         let init=input::constructor(p,n.index).initializers;let mut i=init.count;
         while i!=0 {i=i-1;if !work(c,2,input::initializer(p,init.start+i).value,0,0,0){return false;}}
-    } else if n.kind==9 {return work(c,2,n.left,1,0,0);}
+    } else if n.kind==9 || n.kind==16 {return work(c,2,n.left,1,0,0);}
     else if n.kind==10 {return work(c,2,n.left,0,0,0);}
+    // A borrowed operand must be complete but is not moved (mode 2).
+    else if n.kind==17 || n.kind==18 {return work(c,2,n.left,2,0,0);}
     else if n.kind!=1 && n.kind!=2 && n.kind!=5 && n.kind!=7 && n.kind!=11 && n.kind!=12 && n.kind!=15 {return fail(c,9,n.start);}
     return true;
 }
@@ -988,11 +999,26 @@ fn complete_value(c:&mut Context,p:&input::Prepared,index:usize,mode:u8) -> bool
         }
     }
     if owns_value(n.kind) && (n.kind!=14||!result_enabled(p)) {if !fresh_value(c,p,index,cell)||!note_effect(c,p,cell,1){return false;}}
+    if mode==2 {
+        // Report at the borrow expression, like Stage 0.
+        let mut at=input::value(p,index).origin;let mut i=0usize;
+        while i<input::value_count(p){let x=input::node(p,i);if (x.kind==17||x.kind==18)&&x.left==index{at=input::value(p,i).origin;}i=i+1;}
+        if !require_access(c,p,cell,at){return false;}
+        if vec_get_copy(&c.live,cell)!=2 {return fail(c,1,at);}
+        return true;
+    }
     if mode==0 {
         if !require_access(c,p,cell,input::value(p,index).origin){return false;}
         if vec_get_copy(&c.live,cell)!=2 {return fail(c,1,input::value(p,index).origin);}
         if !cache_value(c,p,index,cell){return false;}
-        if !input::type_info(p,n.type_id).copyable {
+        // Descriptor moves were checked by the sealed accesses (reborrow).
+        if !input::type_info(p,n.type_id).copyable && !reference_type(p,n.type_id) {
+            // Moving out of a shared referent is illegal (E3005); out of an
+            // exclusive one it needs restoration summaries (unsupported).
+            let place=vec_get_copy(&c.data.cells,cell).place;
+            if referent(p,place){let owner=input::place_info(p,descriptor_place(p,place)).type_id;
+                if input::type_info(p,owner).kind==4{return fail(c,14,input::value(p,index).origin);}
+                return fail(c,10,input::value(p,index).origin);}
             if custom_owner(&*c,p,cell){return fail(c,13,input::value(p,index).origin);}
             match input::inflight_for_value(p,index){Some(id)=>{
                 let target=cell_of_place(&*c,input::inflight(p,id).place);
@@ -1248,6 +1274,11 @@ fn build(p:&input::Prepared,inflight:bool) -> result::Result<Data,Failure> {
             while i<sig.parameters.count {let place=sig.parameters.start+i;let cell=cell_of_place(&c,place);unknown_root(&mut c,place);
                 if !fill_complete(&mut c,p,cell){return result::err(c.error);}
                 if !input::destructor_entry(p,f)&&!note_effect(&mut c,p,cell,1){return result::err(c.error);}i=i+1;}
+            // A referent is complete for the whole body and owned elsewhere:
+            // no initialization effect, so cleanup never retires it.
+            i=0;while i<input::place_count(p){let x=input::place_info(p,i);let mut base=x.kind==6;
+                match x.parent{Some(_)=>{base=false;},None=>{},};
+                if base{let cell=cell_of_place(&c,i);if cell>=c.active.start&&cell<c.active.start+c.active.count&&!fill_complete(&mut c,p,cell){return result::err(c.error);}}i=i+1;}
             if !work(&mut c,10,sig.body,0,0,0){return result::err(c.error);}
             while vec_len(&c.work)!=0 {match vec_pop(&mut c.work){Some(t)=>{if !dispatch(&mut c,p,t){return result::err(c.error);}},None=>{},};}
             if vec_len(&c.conditions)!=0 || vec_len(&c.saved)!=0 {return result::err(Failure{code:9,at:sig.name.start});}
