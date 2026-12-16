@@ -1,5 +1,6 @@
 import compiler::source as text;
 import compiler::resource_flow as r;
+import compiler::generic_expand as generic;
 import compiler::resource_cleanup as clean;
 import compiler::c11_resource as c11;
 import compiler::c11_writer as out;
@@ -37,24 +38,61 @@ fn main() -> Outcome {
     match text::from_bytes(bytes) {
         Err(at) => { return outcome(2, 1, Some(at)); },
         Ok(source) => {
-            // In-flight input lets an arm return clean pending operands.
-            match clean::analyze_inflight(source, 64, &grants) {
+            // Generic programs (F04 G3b): check the expanded text, then plan and
+            // emit the lowered text without generic definitions.
+            match generic::expand(source) {
                 Err(error) => {
                     let mut stage = 3u8;
                     if error.phase >= 2 { stage = 4; }
                     return outcome(stage, error.code, Some(error.position));
                 },
-                Ok(program) => {
-                    match c11::emit(&program) {
-                        Err(error) => { return outcome(5, error.code, Some(error.position)); },
-                        Ok(buffer) => {
-                            let status = out::write(buffer);
-                            if status != 0 { return outcome(6, status, None); }
-                            return outcome(0, 0, None);
-                        },
+                Ok(expanded) => {
+                    if generic::generic(&expanded) {
+                        match generic::checked_source(&expanded) {
+                            Err(at) => { return outcome(2, 1, Some(at)); },
+                            Ok(checked) => { match r::analyze_inflight(checked, 64, &grants) {
+                                Err(error) => {
+                                    let mut stage = 3u8;
+                                    if error.phase >= 2 { stage = 4; }
+                                    return outcome(stage, error.code, Some(generic::original_position(&expanded, error.position.byte_offset)));
+                                },
+                                Ok(_) => {},
+                            }; },
+                        };
                     }
+                    let mut lowered_grants = vec_new::<r::Grant>(); i = 0;
+                    while i < vec_len(&grants) {
+                        let g = vec_get_copy(&grants, i);
+                        match vec_try_push(&mut lowered_grants, r::Grant { function: generic::lowered_function(&expanded, g.function), operation: g.operation }) {
+                            None => {}, Some(_) => { return outcome(1, 4, None); },
+                        };
+                        i = i + 1;
+                    }
+                    match generic::lowered_source(&expanded) {
+                        Err(at) => { return outcome(2, 1, Some(at)); },
+                        Ok(lowered) => {
+                            // In-flight input lets an arm return clean pending operands.
+                            match clean::analyze_inflight(lowered, 64, &lowered_grants) {
+                                Err(error) => {
+                                    let mut stage = 3u8;
+                                    if error.phase >= 2 { stage = 4; }
+                                    return outcome(stage, error.code, Some(generic::original_position(&expanded, error.position.byte_offset)));
+                                },
+                                Ok(program) => {
+                                    match c11::emit(&program) {
+                                        Err(error) => { return outcome(5, error.code, Some(generic::original_position(&expanded, error.position.byte_offset))); },
+                                        Ok(buffer) => {
+                                            let status = out::write(buffer);
+                                            if status != 0 { return outcome(6, status, None); }
+                                            return outcome(0, 0, None);
+                                        },
+                                    }
+                                },
+                            }
+                        },
+                    };
                 },
-            }
+            };
         },
     };
 }

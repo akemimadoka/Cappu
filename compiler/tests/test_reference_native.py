@@ -10,8 +10,8 @@ from compiler import verify_reference_native as v
 class NativeReferences(unittest.TestCase):
     def test_driver_uses_reference_entry(self):
         text = v.driver()
-        self.assertIn('clean::analyze_references(source, 64, &grants)', text)
-        self.assertNotIn('analyze_inflight', text)
+        self.assertIn('clean::analyze_references(lowered, 64, &lowered_grants)', text)
+        self.assertNotIn('clean::analyze_inflight', text)
 
     def test_cases_cover_priors(self):
         cases = {c['id']: c for c in v.execution.fixtures()}
