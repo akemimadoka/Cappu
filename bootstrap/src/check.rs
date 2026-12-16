@@ -30,6 +30,15 @@ struct Place {
     indirect: bool,
 }
 
+/// One half of a disjoint split: halves of one group with different sides
+/// never overlap, and `origin` is the place the split operand borrowed.
+#[derive(Clone)]
+struct Split {
+    group: usize,
+    side: usize,
+    origin: Reference,
+}
+
 #[derive(Clone)]
 enum ReturnContract {
     Param { local: usize, path: Path },
@@ -46,15 +55,18 @@ struct Checker<'a> {
     result: &'a Ty,
     result_member: Option<usize>,
     return_source: Option<ReturnContract>,
-    /// Per-leaf sources of a record result (D077): result field path,
-    /// source parameter local, source path, and exclusive mode.
-    return_leaves: Vec<(Vec<usize>, usize, Path, bool)>,
+    /// Per-leaf sources of a record result (D077), each with the local of
+    /// its source parameter.
+    return_leaves: Vec<(usize, crate::borrow::LeafSource)>,
     locals: &'a [(String, Span)],
     contract: &'a [crate::ownership::Leaf],
     storage_params: BTreeMap<usize, Ty>,
     /// Untracked roots of exclusive views of non-Copy vector elements, with
     /// the fixed element type each keeps on every exit (L21).
     element_roots: BTreeMap<usize, Ty>,
+    /// Untracked roots of the halves of one exclusive split (D077): the
+    /// split group, the side, and the split operand's canonical place.
+    splits: BTreeMap<usize, Split>,
     mutable_storage: BTreeMap<usize, Ty>,
     types_only: bool,
     destructor_receiver: Option<usize>,
@@ -618,6 +630,44 @@ impl Checker<'_> {
         reference
     }
 
+    /// Install the two halves of one disjoint split into `value` at the
+    /// given field paths. Each half is an untracked root reborrowing
+    /// `source`, so the halves never overlap each other while the source
+    /// stays frozen; the source place is kept for return checks.
+    fn split(&mut self, value: &mut ValueInfo, outputs: &[Vec<usize>; 2], source: &Reference) {
+        let group = self.next_loan;
+        for (side, output) in outputs.iter().enumerate() {
+            let mut reference = source.clone();
+            reference.local = usize::MAX - self.next_loan;
+            reference.path.clear();
+            reference.indirect = true;
+            self.splits.insert(
+                reference.local,
+                Split {
+                    group,
+                    side,
+                    origin: source.clone(),
+                },
+            );
+            let mut half = value.projected(output).expect("split half");
+            half.reference = Some(self.register_loan(reference, true));
+            value.fill(output, half);
+        }
+    }
+    /// The place a reference finally borrows and the split halves on the
+    /// way there, innermost first.
+    fn split_origin<'r>(
+        &'r self,
+        mut reference: &'r Reference,
+    ) -> (&'r Reference, Vec<(usize, usize)>) {
+        let mut chain = Vec::new();
+        while let Some(split) = self.splits.get(&reference.local) {
+            chain.push((split.group, split.side));
+            reference = &split.origin;
+        }
+        (reference, chain)
+    }
+
     fn active_loans(&self) -> Vec<&Reference> {
         let mut ids = BTreeSet::new();
         for local in &self.live {
@@ -954,6 +1004,9 @@ impl Checker<'_> {
                         return None;
                     };
                     return Some(Ty::Vector(Box::new(item), Some(brand)));
+                }
+                if *op == crate::vector::Op::SliceSplitMut {
+                    return crate::vector::split_result(&item, &self.context, expr.span).ok();
                 }
                 Some(op.result(&item))
             }
@@ -1599,7 +1652,7 @@ impl Checker<'_> {
                     Ty::SharedRef(Box::new(Ty::Vector(Box::new(Ty::Int(IntTy::U8)), None)));
                 self.expr(&mut args[1], Some(&path_ty))?;
             }
-            Op::SwapRemove => {
+            Op::SwapRemove | Op::SliceSplitMut => {
                 self.expr(&mut args[1], Some(&Ty::Int(IntTy::Usize)))?;
             }
             Op::Len | Op::Pop | Op::AsSlice | Op::AsMutSlice | Op::SliceLen | Op::SliceAsSlice => {}
@@ -1625,6 +1678,20 @@ impl Checker<'_> {
         }
         let item = item.clone();
         self.loans.truncate(before);
+        if op == Op::SliceSplitMut {
+            let result = crate::vector::split_result(&item, &self.context, span)?;
+            let mut value = ValueInfo::new(result);
+            if !self.types_only {
+                let source = owner.reference.ok_or_else(|| {
+                    Diagnostic::unsupported(
+                        span,
+                        "slice provenance must come from a tracked borrow",
+                    )
+                })?;
+                self.split(&mut value, &[vec![0], vec![1]], &source);
+            }
+            return Ok(value);
+        }
         let mut value = ValueInfo::new(op.result(&item));
         let derives = matches!(
             op,
@@ -2602,12 +2669,23 @@ impl Checker<'_> {
                     }
                 }
                 if !self.types_only {
-                    for leaf in &signature.borrow_leaves {
+                    for (index, leaf) in signature.borrow_leaves.iter().enumerate() {
                         let mut reference = values[leaf.param]
                             .reference
                             .clone()
                             .expect("reference input");
                         reference.path.extend_from_slice(&leaf.path);
+                        if let Some(other) = leaf.pair {
+                            // A split pair becomes two fresh disjoint halves.
+                            if other > index {
+                                let outputs = [
+                                    leaf.output.clone(),
+                                    signature.borrow_leaves[other].output.clone(),
+                                ];
+                                self.split(&mut result, &outputs, &reference);
+                            }
+                            continue;
+                        }
                         let mut value = ValueInfo::new(signature.result.clone())
                             .projected(&leaf.output)
                             .expect("reference leaf");
@@ -2762,17 +2840,21 @@ impl Checker<'_> {
                 }
             }
         }
-        for (output, local, path, exclusive) in &self.return_leaves {
-            let leaf = result.and_then(|value| value.projected(output));
+        let mut chains = Vec::new();
+        for (local, source) in &self.return_leaves {
+            let leaf = result.and_then(|value| value.projected(&source.output));
+            let mut chain = Vec::new();
             if !leaf
                 .as_ref()
                 .and_then(|leaf| leaf.reference.as_ref().map(|r| (leaf, r)))
                 .is_some_and(|(leaf, reference)| {
+                    let (origin, splits) = self.split_origin(reference);
+                    chain = splits;
                     (reference.is_static && matches!(leaf.ty, Ty::Slice(_)))
-                        || (reference.indirect
-                            && reference.local == *local
-                            && reference.path == *path
-                            && (!exclusive || reference.exclusive))
+                        || (origin.indirect
+                            && origin.local == *local
+                            && origin.path == source.path
+                            && (!source.exclusive || reference.exclusive))
                 })
             {
                 return Err(Diagnostic::error(
@@ -2780,6 +2862,23 @@ impl Checker<'_> {
                     span,
                     "returned reference leaf does not match its declared borrowed parameter and storage path",
                 ));
+            }
+            chains.push(chain);
+        }
+        // Two overlapping exclusive leaves must be opposite halves of one
+        // split, possibly reached through further splits (D077).
+        for (index, (_, source)) in self.return_leaves.iter().enumerate() {
+            if let Some(other) = source.pair.filter(|other| *other > index) {
+                let disjoint = chains[index].iter().any(|(group, side)| {
+                    chains[other].iter().any(|(g, s)| g == group && s != side)
+                });
+                if !disjoint {
+                    return Err(Diagnostic::error(
+                        "E3010",
+                        span,
+                        "overlapping exclusive result leaves must be the two halves of one split",
+                    ));
+                }
             }
         }
         for (local, value) in &self.env.slots {
@@ -4054,14 +4153,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             return_leaves: function
                 .borrow_leaves
                 .iter()
-                .map(|leaf| {
-                    (
-                        leaf.output.clone(),
-                        function.params[leaf.param].local,
-                        leaf.path.clone(),
-                        leaf.exclusive,
-                    )
-                })
+                .map(|leaf| (function.params[leaf.param].local, leaf.clone()))
                 .collect(),
             locals: &function.locals,
             contract: &contract,
@@ -4076,6 +4168,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
                 })
                 .collect(),
             element_roots: BTreeMap::new(),
+            splits: BTreeMap::new(),
             mutable_storage: BTreeMap::new(),
             types_only: true,
             destructor_receiver: function

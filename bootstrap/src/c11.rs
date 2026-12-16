@@ -552,6 +552,22 @@ impl Emitter<'_> {
                 };
                 Some(self.temporary(ty, &format!("({name}){{{data}, {end} - {first}}}")))
             }
+            Op::SliceSplitMut => {
+                let mid = self.expression(&args[1]).unwrap();
+                self.line(format!("if ({mid} > {owner}.len) cp_fail(ctx, {location}, \"E4006\", \"slice split point out of bounds\");"));
+                let name = self.types.name(ty);
+                let half = self.types.name(&Ty::SliceMut(Box::new(item.clone())));
+                // As for subslices, never advance a possibly null pointer.
+                let right = if item.has_storage() {
+                    format!("({mid} ? {owner}.data + {mid} : {owner}.data)")
+                } else {
+                    format!("{owner}.data")
+                };
+                Some(self.temporary(
+                    ty,
+                    &format!("({name}){{({half}){{{owner}.data, {mid}}}, ({half}){{{right}, {owner}.len - {mid}}}}}"),
+                ))
+            }
             Op::ReadInput => {
                 Some(self.temporary(ty, &format!("cp_read_input(ctx, {owner}, {location})")))
             }

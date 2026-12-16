@@ -1405,6 +1405,7 @@ impl<'a> Vm<'a> {
             | Op::SliceRange
             | Op::SliceRangeMut
             | Op::SliceSwap
+            | Op::SliceSplitMut
             | Op::IntoEmpty => {
                 unreachable!()
             }
@@ -1554,6 +1555,27 @@ impl<'a> Vm<'a> {
                     start: start + first,
                     len: end - first,
                 })
+            }
+            Op::SliceSplitMut => {
+                let mid = index();
+                if mid > len {
+                    return Err(Diagnostic::runtime(
+                        "E4006",
+                        span,
+                        "slice split point out of bounds",
+                    ));
+                }
+                let half = |start, len| Value::Slice {
+                    frame,
+                    local,
+                    path: path.clone(),
+                    start,
+                    len,
+                };
+                Ok(Value::Record(vec![
+                    ("left".into(), Some(half(start, mid))),
+                    ("right".into(), Some(half(start + mid, len - mid))),
+                ]))
             }
             _ => unreachable!("slice operation"),
         }

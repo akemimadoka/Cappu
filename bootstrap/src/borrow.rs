@@ -21,6 +21,10 @@ pub(crate) struct LeafSource {
     pub param: usize,
     pub path: Path,
     pub exclusive: bool,
+    /// The other half of a disjoint split pair: two `&mut [T]` leaves of
+    /// one whole slice parameter that the definition must take from one
+    /// `slice_split_at_mut` (D077).
+    pub pair: Option<usize>,
 }
 
 pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result<(), Diagnostic> {
@@ -137,6 +141,7 @@ fn leaves(function: &mut Function, module_lines: &[usize]) -> Result<(), Diagnos
             param,
             path: source,
             exclusive: matches!(selected, Ty::MutRef(_) | Ty::SliceMut(_)),
+            pair: None,
         });
     }
     if expected
@@ -147,19 +152,33 @@ fn leaves(function: &mut Function, module_lines: &[usize]) -> Result<(), Diagnos
             "every reference leaf of the result needs an ensures borrows source",
         ));
     }
-    for (index, a) in resolved.iter().enumerate() {
-        for b in &resolved[index + 1..] {
-            if a.param == b.param
-                && (a.exclusive || b.exclusive)
-                && (a.path.starts_with(&b.path) || b.path.starts_with(&a.path))
+    resolved.sort_by(|a, b| a.output.cmp(&b.output));
+    let whole_slice = |leaf: &LeafSource| {
+        leaf.exclusive
+            && leaf.path.is_empty()
+            && matches!(function.params[leaf.param].ty, Ty::SliceMut(_))
+    };
+    for a in 0..resolved.len() {
+        for b in a + 1..resolved.len() {
+            let (x, y) = (&resolved[a], &resolved[b]);
+            if x.param != y.param
+                || !(x.exclusive || y.exclusive)
+                || !(x.path.starts_with(&y.path) || y.path.starts_with(&x.path))
             {
-                return Err(invalid(
-                    "exclusive result leaves of one source must borrow disjoint fields",
-                ));
+                continue;
             }
+            // Two whole-slice leaves may overlap only as one split pair;
+            // first-version groups have exactly two halves (D077).
+            if whole_slice(x) && whole_slice(y) && x.pair.is_none() && y.pair.is_none() {
+                resolved[a].pair = Some(b);
+                resolved[b].pair = Some(a);
+                continue;
+            }
+            return Err(invalid(
+                "exclusive result leaves of one source must borrow disjoint fields or two halves of one split",
+            ));
         }
     }
-    resolved.sort_by(|a, b| a.output.cmp(&b.output));
     function.borrow_leaves = resolved;
     Ok(())
 }
