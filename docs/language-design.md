@@ -1,6 +1,6 @@
-# Cappu 语言设计规范 v0.4.35
+# Cappu 语言设计规范 v0.4.36
 
-> 本文件包含已采纳的 v0.4.29 基线、v0.4.30（match 表达式，§2.6.1 / [D054](design-discussions.md#d054) / L94，[用户已确认采纳 #69](https://github.com/akemimadoka/Cappu/pull/69#issuecomment-7508966117)，必需分号已随 [#84](https://github.com/akemimadoka/Cappu/pull/84) 原子整合，产值规则分单元实现）、v0.4.31（分配器句柄与线性 `Block<A>`，[D056](design-discussions.md#d056) / §3.7 / L95，实现分单元进行）、v0.4.32（可变切片与元素借用，§3.3 / [D057](design-discussions.md#d057) / L96，Stage 0 已实现）、v0.4.33（字节串字面量，§3.3 / §4.1 / [D058](design-discussions.md#d058) / L97，Stage 0 已实现）、v0.4.34（包源根目录发现，§2.9.1 / [D070](design-discussions.md#d070) / L98，[用户已确认采纳](https://github.com/akemimadoka/Cappu/pull/175#issuecomment-7651467590)，Stage 0 已实现，F0 待实现）与 v0.4.35（以 `type` 形状别名取代 `struct` / `union` 声明，§2.1 / §2.5 / [D065](design-discussions.md#d065) / L99，[用户已确认采纳](https://github.com/akemimadoka/Cappu/pull/208#issuecomment-7670556067)；Stage 0 与 F0 已接受单态新声明，源码已迁移；Stage 0 已以专门诊断拒绝旧声明（迁移步骤三），F0 拒绝旧声明待实现）。解析器能够保存新语法，不表示未完成单元已经实现或验证。
+> 本文件包含已采纳的 v0.4.29 基线、v0.4.30（match 表达式，§2.6.1 / [D054](design-discussions.md#d054) / L94，[用户已确认采纳 #69](https://github.com/akemimadoka/Cappu/pull/69#issuecomment-7508966117)，必需分号已随 [#84](https://github.com/akemimadoka/Cappu/pull/84) 原子整合，产值规则分单元实现）、v0.4.31（分配器句柄与线性 `Block<A>`，[D056](design-discussions.md#d056) / §3.7 / L95，实现分单元进行）、v0.4.32（可变切片与元素借用，§3.3 / [D057](design-discussions.md#d057) / L96，Stage 0 已实现）、v0.4.33（字节串字面量，§3.3 / §4.1 / [D058](design-discussions.md#d058) / L97，Stage 0 已实现）、v0.4.34（包源根目录发现，§2.9.1 / [D070](design-discussions.md#d070) / L98，[用户已确认采纳](https://github.com/akemimadoka/Cappu/pull/175#issuecomment-7651467590)，Stage 0 已实现，F0 待实现）与 v0.4.35（以 `type` 形状别名取代 `struct` / `union` 声明，§2.1 / §2.5 / [D065](design-discussions.md#d065) / L99，[用户已确认采纳](https://github.com/akemimadoka/Cappu/pull/208#issuecomment-7670556067)；Stage 0 与 F0 已接受单态新声明，源码已迁移；Stage 0 已以专门诊断拒绝旧声明（迁移步骤三），F0 拒绝旧声明待实现）与 v0.4.36（聚合引用结果的逐叶来源摘要与 `split_at_mut`，§3.3 / [D077](design-discussions.md#d077) / L100，用户已确认采纳，实现分单元进行）。解析器能够保存新语法，不表示未完成单元已经实现或验证。
 
 > [!NOTE]
 > **状态**　本版供复审。第二轮修订已闭环泛型/动态容器票据归属（`allow drop`、`Vec::into_empty`）、区域递归无借用准入与可挂起调用签名检查（[第二轮评审](reviews/language-design-review-r2.md)）；第三轮（v0.4.3）进一步封堵了词法效应处理臂捕获别名、`exit`/`suspend` 期间固定字段与入口印章破坏、以及子类覆写扩大写域三处健全性缺口。v0.4.4 合入无隐藏标签的 union、标准库变体、最小类型参数包和值参数，以及 `ValueRepr` 的性质接口方向。v0.4.5 加入只读 active pattern 的声明、有限视图匹配和借用规则。v0.4.6 明确类型与 concept 的名称解析、精确结构引用、参数位置的静态行视图及真实子对象投影边界；动态字段视图暂缓。v0.4.7 以实现反例补足拥有聚合的公开字段身份路由、条件载荷核销和逐能力归宿摘要；v0.4.8 新增直接引用返回的公开固定来源摘要；v0.4.9 扩展借用存储的双向身份归宿与完整类型要求，并明确标准库 replace 的原子拥有交换；v0.4.10 补充普通泛型调用、定义期不透明性和独占类型参数的完整存储见证；v0.4.11 明确透明结构模板的应用、显式构造和完整有序形状；v0.4.12 定义确定性清理顺序、析构入口及与部分移动 / Trap 的边界；v0.4.13 明确名义数据类的完整类型实参身份、默认移动与真实字段布局；v0.4.14 定义单元素堆所有权及失败归宿；v0.4.15 定义封闭模块与能力变化原语的授权边界。v0.4.16 明确类字段的构造、移动和公开引用权限。v0.4.17 明确能力变化原语的声明与调用可见性。v0.4.18 定义首批整数和带检查的转换。v0.4.19 明确有限标签不变量的声明和分支裁决。v0.4.20 明确活跃成员的清理与部分移出。v0.4.21 定义有限标签结果的条件归宿。v0.4.22 定义显式变体的公开具名按值匹配。v0.4.23 定义显式变体的返回成员契约。v0.4.24 定义 Vec 的失败归宿与连续存储约束。v0.4.25 定义二元运算的优先级与结合性，比较与相等运算不得连用。v0.4.26 定义名义类的条件 Copy 声明。v0.4.27 定义从 Vec 取得共享切片及其首版只读操作。v0.4.28 加入 `u8` 字节字面量 `b'c'`。v0.4.29 扩展扁平 `import` 语法（省略 `as` 默认末段名与单层按名导入 `{...}`）。v0.4.30 采纳 match 表达式的结果规则与必需分号（§2.6.1、D054、L94，产值规则分单元实现）；v0.4.31 采纳显式分配器句柄、公开线性拥有块 `Block<A>` 与默认 `Global` 来源（§3.7、D056、L95，实现分单元进行）；v0.4.32 采纳 Vec 的可变切片与可变元素借用（§3.3、D057、L96）；v0.4.33 采纳字节串字面量与 `@static` 来源返回规则（§3.3、§4.1、D058、L97）；v0.4.34 采纳包源根目录发现（§2.9.1、D070、L98，Stage 0 已实现，F0 待实现）；v0.4.35 以 `type A = { ... };` / `type U = union { ... };` 形状别名取代 `struct` / `union` 声明（§2.1、§2.5、D065、L99，Stage 0 步骤一已实现，F0 待实现）。首版库变体采用显式标签；表示编码与自动 niche 选择列为后续扩展。第 9 节列出规范要求的裁决（L1–L99 与 P1–P3），当前 Coq 模型已验证 P1–P3 的顺序核心投影，并由设备状态层证明抽象完成事件下的 DMA 销毁前提。新增 union、参数包、active pattern、模块授权及静态行视图等尚待机械化，既有 Coq 模型覆盖此前顺序能力核心和抽象 DMA 事件。其他边界见 [证明范围](formal/coq-model.md)，讨论理由与状态见 [设计讨论与决策记录](design-discussions.md)
@@ -527,11 +527,12 @@ fn use_api() {
      - `len(&self) -> usize`、`get(&self, i: usize) -> &T` 与 `as_slice(&self) -> &[T]`：共享再借用，结果按首版共享操作的规则使用；
      - `get_mut(&mut self, i: usize) -> &mut T`，要求 `i < len`；
      - `subslice_mut(&mut self, start: usize, end: usize) -> &mut [T]`，区间约定与 `subslice` 相同；
-     - `swap(&mut self, i: usize, j: usize)`，要求 `i < len` 且 `j < len`，`i == j` 时不改变内容。
+     - `swap(&mut self, i: usize, j: usize)`，要求 `i < len` 且 `j < len`，`i == j` 时不改变内容；
+     - `split_at_mut(&mut self, mid: usize) -> { left: &mut [T], right: &mut [T] }`（v0.4.36），要求 `mid <= len`，`left` 覆盖 `[0, mid)`，`right` 覆盖 `[mid, len)`。两个结果都独占再借用父描述符，彼此不相交，可分别使用、分别结束；任一结果存活期间父描述符与后备容器冻结。其公开摘要为 `return.left <- self; return.right <- self;`，按下文逐叶来源摘要的不相交规则承认。
 
      越界与共享操作相同：按 §4.1 可证即免检，否则在形成地址或描述符之前 Trap，`swap` 在移动任何元素之前检查两个下标。`get_mut` 与 `subslice_mut` 的结果独占再借用父描述符，并保留对后备存储 `@s` 的独占借用，可比描述符局部变量活得久；结果及其全部再借用最后一次使用之前，父描述符和后备容器的任何访问（包括 `len`、共享再借用和读取）都是冲突访问，编译拒绝，之后可继续使用父描述符。首版不做下标不相交证明：两个 `get_mut` 结果同时存活即冲突，即使下标不同；需要同时调整两个元素时使用 `swap`，或依次借用。
      元素经 `&mut T` 的写入遵守既有规则：普通赋值按 §2.3.1 先清理旧值，旧值不可安全丢弃时拒绝，此时用 `replace` 交出旧值；不能按值移出元素而留下未初始化位置。元素引用属于 §3.5 中“固定元素类型的容器或切片元素”，调用不能消费、条件改变能力或使类型所需印章失效（L21 不变）；需要改变元素协议状态时仍先 `swap_remove` 取出。`swap` 只交换两个完整元素的位置，身份和能力记录随值移动，不复制、析构或核销。零存储元素保留逻辑下标与边界检查，`swap` 不移动数据。
-   - 不相交拆分（如 `split_at_mut`），以及 `v[i]`、`&v[a..b]` 等下标语法，留待后续增量，见 [D048](design-discussions.md#d048) 与 [D057](design-discussions.md#d057)。这不改变下一项 `SliceMut` 的既有语义。
+   - `v[i]`、`&v[a..b]` 等下标语法不作为内建脱糖：待 §2.4 的一般 concept 与 `impl` 机制提供操作符概念后由库定义（[D077](design-discussions.md#d077)）。这不改变下一项 `SliceMut` 的既有语义。
    - `&mut [T]` 对应 `SliceMut<@s,T>`，持有同一区间的独占借用，可移动且不可复制。共享或可变再借用存活期间冻结父描述符的冲突访问。安全构造仅来自活所有者或有效再借用，不能从一对裸地址和长度直接得到切片。
 
 3. **能力门控的单槽存储句柄 `SlotMem<@r, T>`**：
@@ -563,7 +564,26 @@ ensures borrows { return <- p.x; } {
 - 固定结果路径不授权跨私有方法的隐式可变拆借：从 &mut Pair 返回 &mut pair.x，仍保留本次对整个 Pair 的源借用，不能据此再调用另一方法独占借用整个 Pair。已有显式不相交字段投影可以分别借用；公开的成组拆借接口仍按 §2.4 处理。
 - ownership 与 borrows 摘要可在同一函数上分别声明，顺序不影响含义；每类摘要只声明一次，各自逐出口验证。引用返回不能代替拥有输入的公开归宿或核销义务。
 
-这是固定来源的首个契约形式，不把它强加给所有未来借用接口。例外：结果类型为 `&[u8]` 或 `&u8` 且不带 `ensures borrows` 摘要的函数按 §4.1 的 `@static` 静态来源契约检查（[D058](design-discussions.md#d058)）；返回 `&[T]` 时也可通过 `ensures borrows { return <- v; }` 从借用的 `Vec<T>` 或切片形参声明固定来源（混用 `@static` 分支时按该形参摘要锁定实参）。返回多个候选来源、条件载荷 / 聚合引用、重借用后选择不同字段、可变切片返回、来源参数量化和 FFI 仍需各自的公开接口及验证规则；缺少对应实现时报告范围不支持。原型不从“只有一个借用形参”或私有实现猜固定路径，也不把缺少本摘要的通用引用返回直接判为语言非法。该摘要不修改 §3.4 的刚性索引不变性。取舍与实现范围见 [D021](design-discussions.md#d021)。
+这是固定来源的首个契约形式，不把它强加给所有未来借用接口。例外：结果类型为 `&[u8]` 或 `&u8` 且不带 `ensures borrows` 摘要的函数按 §4.1 的 `@static` 静态来源契约检查（[D058](design-discussions.md#d058)）；返回 `&[T]` 时也可通过 `ensures borrows { return <- v; }` 从借用的 `Vec<T>` 或切片形参声明固定来源（混用 `@static` 分支时按该形参摘要锁定实参）。聚合引用结果按下文逐叶声明来源。返回多个候选来源、条件载荷、重借用后选择不同字段、可变切片的一般返回、来源参数量化和 FFI 仍需各自的公开接口及验证规则；缺少对应实现时报告范围不支持。原型不从“只有一个借用形参”或私有实现猜固定路径，也不把缺少本摘要的通用引用返回直接判为语言非法。该摘要不修改 §3.4 的刚性索引不变性。取舍与实现范围见 [D021](design-discussions.md#d021)。
+
+#### 聚合引用结果的逐叶来源摘要（v0.4.36）
+
+结果类型为含引用的透明记录（§3.3 第 1 点）时，`ensures borrows` 按结果中的每个引用叶各写一条 `return.path <- source`，结果路径与 §3.5 ownership 摘要相同；现行的 `return <- p.x` 是空结果路径的特例，含义不变（[D077](design-discussions.md#d077)）：
+
+```rust
+type View = { name: &[u8], count: usize };
+type Halves<T> = { left: &mut [T], right: &mut [T] };
+fn view(p: &Item) -> View ensures borrows { return.name <- p.name; } { ... }
+fn halves<T>(s: &mut [T], mid: usize) -> Halves<T>
+ensures borrows { return.left <- s; return.right <- s; } {
+    return split_at_mut(s, mid);
+}
+```
+
+- 结果中每个引用叶恰好对应一条，非引用叶不写；每条按直接引用返回的规则检查来源形参、路径与共享 / 独占模式。`&mut [T]` 叶可以整个 `&mut [T]` 形参为来源。
+- 定义处逐条正常返回验证每个叶确实指向声明的位置。调用者逐叶把实参位置替换进结果：每个叶的源借用持续到该叶（及从中取出的引用）最后使用，与其他叶无关。
+- **同一来源的多个独占叶须不相交。** 两个独占叶的来源是同一形参时，定义处须证明二者不重叠，否则拒绝。首版只承认两种证明：来源路径按字段互不为前缀（如 `return.a <- p.x; return.b <- p.y;`）；或两叶取自同一次 `split_at_mut` 调用的 `left` 与 `right`，原样转交或经已验证的逐叶摘要转交。不以 §4.1 的下标事实推断不相交。
+- 公开接口记录逐叶来源的格式另行冻结；冻结前带逐叶摘要的函数出现在公开接口中报告范围不支持。
 
 #### 区域指针凭证与派生引用
 
@@ -1282,6 +1302,7 @@ L15 使用 §6.1 的 `Yield.yield_val`。其余票据操作取自 §8。L2–L4 
 | **L97（D058）** | ① `b"hi\0\n\r\t\\\'\"\x00\xFF"` 经 `slice_len` / `slice_get` / `slice_subslice` 核对长度与逐字节值，并带 `--trace-heap yes` 对照；② 空字节串 `b""` 的 `slice_len`、`slice_subslice(0, 0)` 与 `slice_get(0)`；③ 静态来源与返回摘要：传给 `&[u8]` 参数（如 `bytes::push_slice` / `intern::intern_slice`）、绑定局部 `let s: &[u8] = b"ok";`；无 `ensures borrows` 摘要的函数返回 `b"ok"` 或 `slice_subslice(b"ok", 0, 1)`（不锁实参/局部/区域）；反例 `fn bad(v: &Vec<u8>) -> &[u8]` 无摘要而返回 `vec_as_slice(v)`；混合分支 `fn pick(c: bool, v: &Vec<u8>) -> &[u8]` 一支返 `b"ok"`、一支返 `vec_as_slice(v)`（无摘要 vs 带 `ensures borrows { return <- v; }`）；只读反例：传给 `&mut [u8]` 及 `let e = slice_get(b"a", 0); *e = 1;`；④ 词法反例：原始换行/制表符、非 ASCII 源字节、未知转义 `\a` / `\u{41}`、畸形 `\x1` / `\xGG`、`b "a"`、无前缀 `"abc"` 与未闭合 `b"abc`；⑤ 标识符不冲突：`let b = 1;` 与 `fn b() -> u32`；⑥ `b"abc"` 的 `slice_get(3)` 与 `slice_subslice(2, 4)` 越界 | ① **通过**且内嵌 `\0` 完整保留，解释器与 C11 堆轨迹均为空。② 前两项 **通过**，`slice_get(0)` 在形成地址前 **Trap**（`E4006`）。③ 静态返回 **通过**且不锁任何实参/局部/区域；无摘要返回 `vec_as_slice(v)` 与无摘要混合分支均在定义处 **拒绝**；带 `ensures borrows { return <- v; }` 的混合分支 **通过**且在调用方锁定 `v` 至最后使用；传给 `&mut [u8]` 或 `let e = ...; *e = 1;` **拒绝**（`E2001` / `E2007`）。④ 均词法或范围 **拒绝**。⑤ **通过**。⑥ 双后端在同一源码位置 **Trap**（§3.3、§4.1、D058）。Stage 0 已实现并由 `byte_strings` 测试覆盖；F0 机械化待补。 |
 | **L98（D070）** | ① 只含 `[package] name` 的清单，`src/main.cappu`、`src/a.cappu`、`src/a/b.cappu` 经 `import root::a;` 与 `import root::a::b;` 互用；模块路径为 `main` / `a` / `a::b`，模块图与按同一映射写出的显式清单逐字节相同，改变文件创建顺序后仍相同；② `source = "lib"` 与 `source = "."`（包根内的 `README.md`、`cappu.toml` 不参与），另含 `.hidden.cappu`、`.git/`、`notes.txt` 与带自身 `cappu.toml` 的子目录，均不成为模块；③ 拒绝：`[modules]` 与 `source` 同时出现；`source` 为 `"../x"`、绝对路径、`"./src"`、`"src/"` 或指向普通文件；发现结果为空；`src/my-mod.cappu`、`src/1st.cappu`、`src/a-b/c.cappu` 与关键字文件 `src/match.cappu`；区分大小写的文件系统上 `src/Foo.cappu` 与 `src/foo.cappu`、`src/A/x.cappu` 与 `src/a/y.cappu`；源根下指向目录或 `.cappu` 文件的符号链接与目录联接；两个路径硬链接到同一文件；④ 新增、删除或改名一个候选文件后，原有接口检查记录按构建图失效；只修改非候选文件（如 `README.md`）不影响；⑤ 显式清单（含 `"protocol::child" = "src/child.cappu"`）的裁决不变，源根下未列出的 `.cappu` 文件不成为模块 | 发现结果是封闭、与枚举顺序无关的模块集合，与等价显式清单的身份和接口相同；非法名称、大小写冲突、链接、越界与空集合均报错，不静默跳过；增删文件使依赖构建图的检查记录失效（§2.9.1）。**已采纳**，Stage 0 已实现（[专项](../bootstrap/tests/source_discovery.rs)）；F0 尚未实现，实现前仍只接受显式 `[modules]`。 |
 | **L99（D065）** | ① `type XY = { x: i32, y: i32 };` 与同形的 `type P = { x: i32, y: i32 };` 互传值，另把 `type YX = { y: i32, x: i32 };` 的值传给 `&XY` 参数；`type Cell<T> = { value: T };` 的 `Cell::<i32> { value: 1 }`；`type Outer = { tag: u64, ..XY };` 的内嵌投影；`type Word = union { integer: u32, bytes: [u8; 4] };` 的构造与活跃成员读取；`pub type` 别名经 `import` 在另一模块使用。② 旧声明 `struct A { x: i32 }`、`pub struct A { x: i32 }`、`union U { a: u32 }`。③ `type Bytes = Vec<u8>;` 与 `type Q = XY;`。④ `type Node = { next: Option<Owned<Node>> };` 及经另一别名的间接自引用。⑤ 以 `type` 作变量名、字段名或函数名；缺少 `=` 或末尾分号。 | ① 与原 struct / union 声明的透明别名裁决相同：XY 与 P 是同一类型而**通过**，YX 传给 `&XY` **拒绝**，模板、内嵌、union 与导入**通过**。② 以专门诊断**拒绝**，指出名义类型用 `class`、透明形状用 `type`。③ 报告首版不支持而**拒绝**。④ 自引用**拒绝**。⑤ 解析错误**拒绝**（§2.1、§2.5、§2.9）。 |
+| **L100（D077）** | ① `fn view(p: &Item) -> View ensures borrows { return.name <- p.name; }` 返回含共享引用的记录，调用者在 `name` 最后使用前写 `p.name` 与写 `p.count`；② `fn pair(p: &mut P) -> { a: &mut i32, b: &mut i32 } ensures borrows { return.a <- p.x; return.b <- p.y; }`，另把 `return.b` 改为 `<- p.x`；③ `split_at_mut(s, 2)` 得到的 `left` 与 `right` 同时写入并分别结束，`mid > len` 的情形，以及用户函数原样转交两半；④ 缺少某个引用叶的摘要、多写非引用叶或来源模式不符 | ① 前者因 `name` 的源借用**拒绝**，后者**通过**；② 字段不相交时**通过**，重叠时**拒绝**；③ 两半独占且互不相交时**通过**，越界在形成描述符前 **Trap**，转交**通过**；④ 均**拒绝**（§3.3）。 |
 
 
 
