@@ -99,8 +99,10 @@ fn name(b: &mut Binder, source: &resource::Signatures, function: usize, index: u
     match lookup(&*b, source, function, index, token) {
         Some(binding) => {
             if callable && binding.kind != 2 { return fail(b, 5, token.start); }
-            // Calling a generic function needs instantiation (F04 G3).
-            if callable && resource::function_type_parameters(source, binding.index).count != 0 { return fail(b, 10, token.start); }
+            // A generic body calling a generic function needs instances keyed
+            // by the caller's own parameters (F04 G3c).
+            if callable && resource::function_type_parameters(source, binding.index).count != 0
+                && resource::function_type_parameters(source, function).count != 0 { return fail(b, 10, token.start); }
             if !push(&mut b.program.bindings, binding) { return fail(b, 7, token.start); }
             if callable {
                 if !push(&mut b.edges, Edge { caller: function, callee: binding.index }) {
@@ -493,6 +495,9 @@ pub fn type_reference(p:&Bound,i:usize)->Option<parser::ReferenceType>{return re
 pub fn capability(p:&Bound,i:usize)->resource::Capability{return resource::capability(&p.signatures,i);}
 pub fn field_type_use(p:&Bound,i:usize)->usize{return resource::field_type_use(&p.signatures,i);}
 pub fn concept_count(p:&Bound)->usize{return resource::concept_count(&p.signatures);}
+pub fn type_argument_use(p:&Bound,i:usize)->usize{return resource::type_argument_use(&p.signatures,i);}
+pub fn type_application_count(p:&Bound)->usize{return resource::type_application_count(&p.signatures);}
+pub fn type_application(p:&Bound,i:usize)->parser::TypeApplication{return resource::type_application(&p.signatures,i);}
 pub fn type_parameter_count(p:&Bound)->usize{return resource::type_parameter_count(&p.signatures);}
 pub fn type_parameter(p:&Bound,i:usize)->parser::TypeParameter{return resource::type_parameter(&p.signatures,i);}
 pub fn function_type_parameters(p:&Bound,f:usize)->parser::Range{return resource::function_type_parameters(&p.signatures,f);}

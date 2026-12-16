@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "scope": "f0-generic-syntax",
- "note": "G1: F0 parses generic syntax. Code 3 is a syntax error (phase 0); other codes come from the typing entries (phase 1 scalar/aggregate, phase 2 resource signatures). On a Stage 0-accepted program the scalar entry reports the code 10 boundary at the first generic syntax; the resource signature entry admits definitions (G2) and rejects only explicit `::<...>` instantiation, recorded per case as `resource` (null = accepted by that layer).",
+ "note": "G1: F0 parses generic syntax. Code 3 is a syntax error (phase 0); other codes come from the typing entries (phase 1 scalar/aggregate, phase 2 resource signatures). On a Stage 0-accepted program the scalar entry reports the code 10 boundary at the first generic syntax; the resource signature entry admits definitions (G2) and explicit `::<...>` arguments (G3a), recorded per case as `resource` (null = accepted by that layer).",
  "cases": [
   {
    "id": "G1-01",
@@ -14,11 +14,7 @@
     "line": 1,
     "column": 10
    },
-   "resource": {
-    "code": 10,
-    "line": 1,
-    "column": 82
-   }
+   "resource": null
   },
   {
    "id": "G1-02",
@@ -31,11 +27,7 @@
     "line": 1,
     "column": 9
    },
-   "resource": {
-    "code": 10,
-    "line": 1,
-    "column": 93
-   }
+   "resource": null
   },
   {
    "id": "G1-03",

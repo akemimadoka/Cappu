@@ -28,6 +28,11 @@ pub type MatchResult = { type_id: Option<usize>, normal: bool };
 pub type MatchArm = { case_id: Option<usize>, payload: Option<usize>, reachable: bool };
 pub type Payload = { arm: usize, function: usize, type_id: usize };
 pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
+// One call of a generic function from a non-generic body (F04 G3a).
+// arguments index instance_argument: the solved complete type of each of the
+// callee's type parameters, in declaration order. at is the callee name.
+pub type Instance = { node: usize, function: usize, arguments: parser::Range, at: usize };
+type GenericCall = { node: usize, function: usize, callee: usize, base: usize };
 type Failure = { code: u8, at: usize };
 type Anchor = { node: usize, candidates: domain::Domain, code: u8, at: usize };
 type Edge = { left: usize, right: usize, code: u8, at: usize };
@@ -35,7 +40,8 @@ type ResultLink = { other: usize, next: usize, at: usize };
 type Work = { kind: u8, index: usize, label: usize, at: usize };
 type LocalUse = { node: usize, next: usize, at: usize };
 type PendingProjection = { kind: u8, node: usize, base: usize, member: usize, end: usize, next: usize };
-class Data { nodes: Vec<Node>, locals: Vec<Local>, projections: Vec<Projection>, matches: Vec<Match>, arms: Vec<MatchArm>, payloads: Vec<Payload>, normal: Vec<bool>, results: Vec<MatchResult>, block_normal: Vec<bool> }
+class Data { nodes: Vec<Node>, locals: Vec<Local>, projections: Vec<Projection>, matches: Vec<Match>, arms: Vec<MatchArm>, payloads: Vec<Payload>, normal: Vec<bool>, results: Vec<MatchResult>, block_normal: Vec<bool>,
+    instances: Vec<Instance>, instance_arguments: Vec<usize> }
 class Context {
     data: Data, domains: Vec<domain::Domain>, parents: Vec<usize>, ranks: Vec<u8>,
     names: Vec<usize>, targets: Vec<bool>, constructors: Vec<usize>,
@@ -46,7 +52,8 @@ class Context {
     result_values: Vec<bool>, unvalued_roots: Vec<bool>, arm_constraints: Vec<bool>,
     result_heads: Vec<usize>, result_links: Vec<ResultLink>, domain_work: Vec<usize>, normal_dirty: bool,
     pending_projections: Vec<PendingProjection>, projection_heads: Vec<usize>,
-    ready_roots: Vec<usize>, queued_roots: Vec<bool>, ready_at: usize, references: bool, error: Failure
+    ready_roots: Vec<usize>, queued_roots: Vec<bool>, ready_at: usize, references: bool,
+    generic_calls: Vec<GenericCall>, generic_literals: Vec<Edge>, error: Failure
 }
 // Ordinary body types only: moves, obligations, layout and cleanup are pending.
 pub class BodyTypes { priv model: bind::Types, priv data: Data, priv bits: u8 }
@@ -113,6 +120,133 @@ fn edge(c: &mut Context, left: usize, right: usize, at: usize) -> bool {
     if !push(&mut c.edges, Edge { left: left, right: right, code: 1, at: at }) { return fail(c, 7, at); }
     return true;
 }
+fn is_generic(program: &bind::Types, ty: usize) -> bool { return bind::type_info(program, ty).kind == 6; }
+// Each call of a generic function gets one inference variable per callee type
+// parameter, after the expression nodes. A conflicting or unsupported binding
+// is E2012 (code 20) at the callee name, as in Stage 0.
+fn generic_variables(c: &mut Context, program: &bind::Types) -> bool {
+    let mut k = 0usize;
+    while k < vec_len(&c.generic_calls) {
+        let mut call = vec_get_copy(&c.generic_calls, k);
+        let range = bind::function_type_parameters(program, call.function);
+        call.base = vec_len(&c.domains);
+        vec_set_copy(&mut c.generic_calls, k, call);
+        let mut j = 0usize;
+        while j < range.count {
+            let v = vec_len(&c.domains);
+            if !push(&mut c.domains, domain::any()) || !push(&mut c.parents, v) || !push(&mut c.ranks, 0) { return fail(c, 7, call.callee); }
+            j = j + 1;
+        }
+        let mut a = 0usize;
+        while a < bind::type_application_count(program) {
+            let applied = bind::type_application(program, a);
+            if applied.callee.start == call.callee {
+                j = 0;
+                while j < applied.arguments.count {
+                    if !anchor(&mut *c, call.base + j, domain::exact(bind::type_argument_type(program, applied.arguments.start + j)), 20, call.callee) { return false; }
+                    j = j + 1;
+                }
+            }
+            a = a + 1;
+        }
+        let f = bind::function(program, call.function);
+        let node = vec_get_copy(&c.data.nodes, call.node);
+        let mut used = vec_new::<bool>(); j = 0;
+        while j < range.count { if !push(&mut used, false) { return fail(c, 7, call.callee); } j = j + 1; }
+        let mut i = 0usize;
+        while i < f.parameters.count {
+            let formal = bind::parameter(program, f.parameters.start + i).type_id;
+            let info = bind::type_info(program, formal);
+            if (info.kind == 4 || info.kind == 5) && is_generic(program, info.base) { return fail(c, 10, call.callee); }
+            if is_generic(program, formal) {
+                j = 0;
+                while j < range.count {
+                    if bind::type_parameter_type(program, range.start + j) == formal {
+                        vec_set_copy(&mut used, j, true);
+                        let argument = bind::link(program, node.arguments.start + i);
+                        // An unsuffixed literal adapts to the solved argument, as
+                        // in Stage 0: its edge joins after every context, and a
+                        // mismatch is the literal's own (E2001, code 8).
+                        let literal = vec_get_copy(&c.data.nodes, argument);
+                        if literal.kind == 1 || literal.kind == 12 {
+                            if !push(&mut c.generic_literals, Edge { left: argument, right: call.base + j, code: 8, at: literal.start }) { return fail(c, 7, call.callee); }
+                        } else if !push(&mut c.edges, Edge { left: argument, right: call.base + j, code: 20, at: call.callee }) { return fail(c, 7, call.callee); }
+                    }
+                    j = j + 1;
+                }
+            }
+            i = i + 1;
+        }
+        if is_generic(program, f.result_type) {
+            j = 0;
+            while j < range.count {
+                if bind::type_parameter_type(program, range.start + j) == f.result_type {
+                    vec_set_copy(&mut used, j, true);
+                    if !push(&mut c.edges, Edge { left: call.node, right: call.base + j, code: 20, at: call.callee }) { return fail(c, 7, call.callee); }
+                }
+                j = j + 1;
+            }
+        } else {
+            let info = bind::type_info(program, f.result_type);
+            if (info.kind == 4 || info.kind == 5) && is_generic(program, info.base) { return fail(c, 10, call.callee); }
+        }
+        let mut explicit = false; let mut a2 = 0usize;
+        while a2 < bind::type_application_count(program) {
+            if bind::type_application(program, a2).callee.start == call.callee { explicit = true; } a2 = a2 + 1;
+        }
+        j = 0;
+        while j < range.count {
+            if !explicit && !vec_get_copy(&used, j) { return fail(c, 20, call.callee); }
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    return true;
+}
+// A type conflict in a class that holds an inference variable is the call's
+// type-argument conflict (E2012 at the callee name), not the local's.
+fn generic_conflict(c: &mut Context, root: usize, code: u8, at: usize) -> bool {
+    let mut k = 0usize;
+    while k < vec_len(&c.generic_calls) {
+        let call = vec_get_copy(&c.generic_calls, k);
+        let range_end = call.base + generic_width(&*c, k);
+        let mut v = call.base;
+        while v < range_end { if representative(&mut *c, v) == root { return fail(c, 20, call.callee); } v = v + 1; }
+        k = k + 1;
+    }
+    return fail(c, code, at);
+}
+fn generic_width(c: &Context, k: usize) -> usize {
+    let call = vec_get_copy(&c.generic_calls, k);
+    if k + 1 < vec_len(&c.generic_calls) { return vec_get_copy(&c.generic_calls, k + 1).base - call.base; }
+    return vec_len(&c.domains) - call.base;
+}
+// After solving: record each call's complete type arguments and check the
+// callee's bounds (E2013, code 21, at the callee name).
+fn generic_instances(c: &mut Context, program: &bind::Types) -> bool {
+    let mut k = 0usize;
+    while k < vec_len(&c.generic_calls) {
+        let call = vec_get_copy(&c.generic_calls, k);
+        let range = bind::function_type_parameters(program, call.function);
+        let start = vec_len(&c.data.instance_arguments); let mut j = 0usize;
+        while j < range.count {
+            let root = representative(&mut *c, call.base + j);
+            match domain::resolved(vec_get_copy(&c.domains, root)) {
+                Some(id) => {
+                    let ty = bind::type_info(program, id); let bound = bind::type_parameter(program, range.start + j).bound;
+                    if (bound == 1 && !ty.copyable) || (bound == 2 && !ty.discardable) { return fail(c, 21, call.callee); }
+                    if !push(&mut c.data.instance_arguments, id) { return fail(c, 7, call.callee); }
+                },
+                None => { return fail(c, 20, call.callee); },
+            };
+            j = j + 1;
+        }
+        if !push(&mut c.data.instances, Instance { node: call.node, function: call.function,
+            arguments: parser::Range { start: start, count: range.count }, at: call.callee }) { return fail(c, 7, call.callee); }
+        k = k + 1;
+    }
+    return true;
+}
 fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
     let raw = bind::expression_at(program, index);
     let mut start = 0usize; let mut end = 0usize;
@@ -173,9 +307,19 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
                 let f = bind::function(program, binding.index);
                 candidates = domain::exact(f.result_type);
                 if raw.arguments.count != f.parameters.count { return fail(c, 2, start); }
+                let generic = bind::function_type_parameters(program, binding.index).count != 0;
+                if generic {
+                    if is_generic(program, f.result_type) { candidates = domain::any(); }
+                    if !push(&mut c.generic_calls, GenericCall { node: index, function: binding.index, callee: binding.token.start, base: 0 }) { return fail(c, 7, start); }
+                }
                 let mut i = 0usize;
                 while i < f.parameters.count {
                     let parameter = bind::parameter(program, f.parameters.start + i);
+                    let formal_info = bind::type_info(program, parameter.type_id);
+                    if generic && (is_generic(program, parameter.type_id)
+                        || ((formal_info.kind == 4 || formal_info.kind == 5) && is_generic(program, formal_info.base))) {
+                        // Generic formals are bound through inference variables.
+                    } else {
                     let argument = bind::link(program, raw.arguments.start + i);
                     let item = bind::expression_at(program, argument);
                     let mut at = start;
@@ -194,6 +338,7 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
                         }
                     }
                     if !forwarding && !anchor(&mut *c, argument, domain::exact(parameter.type_id), 8, at) { return false; }
+                    }
                     i = i + 1;
                 }
             },
@@ -875,7 +1020,7 @@ fn solve(c: &mut Context, program: &bind::Types) -> bool {
         while at != 0 {
             let item = vec_get_copy(&c.uses, at - 1); let use_root = representative(&mut *c, item.node);
             let constrained = domain::intersect(vec_get_copy(&c.domains, use_root), candidates);
-            if domain::empty(constrained) { return fail(c, 11, item.at); }
+            if domain::empty(constrained) { return generic_conflict(&mut *c, use_root, 11, item.at); }
             vec_set_copy(&mut c.domains, use_root, constrained); at = item.next;
             if !queue_root(&mut *c, use_root) { return false; }
         }
@@ -1059,7 +1204,7 @@ fn reference_write_boundary(c: &mut Context, program: &bind::Types) -> bool {
     }
     return true;
 }
-fn check_data(program: &bind::Types, bits: u8, references: bool) -> result::Result<Data, Failure> {
+fn check_data(program: &bind::Types, bits: u8, references: bool, instances: bool) -> result::Result<Data, Failure> {
     // A complete descriptor identity does not prove any borrowed path, alias
     // permission, or call effect. Guard the explicit model factory as well.
     let mut use = 0usize;
@@ -1072,7 +1217,8 @@ fn check_data(program: &bind::Types, bits: u8, references: bool) -> result::Resu
     }
     let mut c = Context {
         data: Data { nodes: vec_new(), locals: vec_new(), projections: vec_new(),
-            matches: vec_new(), arms: vec_new(), payloads: vec_new(), normal: vec_new(), results: vec_new(), block_normal: vec_new() },
+            matches: vec_new(), arms: vec_new(), payloads: vec_new(), normal: vec_new(), results: vec_new(), block_normal: vec_new(),
+            instances: vec_new(), instance_arguments: vec_new() },
         domains: vec_new(), parents: vec_new(), ranks: vec_new(),
         names: vec_new(), targets: vec_new(), constructors: vec_new(),
         anchors: vec_new(), edges: vec_new(),
@@ -1083,7 +1229,7 @@ fn check_data(program: &bind::Types, bits: u8, references: bool) -> result::Resu
         payload_heads: vec_new(), payload_uses: vec_new(),
         pending_projections: vec_new(), projection_heads: vec_new(),
         ready_roots: vec_new(), queued_roots: vec_new(), ready_at: 0, references: references,
-        error: Failure { code: 0, at: 0 }
+        generic_calls: vec_new(), generic_literals: vec_new(), error: Failure { code: 0, at: 0 }
     };
     if bits != 64 { return result::err(Failure { code: 9, at: 0 }); }
     if !prepare_locals(&mut c, program) || !prepare_matches(&mut c, program) || !index_names(&mut c, program) { return result::err(c.error); }
@@ -1098,6 +1244,12 @@ fn check_data(program: &bind::Types, bits: u8, references: bool) -> result::Resu
         if (arg.kind == 17 || arg.kind == 18) && arg.index == 0 { return result::err(Failure { code: 10, at: arg.start }); }
         i = i + 1;
     }
+    // Calls of generic functions stay outside the ordinary entries until the
+    // instances can be checked and planned (F04 G3b).
+    if !instances && vec_len(&c.generic_calls) != 0 {
+        return result::err(Failure { code: 10, at: vec_get_copy(&c.generic_calls, 0).callee });
+    }
+    if !generic_variables(&mut c, program) { return result::err(c.error); }
     if !normal_shape(&mut c, program) { return result::err(c.error); }
     i = 0;
     while i < bind::function_count(program) {
@@ -1105,10 +1257,15 @@ fn check_data(program: &bind::Types, bits: u8, references: bool) -> result::Resu
         i = i + 1;
     }
     if !assignment_uses(&mut c, program) { return result::err(c.error); }
+    i = 0;
+    while i < vec_len(&c.generic_literals) {
+        if !push(&mut c.edges, vec_get_copy(&c.generic_literals, i)) { return result::err(Failure { code: 7, at: 0 }); }
+        i = i + 1;
+    }
     // Preserve prior diagnostic ordering for programs without match. Match
     // return flow needs resolved first-cover information, including dead arms.
     if bind::match_count(program) == 0 && !flow(&mut c, program) { return result::err(c.error); }
-    if !solve(&mut c, program) || !finish(&mut c, program, bits) {
+    if !solve(&mut c, program) || !finish(&mut c, program, bits) || !generic_instances(&mut c, program) {
         return result::err(c.error);
     }
     if bind::match_count(program) != 0 {
@@ -1127,7 +1284,10 @@ fn check_data(program: &bind::Types, bits: u8, references: bool) -> result::Resu
 }
 // Ordinary types only; member/initialization facts are checked separately.
 fn check_mode(model: bind::Types, bits: u8, references: bool) -> result::Result<BodyTypes, Diagnostic> {
-    match check_data(&model, bits, references) {
+    return check_with(model, bits, references, false);
+}
+fn check_with(model: bind::Types, bits: u8, references: bool, instances: bool) -> result::Result<BodyTypes, Diagnostic> {
+    match check_data(&model, bits, references, instances) {
         Err(e) => { return result::err(Diagnostic { phase: 5, code: e.code, position: bind::position(&model, e.at) }); },
         Ok(data) => { return result::ok(BodyTypes { model: model, data: data, bits: bits }); },
     };
@@ -1141,6 +1301,18 @@ pub fn analyze_reference_types(source: text::Source, bits: u8) -> result::Result
         Ok(model) => { return check_reference_types(model, bits); },
     };
 }
+// Typing with generic calls: solves each call's type arguments (F04 G3a).
+// The result is a typing view only; no ordinary entry accepts these calls yet.
+pub fn check_instances(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> { return check_with(model, bits, true, true); }
+pub fn analyze_instances(source: text::Source, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
+    match bind::analyze_reference_types(source) {
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(model) => { return check_instances(model, bits); },
+    };
+}
+pub fn instance_count(p: &BodyTypes) -> usize { return vec_len(&p.data.instances); }
+pub fn instance(p: &BodyTypes, i: usize) -> Instance { return vec_get_copy(&p.data.instances, i); }
+pub fn instance_argument(p: &BodyTypes, i: usize) -> usize { return vec_get_copy(&p.data.instance_arguments, i); }
 pub fn reference_boundary(p: &BodyTypes) -> Option<usize> {
     let mut i = 0usize;
     while i < bind::use_count(&p.model) {

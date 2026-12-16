@@ -33,7 +33,7 @@ class Runtime {
 }
 class Data {
     expressions: Vec<parser::Expression>, uses: Vec<TypeUse>, capabilities: Vec<Capability>, parameters: Vec<Parameter>, functions: Vec<Function>,
-    fields: Vec<usize>, annotations: Vec<Annotation>, tagged: Vec<Tagged>, tag_cases: Vec<TagCase>, result_feature_at: Option<usize>, runtime: Runtime
+    fields: Vec<usize>, annotations: Vec<Annotation>, type_arguments: Vec<usize>, tagged: Vec<Tagged>, tag_cases: Vec<TagCase>, result_feature_at: Option<usize>, runtime: Runtime
 }
 pub class Signatures { priv source: text::Source, priv ast: parser::Ast, priv data: Data }
 class Builder { data: Data, error: Failure }
@@ -242,6 +242,15 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
         while j < parser::external_count(ast) { if parser::external(ast, j).function == i { external = true; } j = j + 1; }
         if !push(&mut b.data.functions, Function { name: f.name, parameters: parser::Range { start: start, count: f.parameters.count },
             result_use: result_use, body: f.body, external: external }) { return fail(b, 2, 7, f.name.start); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < parser::type_argument_count(ast) {
+        let token = parser::type_argument(ast, i);
+        match resolve_use(&mut *b, source, ast, token, false, false) {
+            Some(id) => { if !push(&mut b.data.type_arguments, id) { return fail(b, 2, 7, token.start); } },
+            None => { return false; },
+        };
         i = i + 1;
     }
     i = 0;
@@ -568,10 +577,7 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
                 }); }, None => {},
             };
             // Generic definitions are checked with opaque parameter types (G2);
-            // explicit instantiation arrives with G3.
-            if parser::type_application_count(&ast) != 0 { return result::err(Diagnostic {
-                phase: 2, code: 10, position: text::position(&source, parser::type_application(&ast, 0).open.start)
-            }); }
+            // explicit `::<...>` arguments resolve as ordinary type uses (G3).
             match reference_boundary(&ast) {
                 Some(at) => { return result::err(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
             };
@@ -591,7 +597,7 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
             }); }
             let mut ast = ast;
             let mut b = Builder { data: Data { expressions: vec_new(), uses: vec_new(), capabilities: vec_new(),
-                parameters: vec_new(), functions: vec_new(), fields: vec_new(), annotations: vec_new(),
+                parameters: vec_new(), functions: vec_new(), fields: vec_new(), annotations: vec_new(), type_arguments: vec_new(),
                 tagged:vec_new(),tag_cases:vec_new(), result_feature_at: result_feature_at, runtime: Runtime {
                     syntax_expressions: 0, expressions: vec_new(), sources: vec_new(),
                     blocks: vec_new(), statements: vec_new(), links: vec_new(), initializers: vec_new(),
@@ -648,6 +654,10 @@ pub fn annotation_count(p: &Signatures) -> usize { return vec_len(&p.data.annota
 pub fn annotation(p: &Signatures, i: usize) -> Annotation { return vec_get_copy(&p.data.annotations, i); }
 pub fn concept_count(p: &Signatures) -> usize { return parser::concept_count(&p.ast); }
 pub fn type_parameter_at(p: &Signatures, token: lex::Token) -> Option<usize> { return parser::type_parameter_at(&p.source, &p.ast, token); }
+// The type use of each explicit `::<...>` argument, in parser order.
+pub fn type_argument_use(p: &Signatures, i: usize) -> usize { return vec_get_copy(&p.data.type_arguments, i); }
+pub fn type_application_count(p: &Signatures) -> usize { return parser::type_application_count(&p.ast); }
+pub fn type_application(p: &Signatures, i: usize) -> parser::TypeApplication { return parser::type_application(&p.ast, i); }
 pub fn type_parameter_count(p: &Signatures) -> usize { return parser::type_parameter_count(&p.ast); }
 pub fn type_parameter(p: &Signatures, i: usize) -> parser::TypeParameter { return parser::type_parameter(&p.ast, i); }
 pub fn function_type_parameters(p: &Signatures, f: usize) -> parser::Range { return parser::function(&p.ast, f).type_parameters; }

@@ -21,9 +21,10 @@ RULES = {
     (5, 13): {'E2008'}, (7, 5): {'E2009'}, (7, 8): {'E2009'}, (8, 1): {'E3001'},
     (9, 1): {'E3001'}, (9, 10): {'E0002'}, (9, 14): {'E3005'},
 }
-# Accepted by Stage 0: planning waits for instantiation (G3) and calls wait for
-# inference (G3); both are the explicit unsupported code.
-BOUNDARIES = {(10, 10), (3, 10)}
+# Accepted by Stage 0: planning waits for instantiation (G3b) and the ordinary
+# typed entry rejects generic calls until instances are checked (G3b); both
+# are the explicit unsupported code.
+BOUNDARIES = {(10, 10), (5, 10)}
 
 
 def require(ok, message):
