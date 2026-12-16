@@ -118,6 +118,13 @@ AGGREGATE_PROBES = (
      "pub fn peek(p: &mut P) -> &Q ensures borrows { return <- p.y; } { return &p.y; }\n"
      "pub fn twice(p: &mut P) { bump(p); set(&mut p.x, 3); }\n"
      "pub fn tick(c: &mut C) { c.n = c.n + 1; }\npub fn read(p: &P) -> i32 { return p.x; }\n"),
+    ("aggregate-write-domains", 2,
+     "type Q = { a: u8, b: i32 };\npub type P = { x: i32, y: Q };\n"
+     "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live, n: i32 };\n"
+     "pub fn only(p: &mut P, q: &mut Q) writes(q.b, p.y, p.x) { p.x = 1; p.y.a = 2; q.b = 3; }\n"
+     "pub fn none(p: &mut P) writes() { let v = p.x; }\npub fn whole(p: &mut P) writes(p) { p.x = 0; }\n"
+     "pub fn swap(p: &mut Pair, t: Ticket +Live) -> Ticket +Live writes(p.t)"
+     " ensures ownership { return <- p.t; p.t <- t; } { return replace(&mut p.t, t); }\n"),
     ("aggregate-private-concept-stays-v1", 1,
      "linear concept Live {}\nclass Ticket {}\npub fn f() -> i32 { return 1; }\n"),
     ("aggregate-capabilities", 2,
@@ -240,20 +247,19 @@ REFERENCE_CONTROLS = (
 )
 
 # Mutations of the exclusive-reference interface: borrow kinds follow the
-# returned reference, and `writes` is the §4.2 default domain exactly when a
-# parameter is `&mut` (Stage 0 has no `writes(...)` and no writable globals).
+# returned reference, and an omitted `writes(...)` is the §4.2 default
+# domain exactly when a parameter is `&mut` (Stage 0 has no writable globals).
 TICK_WRITES = '"params":["&mut root::main::C"],"reads":[],"ret":"void","visibility":"pub","writes":'
 YB_SIGNATURE = '"reads":[],"ret":"&mut i32","visibility":"pub","writes":[{"kind":"default"}]'
 EXCLUSIVE_CONTROLS = (
     ("excl-default-without-mut", '"ret":"i32","visibility":"pub","writes":[]}',
      '"ret":"i32","visibility":"pub","writes":[{"kind":"default"}]}', "semantic_mismatch"),
-    ("excl-empty-writes-with-mut", TICK_WRITES + '[{"kind":"default"}]', TICK_WRITES + '[]', "unsupported_feature"),
     ("excl-duplicate-default", TICK_WRITES + '[{"kind":"default"}]',
      TICK_WRITES + '[{"kind":"default"},{"kind":"default"}]', "malformed_format"),
     ("excl-default-extra-field", TICK_WRITES + '[{"kind":"default"}]',
      TICK_WRITES + '[{"kind":"default","param":0}]', "malformed_format"),
-    ("excl-explicit-write-domain", TICK_WRITES + '[{"kind":"default"}]',
-     TICK_WRITES + '[{"kind":"param","param":0}]', "unsupported_feature"),
+    ("excl-write-entry-without-path", TICK_WRITES + '[{"kind":"default"}]',
+     TICK_WRITES + '[{"kind":"param","param":0}]', "malformed_format"),
     ("excl-writes-not-array", TICK_WRITES + '[{"kind":"default"}]', TICK_WRITES + '{}', "malformed_format"),
     ("excl-shared-kind-for-mut-result", '{"kind":"exclusive","param":0', '{"kind":"shared","param":0',
      "semantic_mismatch"),
@@ -264,6 +270,33 @@ EXCLUSIVE_CONTROLS = (
      '"params":["&{x:i32,y:{a:u8,b:i32}}"],' + YB_SIGNATURE.replace('[{"kind":"default"}]', '[]'),
      "semantic_mismatch"),
     ("excl-mut-slice-param", '"params":["&mut i32","i32"]', '"params":["&mut [u8]","i32"]', "unsupported_feature"),
+)
+
+# Explicit `writes(...)` domains (#289): canonical sorted parameter paths,
+# no prefix-covered entry, field steps below `&mut` parameters only, and
+# every storage destination that does not keep its leaf in place covered.
+W0 = '{"kind":"param","param":0,"path":[{"i":0,"k":"field"}]}'
+W1 = '{"kind":"param","param":0,"path":[{"i":1,"k":"field"}]}'
+W2 = '{"kind":"param","param":1,"path":[{"i":1,"k":"field"}]}'
+W_ONLY = f'"writes":[{W0},{W1},{W2}]'
+W_WHOLE = '"writes":[{"kind":"param","param":0,"path":[]}]'
+W_SWAP = f'"writes":[{W0}]}}'
+W_NONE = '"name":"none","ownership":[],"params":["&mut {x:i32,y:{a:u8,b:i32}}"],"reads":[],"ret":"void","visibility":"pub","writes":[]'
+WRITE_EXPECTED = (W_ONLY, W_WHOLE, W_SWAP, W_NONE)
+WRITE_CONTROLS = (
+    ("write-unsorted", W_ONLY, f'"writes":[{W1},{W0},{W2}]', "malformed_format"),
+    ("write-duplicate", W_ONLY, f'"writes":[{W0},{W0},{W1},{W2}]', "malformed_format"),
+    ("write-redundant-prefix", W_WHOLE, W_WHOLE[:-1] + f',{W0}]', "malformed_format"),
+    ("write-default-mixed", W_WHOLE, '"writes":[{"kind":"default"},' + W_WHOLE[10:], "malformed_format"),
+    ("write-by-value-param", W_SWAP, '"writes":[{"kind":"param","param":1,"path":[]}]}', "semantic_mismatch"),
+    ("write-param-out-of-range", W_WHOLE, W_WHOLE.replace('"param":0', '"param":3'), "semantic_mismatch"),
+    ("write-path-out-of-range", W_WHOLE, W_WHOLE.replace('[]', '[{"i":2,"k":"field"}]'), "semantic_mismatch"),
+    ("write-through-scalar", W_WHOLE, W_WHOLE.replace('[]', '[{"i":0,"k":"field"},{"i":0,"k":"field"}]'),
+     "semantic_mismatch"),
+    ("write-uncovered-storage", W_SWAP, W_SWAP.replace('"i":0', '"i":1'), "semantic_mismatch"),
+    ("write-variant-step", W_WHOLE,
+     W_WHOLE.replace('[]', '[{"k":"variant","member":0,"payload":1,"tag":0,"value":0}]'), "unsupported_feature"),
+    ("write-bytes-domain", W_WHOLE, W_WHOLE.replace('"param",', '"bytes",'), "unsupported_feature"),
 )
 
 # Mutations of the capability interface: concept records, use-site
@@ -473,6 +506,7 @@ EMIT_DEP = (
     " invariant((self.tag == 0 && active(self.payload.b)) || (self.tag == 1 && active(self.payload.a))) }\n"
     "type U = union { a: i32, b: u32 };\npub fn g() -> i32 { return 1; }\n"
     "pub fn set(c: &mut C, v: i32) { c.v = v; }\n"
+    "pub fn setv(c: &mut C, v: i32) writes(c.v) { c.v = v; }\npub fn look(c: &mut C) writes() { }\n"
     "pub fn at(c: &C) -> &i32 ensures borrows { return <- c.v; } { return &c.v; }\n"
     "pub fn pick(a: &C, b: &mut C) -> &i32 ensures borrows { return <- b.v; } { return &b.v; }\n"
     "pub fn lit() -> &[u8] { return b\"hi\"; }\n"
@@ -540,6 +574,12 @@ FOREIGN_EMITS = (
     ("emit-foreign-multi-borrow", ROOT_DEP,
      "import root::dep as d;\npub fn f(a: &d::C, b: &mut d::C) -> i32 { return *d::pick(a, b); }\n",
      "unsupported_feature", MULTI_BORROW),
+    ("emit-foreign-call-writes", ROOT_DEP,
+     "import root::dep as d;\npub fn f(c: &mut d::C) writes(c.v) { d::setv(c, 1); d::look(c); }\n",
+     ['"name":"f","ownership":[],"params":["&mut root::dep::C"],"reads":[],"ret":"void",'
+      '"visibility":"pub","writes":[{"kind":"param","param":0,"path":[{"i":0,"k":"field"}]}]']),
+    ("emit-foreign-call-writes-outside", ROOT_DEP,
+     "import root::dep as d;\npub fn f(c: &mut d::C) writes() { d::setv(c, 1); }\n", "semantic_mismatch"),
     ("emit-foreign-absent", ROOT_DEP, "import root::dep as d;\npub fn f(x: d::Nope) -> i32 { return 1; }\n",
      "semantic_mismatch"),
     ("emit-foreign-private-field", ROOT_DEP, "import root::dep as d;\npub fn f(c: d::C) -> i32 { return c.w.x; }\n",
@@ -746,6 +786,9 @@ def accept(recorder, binary):
         if back.get("canonical_cappui") != payload["cappui"] or back.get("interface_sha256") != payload["interface_sha256"]:
             raise LexerFailure("outcome_mismatch", f"{name}: Stage 0 v2 round trip differs: {back}")
         aggregate[name] = (payload, context)
+    written = aggregate["aggregate-write-domains"][0]["cappui"]
+    if not all(written.count(part) == 1 for part in WRITE_EXPECTED):
+        raise LexerFailure("outcome_mismatch", f"aggregate-write-domains: expected canonical write domains: {written}")
     payload, context = aggregate["aggregate-records"]
     for name, old, new, category in V2_CONTROLS:
         if old is None:
@@ -774,6 +817,7 @@ def accept(recorder, binary):
         *((control, tagged) for control in TAG_CONTROLS),
         *((control, aggregate["aggregate-shared-references"]) for control in REFERENCE_CONTROLS),
         *((control, aggregate["aggregate-exclusive-references"]) for control in EXCLUSIVE_CONTROLS),
+        *((control, aggregate["aggregate-write-domains"]) for control in WRITE_CONTROLS),
         *((control, aggregate["aggregate-ownership"]) for control in OWNERSHIP_CONTROLS),
         *((control, aggregate["aggregate-variant-routes"]) for control in VARIANT_CONTROLS),
         *((control, aggregate["aggregate-destructors"]) for control in DESTRUCTOR_CONTROLS),
@@ -911,6 +955,7 @@ def accept(recorder, binary):
             "aggregate_probes": len(AGGREGATE_PROBES), "v2_controls": len(V2_CONTROLS),
             "class_controls": len(CLASS_CONTROLS), "tag_controls": len(TAG_CONTROLS),
             "reference_controls": len(REFERENCE_CONTROLS), "exclusive_controls": len(EXCLUSIVE_CONTROLS),
+            "write_controls": len(WRITE_CONTROLS),
             "capability_controls": len(CAPABILITY_CONTROLS), "ownership_controls": len(OWNERSHIP_CONTROLS),
             "variant_controls": len(VARIANT_CONTROLS), "trusted_probes": len(TRUSTED_PROBES),
             "destructor_controls": len(DESTRUCTOR_CONTROLS), "dependency_controls": len(DEP_CONTROLS),

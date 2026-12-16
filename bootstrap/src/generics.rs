@@ -282,6 +282,8 @@ pub fn signature(
         contract: Vec::new(),
         storage_params: function.storage_params.clone(),
         borrow_return: function.borrow_return.clone(),
+        writes: function.writes.clone(),
+        write_domain: function.write_domain.clone(),
         borrow_contract: function.borrow_contract.clone(),
         return_case: function.return_case.clone(),
         result: function.result.clone(),
