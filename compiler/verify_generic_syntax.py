@@ -1,0 +1,125 @@
+"""Check F0 generic syntax (F04 G1) against Stage 0; no generic typing or execution proof."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+
+from compiler import verify_scalar_reference as protocol
+from compiler.verify_lexer import COMPILER_MANIFEST, QUERY_BUILD, digest
+from compiler.verify_query_batch import vm_queries
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / 'compiler/fixtures/generics/syntax.json'
+IDS = [f'G1-{i:02d}' for i in range(1, 12)]
+# Stage 0 exits 2 for an unsupported feature and 1 for every other rejection.
+EXIT = {'E0002': 2}
+
+
+def require(ok, message):
+    if not ok:
+        raise protocol.ReferenceFailure('generic_syntax_mismatch', message)
+
+
+def fixtures():
+    data = protocol.decode(FIXTURES.read_text(encoding='utf-8'))
+    require(data.get('schema') == 1 and data.get('scope') == 'f0-generic-syntax', 'wrong generic syntax scope')
+    cases = data['cases']
+    require([c['id'] for c in cases] == IDS, 'missing generic syntax cases')
+    for c in cases:
+        s, f = c['stage0'], c['f0']
+        require(set(f) == {'code', 'line', 'column'}, f"{c['id']}: wrong F0 expectation shape")
+        if s['status'] == 'ok':
+            require(set(s) == {'status'} and f['code'] == 10, f"{c['id']}: an accepted program must be the F0 boundary")
+        else:
+            require(set(s) == {'status', 'code', 'line', 'column'} and (s['line'], s['column']) == (f['line'], f['column']),
+                    f"{c['id']}: F0 and Stage 0 positions must agree")
+    return cases
+
+
+def driver():
+    return ('import compiler::types as types;import compiler::resource_types as rt;import compiler::source as text;'
+            'type Output={plain:Option<types::Diagnostic>,resource:Option<rt::Diagnostic>};'
+            'fn main()->Output{let mut b=vec_new::<u8>();let mut o=Output{plain:None,resource:None};'
+            'if io_read_input(&mut b)!=0{return o;}let mut c=vec_new::<u8>();let mut i=0usize;'
+            'while i<vec_len(&b){match vec_try_push(&mut c,vec_get_copy(&b,i)){None=>{},Some(_)=>{return o;},};i=i+1;}'
+            'match text::from_bytes(b){Err(_)=>{},Ok(s)=>{match types::analyze(s,64){Err(e)=>{o.plain=Some(e);},Ok(_)=>{},};},};'
+            'match text::from_bytes(c){Err(_)=>{},Ok(s)=>{match rt::analyze(s){Err(e)=>{o.resource=Some(e);},Ok(_)=>{},};},};'
+            'return o;}')
+
+
+def check(case, output):
+    f = case['f0']
+    source = case['source'].encode()
+    line_start = 0
+    for _ in range(f['line'] - 1):
+        line_start = source.index(b'\n', line_start) + 1
+    position = dict(byte_offset=line_start + f['column'] - 1, line=f['line'], column=f['column'])
+
+    def diagnostic(phase):
+        return {'Some': dict(phase=0 if f['code'] == 3 else phase, code=f['code'], position=position)}
+    value = dict(plain=diagnostic(1), resource=diagnostic(2))
+    require(protocol.exact(protocol.decode(output), protocol.returned(value)), f"{case['id']}: wrong F0 generic diagnostic")
+
+
+def accept(recorder, compiler, cc, result):
+    result.update(status='incomplete', generic_syntax_verified=False, cases=[])
+    root = recorder.directory / 'generic-syntax'
+    root.mkdir()
+    standalone = root / 'standalone'
+    standalone.mkdir()
+    folder = root / 'driver'
+    folder.mkdir()
+    (folder / 'main.cappu').write_text(driver(), encoding='utf-8')
+    manifest = folder / 'cappu.toml'
+    manifest.write_text('[modules]\nmain="main.cappu"\n[dependencies]\ncompiler=' + json.dumps(COMPILER_MANIFEST.as_posix())
+                        + '\nstd=' + json.dumps((ROOT / 'stdlib/cappu.toml').as_posix()) + '\n', encoding='utf-8')
+    binary = folder / ('query.exe' if os.name == 'nt' else 'query')
+    recorder.run([compiler, 'build', manifest, '-o', binary, '--cc', cc, *QUERY_BUILD], kind='native_build_failure')
+    copied = standalone / binary.name
+    shutil.copy2(binary, copied)
+    checked = []
+    for case in fixtures():
+        source = root / (case['id'] + '.cappu')
+        source.write_bytes(case['source'].encode())
+        row = dict(id=case['id'], status='incomplete', source_sha256=digest(source))
+        result['cases'].append(row)
+        s = case['stage0']
+        if s['status'] == 'ok':
+            recorder.run([compiler, 'check', source], kind='decision_mismatch')
+        else:
+            out = recorder.run([compiler, 'check', source], expected=EXIT.get(s['code'], 1), kind='decision_mismatch')
+            require(f"{source.name}:{s['line']}:{s['column']}: error[{s['code']}]" in out,
+                    f"{case['id']}: Stage 0 did not report {s['code']} at {s['line']}:{s['column']}")
+        checked.append((case, source, row))
+    queries = [['--input', source, '--fuel', '50000000'] for _, source, _ in checked]
+    vm = vm_queries(recorder, compiler, manifest, standalone, queries)
+    for i, (case, source, row) in enumerate(checked):
+        check(case, vm[i])
+        check(case, recorder.run([copied, '--input', source, '--fuel', '50000000'], cwd=standalone,
+                                 env={**os.environ, 'PATH': ''}))
+        row['status'] = 'passed'
+    result.update(status='passed', generic_syntax_verified=True, generic_typing=False)
+
+
+def main(argv=None):
+    import verify
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--cappu', type=Path, required=True)
+    p.add_argument('--output', type=Path, required=True)
+    args = p.parse_args(argv)
+
+    def run(ctx):
+        compiler = args.cappu.resolve()
+        if not compiler.is_file():
+            raise verify.Failure('tool_missing', 'Stage 0 missing', incomplete=True)
+        ctx.report.update(compiler_sha256=digest(compiler), generic_syntax={})
+        accept(ctx.recorder, compiler, ctx.cc, ctx.report['generic_syntax'])
+    report = verify.run_gates(args.output.resolve(), gates=(verify.Gate('generic-syntax', run, tools=('cc',)),),
+                              complete_acceptance=False)
+    print('generic-syntax ' + report['status'] + ' (syntax boundary only)')
+    return {'passed': 0, 'failed': 1, 'incomplete': 2}[report['status']]
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

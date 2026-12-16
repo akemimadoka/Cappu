@@ -50,7 +50,7 @@ def parser_driver(cases):
                       'let mut bytes=vec_new::<u8>();let status=io_read_input(&mut bytes);if status!=0{return failure(255,0);}')
     text=re.sub(r'(parser::\w+_count\(&ast\)) < (\d+)',r'\1 > \2',text)
     specs={
-        'functions':('parser::Function','function','parser::Function{name:'+TOKEN+',parameters:'+RANGE+',result_type:None,body:0}'),
+        'functions':('parser::Function','function','parser::Function{name:'+TOKEN+',parameters:'+RANGE+',result_type:None,body:0,type_parameters:'+RANGE+'}'),
         'parameters':('parser::Parameter','parameter','parser::Parameter{name:'+TOKEN+',type_name:'+TOKEN+'}'),
         'blocks':('parser::Range','block',RANGE),
         'statements':('parser::Statement','statement','parser::Statement{kind:0,item:None,byte_offset:0,name:None,type_name:None,then_block:None,else_block:None}'),
@@ -133,7 +133,7 @@ def padding_rows(component):
         return {name:control.ZERO[accessor] for name,_,_,accessor in control.TABLES}
     token=dict(kind=0,start=0,end=0);span=dict(start=0,count=0);none={'None':True}
     if component=='parser':
-        return dict(functions=dict(name=token,parameters=span,result_type=none,body=0),
+        return dict(functions=dict(name=token,parameters=span,result_type=none,body=0,type_parameters=span),
                     parameters=dict(name=token,type_name=token),blocks=span,
                     statements=dict(kind=0,item=none,byte_offset=0,name=none,type_name=none,then_block=none,else_block=none),
                     expressions=none,links=0,
