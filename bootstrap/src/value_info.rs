@@ -31,6 +31,29 @@ pub(crate) struct ValueInfo {
 }
 
 impl ValueInfo {
+    /// Every reference this value holds: its own and, for a record holding
+    /// references (§3.3 item 1), those of its fields at any depth.
+    pub fn references(&self) -> Vec<&crate::borrow::Reference> {
+        let mut out: Vec<&crate::borrow::Reference> = self.reference.iter().collect();
+        if !matches!(self.ty, Ty::Record(_)) || !self.ty.contains_reference() {
+            return out;
+        }
+        match &self.content {
+            Content::Declared => {}
+            Content::Fields(fields) => {
+                for field in fields.values().flatten() {
+                    out.extend(field.references());
+                }
+            }
+            Content::Union { members, .. } => {
+                for member in members.values() {
+                    out.extend(member.references());
+                }
+            }
+            Content::Payload(inner) => out.extend(inner.references()),
+        }
+        out
+    }
     pub fn new(ty: Ty) -> Self {
         Self::with_origin(ty, None)
     }

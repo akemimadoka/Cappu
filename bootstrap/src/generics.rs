@@ -81,6 +81,7 @@ pub fn parameter(p: &GenericParam) -> Arc<RecordTy> {
         copyable: p.bound == Bound::Copy,
         droppable: !linear,
         has_linear: linear,
+        has_reference: false,
         depth: 1,
         // Only the existence of storage is used by the symbolic borrow checker.
         // This is not an assumed size/alignment, and never reaches codegen.

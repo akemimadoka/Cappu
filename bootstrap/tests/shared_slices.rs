@@ -279,7 +279,7 @@ fn shared_views_never_move_and_deferred_forms_are_reported() {
             "fn main() -> u32 { let v = zeros(1); let r = slice_get(vec_as_slice(&v), 0); return 0; }",
             "zero-storage element",
         ),
-        ("type Holder = { s: &[Item] }; fn main() -> u32 { return 0; }", "stored references"),
+        ("class Holder { pub s: &[Item] } fn main() -> u32 { return 0; }", "stored references"),
         (
             "fn make(v: &Vec<Item>) -> &[Item] { return vec_as_slice(v); } fn main() -> u32 { return 0; }",
             "explicit ensures borrows source",
