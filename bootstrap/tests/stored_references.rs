@@ -1,6 +1,6 @@
-//! Shared references stored in transparent records (§3.3 item 1): the
-//! record keeps every stored loan until its own last use and that of any
-//! reference copied out of it.
+//! References stored in transparent records (§3.3 item 1): the record
+//! keeps every stored loan until its own last use and that of any copy or
+//! reference taken out of it; exclusive fields hold their loans one by one.
 mod common;
 use cappu_bootstrap::{
     compile,
@@ -111,11 +111,87 @@ fn main() -> i32 {{
     }
 }
 
+const SPLIT: &str = "type P = { x: i32, y: i32 };
+type H = { l: &mut i32, r: &mut i32 };
+type S = { a: &mut [u32], n: u32 };
+fn set(q: &mut i32, v: i32) { *q = v; }
+fn push(v: &mut Vec<u32>, x: u32) { match vec_try_push(v, x) { Some(_) => {}, None => {} }; }";
+
+#[test]
+fn exclusive_fields_hold_their_loans_field_by_field() {
+    parity(
+        &format!(
+            "{SPLIT}
+fn main() -> i32 {{
+    let mut p = P {{ x: 1, y: 2 }};
+    let h = H {{ l: &mut p.x, r: &mut p.y }};
+    let l = h.l;
+    *l = 5;
+    let k = p.x;
+    set(h.r, 20);
+    let mut v = vec_new::<u32>();
+    push(&mut v, 4);
+    push(&mut v, 9);
+    let s = S {{ a: vec_as_mut_slice(&mut v), n: 1 }};
+    let a = s.a;
+    slice_swap(a, 0, 1);
+    return k + p.y + (vec_get_copy(&v, 0) as i32) + (s.n as i32);
+}}"
+        ),
+        Value::Integer(35, IntTy::I32),
+    );
+    for (body, code) in [
+        // Two exclusive fields over one place.
+        (
+            "let mut p = P { x: 1, y: 2 }; let h = H { l: &mut p.x, r: &mut p.x };",
+            "E3006",
+        ),
+        // The unmoved field still holds its loan while the record lives.
+        (
+            "let mut p = P { x: 1, y: 2 }; let h = H { l: &mut p.x, r: &mut p.y }; \
+          let k = p.x; set(h.r, 1);",
+            "E3006",
+        ),
+        // The moved-out reference keeps its loan; the other field too.
+        (
+            "let mut p = P { x: 1, y: 2 }; let h = H { l: &mut p.x, r: &mut p.y }; \
+          let l = h.l; let k = p.y; set(h.r, 1); *l = 2;",
+            "E3006",
+        ),
+        // The vector stays exclusively borrowed by the stored slice.
+        (
+            "let mut v = vec_new::<u32>(); let s = S { a: vec_as_mut_slice(&mut v), n: 1 }; \
+          push(&mut v, 5); let a = s.a;",
+            "E3006",
+        ),
+        // A record with exclusive fields is not Copy.
+        (
+            "let mut p = P { x: 1, y: 2 }; let h = H { l: &mut p.x, r: &mut p.y }; \
+          let g = h; let l = h.l;",
+            "E3001",
+        ),
+    ] {
+        rejects(
+            &format!("{SPLIT}\nfn main() {{ {body} }}"),
+            Category::InvalidProgram,
+            code,
+        );
+    }
+    // Writing through a stored exclusive reference in place needs a
+    // two-level place; move the reference out first.
+    rejects(
+        &format!("{SPLIT}\nfn main() {{ let mut p = P {{ x: 1, y: 2 }}; let h = H {{ l: &mut p.x, r: &mut p.y }}; *h.l = 5; }}"),
+        Category::Unsupported,
+        "E0002",
+    );
+}
+
 #[test]
 fn other_stored_reference_forms_remain_outside_the_slice() {
     for source in [
         "class C { pub a: &i32 }",
-        "type E = { a: &mut i32 };",
+        "class E { pub a: &mut i32 }",
+        "type N = { a: &&i32 };",
         "type U = union { a: &i32, b: i32 };",
         "type Box<T> = { v: T };\nfn main() { let x = 1; let b = Box::<One> { v: One { a: &x } }; }",
         "fn f(p: &P) -> One { return One { a: &p.x }; }",
