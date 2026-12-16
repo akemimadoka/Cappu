@@ -286,6 +286,8 @@ pub fn signature(
         writes: function.writes.clone(),
         write_domain: function.write_domain.clone(),
         borrow_contract: function.borrow_contract.clone(),
+        borrow_leaf_returns: function.borrow_leaf_returns.clone(),
+        borrow_leaves: function.borrow_leaves.clone(),
         return_case: function.return_case.clone(),
         result: function.result.clone(),
         body: None,

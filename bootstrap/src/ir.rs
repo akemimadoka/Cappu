@@ -67,6 +67,17 @@ impl CheckedProgram {
                     }
                 }
             }
+            for leaf in &function.borrow_leaves {
+                writeln!(
+                    out,
+                    "; borrows return{:?} <- param{} {:?}{}",
+                    leaf.output,
+                    leaf.param,
+                    leaf.path,
+                    if leaf.exclusive { " mut" } else { "" }
+                )
+                .unwrap();
+            }
             for leaf in &function.contract {
                 writeln!(
                     out,

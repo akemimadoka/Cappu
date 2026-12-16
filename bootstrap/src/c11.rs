@@ -279,6 +279,40 @@ impl Emitter<'_> {
                 ));
             }
         }
+        // Direct pointer leaves of a record result (D077); slice leaves keep
+        // their element range unaudited, like direct slice results.
+        for leaf in &function.borrow_leaves {
+            let mut leaf_ty = &function.result;
+            let mut returned = value.expect("record return value").to_string();
+            for index in &leaf.output {
+                let Ty::Record(record) = leaf_ty else {
+                    unreachable!()
+                };
+                write!(returned, ".f{index}").unwrap();
+                leaf_ty = &record.fields[*index].ty;
+            }
+            if !matches!(leaf_ty, Ty::SharedRef(_) | Ty::MutRef(_)) {
+                continue;
+            }
+            let param = &function.params[leaf.param];
+            let root = param.local;
+            let expected = if leaf.path.is_empty() {
+                format!("v{root}")
+            } else {
+                let (Ty::SharedRef(ty) | Ty::MutRef(ty)) = &param.ty else {
+                    unreachable!()
+                };
+                let (place, conditions) = self.project_path(format!("(*v{root})"), ty, &leaf.path);
+                debug_assert!(
+                    conditions.is_empty(),
+                    "borrow sources must be unconditional"
+                );
+                format!("&({place})")
+            };
+            self.line(format!(
+                "cp_require_reference(ctx, {returned}, {expected}, line, column);"
+            ));
+        }
         for param in &function.storage_params {
             let Ty::MutRef(inner) = &function.params[*param].ty else {
                 unreachable!()
