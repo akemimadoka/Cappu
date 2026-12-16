@@ -749,6 +749,7 @@ fn resolve_inner(
     }
     for function in &mut program.functions {
         crate::borrow::resolve(function, &program.module_lines)?;
+        crate::writes::resolve(function, &program.module_lines)?;
         if check_ownership {
             crate::ownership::resolve(function, &program.module_lines)?;
         }

@@ -30,6 +30,7 @@ mod trust;
 mod value_info;
 mod vector;
 mod visibility;
+mod writes;
 
 pub use coq::emit_coq;
 pub use coq_calls::{emit_agg_call_coq, emit_call_coq};
@@ -118,6 +119,7 @@ fn check_program(
         destructors = generics::monomorphize(&mut program)?;
         check::check(&mut program)?;
     }
+    writes::check(&program)?;
     let cleanup_locals = program
         .functions
         .iter()

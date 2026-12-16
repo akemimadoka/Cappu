@@ -1438,6 +1438,17 @@ struct Export {
     ret: Shape,
     borrows: Vec<Borrow>,
     ownership: Vec<Ownership>,
+    writes: Writes,
+}
+
+/// A J1 v2 `writes` list (§4.2). Without a `&mut` parameter there are no
+/// writes, so the default is kept only for functions with one.
+#[derive(PartialEq, Debug)]
+enum Writes {
+    Default,
+    /// Canonical `(param, field path)` entries: strictly increasing, none
+    /// covered by an earlier one; `[]` is no writes.
+    Paths(Vec<(usize, Vec<usize>)>),
 }
 
 /// Where the capabilities a leaf keeps go: a leaf of the result or a leaf
@@ -1872,41 +1883,165 @@ fn check_ownership(export: &Export, number: usize) -> Res<()> {
     Ok(())
 }
 
-impl Export {
-    /// Stage 0 has no `writes(...)` clause and no writable globals, so the
-    /// §4.2 default domain, all storage reachable from mutable arguments, is
-    /// empty exactly when no parameter is `&mut`; otherwise the record keeps
-    /// the default rather than a narrower set.
-    fn writes_default(&self) -> bool {
-        self.params.iter().any(|p| matches!(p, Shape::MutRef(_)))
+impl Writes {
+    /// The record of a declared domain, `None` when omitted. Stage 0 has no
+    /// writable globals, so the §4.2 default domain, all storage reachable
+    /// from mutable arguments, is empty exactly when no parameter is `&mut`.
+    fn of(domain: Option<&[crate::writes::Entry]>, params: &[Shape]) -> Self {
+        match domain {
+            Some(entries) => Self::Paths(entries.to_vec()),
+            None if params.iter().any(|p| matches!(p, Shape::MutRef(_))) => Self::Default,
+            None => Self::Paths(Vec::new()),
+        }
+    }
+
+    fn covers(&self, param: usize, path: &[PathStep]) -> bool {
+        match self {
+            Self::Default => true,
+            Self::Paths(entries) => entries.iter().any(|(p, prefix)| {
+                *p == param
+                    && prefix.len() <= path.len()
+                    && prefix
+                        .iter()
+                        .zip(path)
+                        .all(|(i, step)| *step == PathStep::Field(*i))
+            }),
+        }
     }
 }
 
-/// The `writes` forms of J1 v2 (§4.2): no writes, or the default domain.
-fn read_writes(json: &Json, number: usize) -> Res<bool> {
+fn put_writes(out: &mut Vec<u8>, writes: &Writes) {
+    match writes {
+        Writes::Default => out.extend_from_slice(b"[{\"kind\":\"default\"}]"),
+        Writes::Paths(entries) => {
+            out.push(b'[');
+            for (i, (param, path)) in entries.iter().enumerate() {
+                if i > 0 {
+                    out.push(b',');
+                }
+                out.extend_from_slice(
+                    format!("{{\"kind\":\"param\",\"param\":{param},\"path\":").as_bytes(),
+                );
+                put_path(out, &field_path(path));
+                out.push(b'}');
+            }
+            out.push(b']');
+        }
+    }
+}
+
+/// The form of a J1 v2 `writes` list (§4.2): no writes, the default
+/// domain alone, or canonical parameter path entries. Meaning is checked
+/// by [`check_writes`].
+fn read_writes(json: &Json, number: usize) -> Res<Writes> {
     let Json::Arr(items) = json else {
         return malformed(format!("line {number}: 'writes' must be an array"));
     };
-    let kind = |item: &Json| field(item, "kind").and_then(string).map(<[u8]>::to_vec);
-    let kinds = items.iter().map(kind).collect::<Option<Vec<_>>>();
-    let Some(kinds) = kinds else {
-        return malformed(format!("line {number}: invalid 'writes' entry"));
-    };
-    if !kinds.iter().any(|kind| kind == b"default") {
-        return if kinds.is_empty() {
-            Ok(false)
-        } else {
-            unsupported(format!(
-                "line {number}: explicit write domains are not yet supported by Stage 0"
-            ))
-        };
+    let mut entries: Vec<(usize, Vec<usize>)> = Vec::new();
+    for item in items {
+        match field(item, "kind").and_then(string) {
+            Some(b"default") => {
+                return match &items[..] {
+                    [item] if fields(item, &["kind"]).is_some() => Ok(Writes::Default),
+                    _ => malformed(format!(
+                        "line {number}: the default write domain must be the only 'writes' entry, with no other field"
+                    )),
+                }
+            }
+            Some(b"param") => {
+                let Some([_, param, path]) = fields(item, &["kind", "param", "path"])
+                    .and_then(|values| <[&Json; 3]>::try_from(values).ok())
+                else {
+                    return malformed(format!("line {number}: invalid 'writes' entry"));
+                };
+                let Some(param) = int(param) else {
+                    return malformed(format!("line {number}: invalid 'writes' entry"));
+                };
+                let mut fields = Vec::new();
+                for step in read_path(path, number)? {
+                    let PathStep::Field(i) = step else {
+                        return unsupported(format!(
+                            "line {number}: write domains through variant steps are not supported by Stage 0"
+                        ));
+                    };
+                    fields.push(i);
+                }
+                let entry = (param, fields);
+                if let Some(last) = entries.last() {
+                    if *last >= entry {
+                        return malformed(format!(
+                            "line {number}: 'writes' entries not strictly sorted"
+                        ));
+                    }
+                    if last.0 == entry.0 && entry.1.starts_with(&last.1) {
+                        return malformed(format!(
+                            "line {number}: a 'writes' entry is covered by an earlier one"
+                        ));
+                    }
+                }
+                entries.push(entry);
+            }
+            Some(_) => {
+                return unsupported(format!(
+                    "line {number}: byte, global and handle write domains are not supported by Stage 0"
+                ))
+            }
+            None => return malformed(format!("line {number}: invalid 'writes' entry")),
+        }
     }
-    match &items[..] {
-        [item] if fields(item, &["kind"]).is_some() => Ok(true),
-        _ => malformed(format!(
-            "line {number}: the default write domain must be the only 'writes' entry, with no other field"
-        )),
+    Ok(Writes::Paths(entries))
+}
+
+/// The meaning of a `writes` list against the signature and the
+/// ownership summary: entries name fields below `&mut` parameters, and
+/// every storage destination that does not keep its leaf in place is
+/// covered.
+fn check_writes(export: &Export, number: usize) -> Res<()> {
+    let wrong = |message: &str| semantic(format!("line {number}: {message}"));
+    match &export.writes {
+        Writes::Default => {
+            if !export.params.iter().any(|p| matches!(p, Shape::MutRef(_))) {
+                return wrong("the default write domain is empty without a '&mut' parameter");
+            }
+        }
+        Writes::Paths(entries) => {
+            for (param, path) in entries {
+                let Some(Shape::MutRef(at)) = export.params.get(*param) else {
+                    return wrong("a write domain must name a '&mut' parameter");
+                };
+                let mut at: &Shape = at;
+                for index in path {
+                    while let Shape::Capped(inner, _) = at {
+                        at = inner;
+                    }
+                    let next = match at {
+                        Shape::Record { union: true, .. } => {
+                            return unsupported(format!(
+                                "line {number}: write domains into unions are not supported"
+                            ))
+                        }
+                        Shape::Record { fields, .. } => fields.get(*index).map(|(_, t)| t),
+                        Shape::Class(class) => class.fields.get(*index).map(|(_, t, _)| t),
+                        _ => None,
+                    };
+                    let Some(next) = next else {
+                        return wrong("a write domain path does not select a field");
+                    };
+                    at = next;
+                }
+            }
+        }
     }
+    for entry in &export.ownership {
+        if let Some(Dest::Storage { param, path }) = &entry.dest {
+            let in_place =
+                entry.param == *param && entry.path == *path && entry.consumed.is_empty();
+            if !in_place && !export.writes.covers(*param, path) {
+                return wrong("a storage destination is outside the write domain");
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A source of a returned reference: static bytes, or a field path below a
@@ -2129,7 +2264,7 @@ impl Interface {
             || self.exports.iter().any(|e| {
                 !e.borrows.is_empty()
                     || !e.ownership.is_empty()
-                    || e.writes_default()
+                    || e.writes != Writes::Paths(Vec::new())
                     || !e.ret.droppable()
                     || e.params.iter().any(|p| !p.droppable())
                     || e.ret.is_reference()
@@ -2199,11 +2334,9 @@ impl Interface {
             }
             out.extend_from_slice(b"],\"reads\":[],\"ret\":");
             put_str(&mut out, &export.ret.text());
-            out.extend_from_slice(if export.writes_default() {
-                &b",\"visibility\":\"pub\",\"writes\":[{\"kind\":\"default\"}]}\n"[..]
-            } else {
-                &b",\"visibility\":\"pub\",\"writes\":[]}\n"[..]
-            });
+            out.extend_from_slice(b",\"visibility\":\"pub\",\"writes\":");
+            put_writes(&mut out, &export.writes);
+            out.extend_from_slice(b"}\n");
         }
         out
     }
@@ -2551,9 +2684,9 @@ fn read_type(line: &[u8], number: usize, previous: Option<&RawType>) -> Res<RawT
                 }
                 _ => return malformed(format!("line {number}: invalid destructor dependencies")),
             }
-            if !read_writes(writes, number)? {
+            if read_writes(writes, number)? != Writes::Default {
                 return unsupported(format!(
-                    "line {number}: destructor write domains narrower than the default are not yet supported"
+                    "line {number}: destructor write domains other than the default are not yet supported"
                 ));
             }
             true
@@ -3026,11 +3159,11 @@ fn read_export(
         empty_summary(ownership, number, "ownership")?;
         Vec::new()
     };
-    let writes_default = if format == 2 {
-        read_writes(writes, number)?
+    let writes = if format == 2 {
+        Some(read_writes(writes, number)?)
     } else {
         empty_summary(writes, number, "writes")?;
-        false
+        None
     };
     // v1 keeps its frozen classification: any non-scalar type is unsupported.
     let (params, ret) = if format == 2 {
@@ -3057,20 +3190,14 @@ fn read_export(
         name: name.to_vec(),
         params,
         ret,
+        writes: writes.unwrap_or(Writes::Paths(Vec::new())),
         borrows,
         ownership,
     };
     check_borrows(&export, number)?;
     check_ownership(&export, number)?;
-    match (writes_default, export.writes_default()) {
-        (true, false) => semantic(format!(
-            "line {number}: the default write domain is empty without a '&mut' parameter"
-        )),
-        (false, true) => unsupported(format!(
-            "line {number}: write domains narrower than the default are not yet supported by Stage 0"
-        )),
-        _ => Ok(export),
-    }
+    check_writes(&export, number)?;
+    Ok(export)
 }
 
 // ---------- The production check record ----------
@@ -3815,6 +3942,25 @@ fn stub_source(dependency: &Interface) -> crate::project::Stub {
                 }
                 _ => return None,
             };
+            // An explicit domain is restated; `writes()` only matters with a
+            // `&mut` parameter, where omitting it means the default.
+            let writes = match &export.writes {
+                Writes::Default => String::new(),
+                Writes::Paths(entries)
+                    if entries.is_empty()
+                        && !export.params.iter().any(|p| matches!(p, Shape::MutRef(_))) =>
+                {
+                    String::new()
+                }
+                Writes::Paths(entries) => {
+                    let mut named_entries = Vec::new();
+                    for (param, path) in entries {
+                        let path = named(export.params.get(*param)?, &field_path(path))?;
+                        named_entries.push(format!("p{param}{path}"));
+                    }
+                    format!(" writes({})", named_entries.join(", "))
+                }
+            };
             let mut clauses = String::new();
             for entry in &export.ownership {
                 let shape = export.params.get(entry.param)?;
@@ -3874,7 +4020,7 @@ fn stub_source(dependency: &Interface) -> crate::project::Stub {
                 _ => format!(" -> {}", ty(&export.ret, module, &mut aliases, &mut next)?),
             };
             Some(format!(
-                "pub fn {name}({}){ret}{ensures} {{ while true {{ }} }}\n",
+                "pub fn {name}({}){ret}{writes}{ensures} {{ while true {{ }} }}\n",
                 params.join(", ")
             ))
         })();
@@ -4064,7 +4210,7 @@ fn emit(bundle: &Bundle, dependencies: &[Interface]) -> Res<Vec<u8>> {
             ));
         }
         let signature = (|| {
-            Some(Export {
+            let mut export = Export {
                 name: name.as_bytes().to_vec(),
                 params: function
                     .params
@@ -4156,7 +4302,10 @@ fn emit(bundle: &Bundle, dependencies: &[Interface]) -> Res<Vec<u8>> {
                     entries.sort_by(|a, b| (a.param, &a.path).cmp(&(b.param, &b.path)));
                     entries
                 },
-            })
+                writes: Writes::Default,
+            };
+            export.writes = Writes::of(function.write_domain.as_deref(), &export.params);
+            Some(export)
         })();
         if let Some(record) = stated {
             if signature.as_ref() != Some(record) {
@@ -4261,26 +4410,58 @@ mod tests {
     use super::*;
 
     #[test]
-    fn writes_are_empty_or_the_default_domain() {
+    fn writes_are_empty_the_default_or_canonical_paths() {
         let read = |text: &[u8]| read_writes(&parse_json(text).unwrap(), 3);
-        assert!(!read(b"[]").unwrap());
-        assert!(read(br#"[{"kind":"default"}]"#).unwrap());
+        let entry = |param: usize, path: &str| {
+            format!(r#"{{"kind":"param","param":{param},"path":[{path}]}}"#)
+        };
+        let a = entry(0, r#"{"i":1,"k":"field"}"#);
+        let b = entry(0, r#"{"i":1,"k":"field"},{"i":0,"k":"field"}"#);
+        let c = entry(1, "");
+        assert_eq!(read(b"[]").unwrap(), Writes::Paths(Vec::new()));
+        assert_eq!(read(br#"[{"kind":"default"}]"#).unwrap(), Writes::Default);
+        assert_eq!(
+            read(format!("[{},{c}]", entry(0, "")).as_bytes()).unwrap(),
+            Writes::Paths(vec![(0, vec![]), (1, vec![])])
+        );
+        assert_eq!(
+            read(format!("[{a},{c}]").as_bytes()).unwrap(),
+            Writes::Paths(vec![(0, vec![1]), (1, vec![])])
+        );
+        let variant = entry(
+            0,
+            r#"{"k":"variant","member":0,"payload":1,"tag":0,"value":0}"#,
+        );
         for (text, kind) in [
             (
-                &br#"[{"kind":"default"},{"kind":"default"}]"#[..],
+                br#"[{"kind":"default"},{"kind":"default"}]"#.to_vec(),
                 Rejection::Malformed,
             ),
-            (br#"[{"kind":"default","param":0}]"#, Rejection::Malformed),
             (
-                br#"[{"kind":"param","param":0},{"kind":"default"}]"#,
+                br#"[{"kind":"default","param":0}]"#.to_vec(),
                 Rejection::Malformed,
             ),
-            (br#"[{"param":0}]"#, Rejection::Malformed),
-            (br#"{}"#, Rejection::Malformed),
-            (br#"[{"kind":"param","param":0}]"#, Rejection::Unsupported),
+            (
+                format!(r#"[{a},{{"kind":"default"}}]"#).into_bytes(),
+                Rejection::Malformed,
+            ),
+            (
+                br#"[{"kind":"param","param":0}]"#.to_vec(),
+                Rejection::Malformed,
+            ),
+            (br#"[{"param":0}]"#.to_vec(), Rejection::Malformed),
+            (br#"{}"#.to_vec(), Rejection::Malformed),
+            (format!("[{c},{a}]").into_bytes(), Rejection::Malformed),
+            (format!("[{a},{a}]").into_bytes(), Rejection::Malformed),
+            (format!("[{a},{b}]").into_bytes(), Rejection::Malformed),
+            (format!("[{variant}]").into_bytes(), Rejection::Unsupported),
+            (
+                br#"[{"kind":"bytes","param":0,"path":[]}]"#.to_vec(),
+                Rejection::Unsupported,
+            ),
         ] {
-            let failure = read(text).unwrap_err();
-            assert_eq!(failure.kind, kind, "{}", String::from_utf8_lossy(text));
+            let failure = read(&text).unwrap_err();
+            assert_eq!(failure.kind, kind, "{}", String::from_utf8_lossy(&text));
         }
     }
 

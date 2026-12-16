@@ -544,6 +544,10 @@ pub struct Function {
     pub storage_params: BTreeSet<usize>,
     pub borrow_return: Option<crate::ownership::NamedPath>,
     pub borrow_contract: Option<crate::borrow::ReturnSource>,
+    /// A declared `writes(...)` upper bound (§4.2); `None` is the default.
+    pub writes: Option<Vec<crate::ownership::NamedPath>>,
+    /// The resolved canonical domain of `writes`, see [`crate::writes`].
+    pub write_domain: Option<Vec<crate::writes::Entry>>,
     pub return_case: Option<String>,
     pub result: Ty,
     pub body: Option<Block>,
@@ -1554,6 +1558,32 @@ impl Parser {
             segments,
             span,
         })
+    }
+    /// `writes(p.a, q)` or `writes()`; the keyword is already taken.
+    fn write_domain(&mut self) -> Result<Vec<crate::ownership::NamedPath>, Diagnostic> {
+        self.expect("(")?;
+        let mut paths = Vec::new();
+        while !self.take(")") {
+            if self.is("bytes") {
+                return Err(Diagnostic::unsupported(
+                    self.token().span,
+                    "backing byte write domains are not implemented",
+                ));
+            }
+            let path = self.ownership_path(false)?;
+            if path.segments.iter().any(|segment| segment == "Some") {
+                return Err(Diagnostic::unsupported(
+                    path.span,
+                    "write domains through Option payloads are not implemented",
+                ));
+            }
+            paths.push(path);
+            if !self.take(",") {
+                self.expect(")")?;
+                break;
+            }
+        }
+        Ok(paths)
     }
     fn ownership_summary(&mut self) -> Result<Option<Vec<crate::ownership::Clause>>, Diagnostic> {
         if !self.take("ownership") {
@@ -3162,6 +3192,8 @@ impl Parser {
                         storage_params: BTreeSet::new(),
                         borrow_return: None,
                         borrow_contract: None,
+                        writes: None,
+                        write_domain: None,
                         return_case: None,
                         result: Ty::Unit,
                         body: Some(parsed.body),
@@ -3236,7 +3268,18 @@ impl Parser {
             let mut ownership = None;
             let mut borrow_return = None;
             let mut return_case = None;
-            while self.take("ensures") {
+            let mut writes = None;
+            loop {
+                if self.take("writes") {
+                    if writes.is_some() {
+                        return Err(Diagnostic::error("E2019", span, "duplicate write domain"));
+                    }
+                    writes = Some(self.write_domain()?);
+                    continue;
+                }
+                if !self.take("ensures") {
+                    break;
+                }
                 if self.is("ownership") {
                     if ownership.is_some() {
                         return Err(Diagnostic::error(
@@ -3288,9 +3331,7 @@ impl Parser {
                     ));
                 }
             }
-            if ["where", "ensures", "reads", "writes", "effects"]
-                .contains(&self.token().text.as_str())
-            {
+            if ["where", "reads", "effects"].contains(&self.token().text.as_str()) {
                 return Err(Diagnostic::unsupported(
                     self.token().span,
                     "contracts and effect annotations are not implemented in M0",
@@ -3324,6 +3365,8 @@ impl Parser {
                 storage_params: BTreeSet::new(),
                 borrow_return,
                 borrow_contract: None,
+                writes,
+                write_domain: None,
                 return_case,
                 result,
                 body,
