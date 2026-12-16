@@ -39,7 +39,7 @@ pub class Input {
     priv local_places: Vec<Option<usize>>, priv anchors: Vec<storage::Boundary>,
     priv source_places:Vec<SourcePlace>, priv source_paths:Vec<usize>,
     priv matches:Vec<MatchInput>, priv arms:Vec<ArmInput>, priv cases:Vec<CaseInput>, priv arm_links:Vec<usize>,
-    priv results:bool, priv copyable:Vec<bool>,
+    priv results:bool, priv copyable:Vec<bool>, priv references:Vec<bool>,
     priv inflight:Vec<storage::Inflight>, priv inflight_returns:Vec<InflightReturn>, priv inflight_live:Vec<InflightLive>
 }
 pub type Failure = { code: u8, at: usize };
@@ -52,7 +52,7 @@ fn empty() -> Input {
         paths: vec_new(), values: vec_new(),
         local_places: vec_new(), anchors: vec_new(),
         source_places:vec_new(),source_paths:vec_new(),
-        matches:vec_new(),arms:vec_new(),cases:vec_new(),arm_links:vec_new(),results:false,copyable:vec_new(),
+        matches:vec_new(),arms:vec_new(),cases:vec_new(),arm_links:vec_new(),results:false,copyable:vec_new(),references:vec_new(),
         inflight:vec_new(),inflight_returns:vec_new(),inflight_live:vec_new() };
 }
 fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
@@ -144,15 +144,26 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
     // planner decides which match positions it can execute.
     let mut data = empty(); let mut i = 0usize;
     match checked::result_feature_at(p){Some(_)=>{data.results=true;},None=>{},};
-    while i < checked::type_count(p) { if !push(&mut data.copyable, checked::type_info(p, i).copyable) { return allocation(); } i = i + 1; }
+    while i < checked::type_count(p) { let t = checked::type_info(p, i);
+        if !push(&mut data.copyable, t.copyable) || !push(&mut data.references, t.kind == 4 || t.kind == 5) { return allocation(); } i = i + 1; }
     i = 0;
+    // The planner shares the typed Node vocabulary, where kind 16 is a builtin
+    // target. A dereference becomes an empty projection of its descriptor (a
+    // synthetic projection ID past the real ones), and a borrow argument
+    // becomes unary operator 4 (shared) / 5 (exclusive) whose operand only
+    // names storage and is never evaluated.
     while i < checked::value_count(p) {
-        if !push(&mut data.nodes, checked::node(p, i)) || !push(&mut data.values, checked::value(p, i).place)
+        let mut n = checked::node(p, i);
+        if n.kind == 16 { n.kind = 9; n.index = checked::value_count(p) + i; }
+        else if n.kind == 17 || n.kind == 18 { n.operator = n.kind - 13; n.kind = 10; }
+        if !push(&mut data.nodes, n) || !push(&mut data.values, checked::value(p, i).place)
             || !push(&mut data.projections, blank()) { return allocation(); } i = i + 1;
     }
     i = 0;
+    while i < checked::value_count(p) { if !push(&mut data.projections, blank()) { return allocation(); } i = i + 1; }
+    i = 0;
     while i < checked::value_count(p) {
-        let n = checked::node(p, i);
+        let n = vec_get_copy(&data.nodes, i);
         if n.kind == 9 {
             let mut place = 0usize; let mut base = 0usize;
             match checked::value(p, i).place { Some(x) => { place = x; }, None => { return result::err(Failure { code: 9, at: n.start }); }, };
@@ -244,3 +255,5 @@ pub fn inflight_return(p:&Input,i:usize) -> InflightReturn{return vec_get_copy(&
 pub fn inflight_live(p:&Input,i:usize) -> InflightLive{return vec_get_copy(&p.inflight_live,i);}
 // Whether values of a type are Copy; unknown types (and from_moves input) are not.
 pub fn copyable(p:&Input,t:usize) -> bool{if t >= vec_len(&p.copyable) { return false; } return vec_get_copy(&p.copyable,t);}
+// Whether a type is a reference descriptor (checked inputs only).
+pub fn reference(p:&Input,t:usize) -> bool{if t >= vec_len(&p.references) { return false; } return vec_get_copy(&p.references,t);}

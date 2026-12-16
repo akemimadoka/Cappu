@@ -1,6 +1,6 @@
 # F0 引用实现前的调用期参考先验
 
-状态：已冻结 Stage 0 参考行为，接通 F0 直接引用参数的语法 / 签名、显式完整类型身份及普通函数体类型；已单独检查引用实参间的调用期访问冲突。完整借用检查、引用执行及借用匹配尚未接通。
+状态：已冻结 Stage 0 参考行为，接通 F0 直接引用参数的语法 / 签名、显式完整类型身份及普通函数体类型；已单独检查引用实参间的调用期访问冲突；直接引用参数程序已经[接入 Prepared / Checked 并由 F0 执行](f0-reference-execution.md)。局部引用存活、视图及借用匹配尚未接通。
 本单元沿用 [D018 / D019](../design-discussions.md#d018) 和
 [Stage 0 引用子集](../bootstrap/references.md)，不新增语言裁决。
 
@@ -269,7 +269,7 @@ Paths 允许借用 `let mut` 的自有存储或沿独占引用重借用。不可
 [执行专项](../../compiler/verify_reference_execution.py) 与调用期专项使用同一检查器：
 Stage 0 解释执行与实际编译的 C11 本机程序（空 PATH 副本）分别对照先验，陷入用例要求两端以退出码 3 和相同位置报告；
 拒绝用例检查 `check` / `build` 的诊断代码及无产物。专项接入资源流验收，结果保持 `mode=reference-only`、
-`f0_references_verified=false`。F0 的 Prepared / Checked 引用执行（A4c-R）及视图静态检查接通后，B9 / B10 用同一组先验做差分。
+`f0_references_verified=false`。C5100–C5113 的 F0 执行差分见[引用程序接入 Prepared / Checked](f0-reference-execution.md)；视图（B10）待 F0 视图静态检查接通后用同一组先验差分。
 
 ```text
 python -m compiler.verify_reference_execution --cappu <stage0-cappu> --output build/verification/reference-execution
