@@ -1,0 +1,57 @@
+"""The generic syntax observer must reject wrong phases, codes and positions."""
+import copy
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+from compiler import verify_generic_syntax as v
+
+
+class GenericSyntax(unittest.TestCase):
+    def raw(self, case):
+        f = case['f0']
+        source = case['source'].encode()
+        start = 0
+        for _ in range(f['line'] - 1):
+            start = source.index(b'\n', start) + 1
+        position = dict(byte_offset=start + f['column'] - 1, line=f['line'], column=f['column'])
+        return v.protocol.returned({entry: {'Some': dict(phase=0 if f['code'] == 3 else phase, code=f['code'],
+                                                         position=position)}
+                                    for entry, phase in (('plain', 1), ('resource', 2))})
+
+    def test_diagnostics(self):
+        for case in v.fixtures():
+            raw = self.raw(case)
+            v.check(case, json.dumps(raw))
+            for entry in ('plain', 'resource'):
+                for field in ('phase', 'code', 'byte_offset'):
+                    corrupt = copy.deepcopy(raw)
+                    row = corrupt['value'][entry]['Some']
+                    (row['position'] if field == 'byte_offset' else row)[field] += 1
+                    with self.assertRaises(ValueError):
+                        v.check(case, json.dumps(corrupt))
+                corrupt = copy.deepcopy(raw)
+                corrupt['value'][entry] = {'None': True}
+                with self.assertRaises(ValueError):
+                    v.check(case, json.dumps(corrupt))
+
+    def test_fixture_shape(self):
+        cases = v.fixtures()
+        self.assertTrue(any(c['stage0']['status'] == 'ok' for c in cases))
+        self.assertTrue({'E1001', 'E0002', 'E2012', 'E0001'} <= {c['stage0'].get('code') for c in cases})
+
+    def test_unexecuted_check_stays_incomplete(self):
+        def stop(*args, **kwargs):
+            raise RuntimeError('stopped')
+        with tempfile.TemporaryDirectory() as folder:
+            result = {}
+            with self.assertRaises(RuntimeError):
+                v.accept(SimpleNamespace(directory=Path(folder), run=stop), Path('missing'), 'missing', result)
+            self.assertEqual(result['status'], 'incomplete')
+            self.assertIs(result['generic_syntax_verified'], False)
+
+
+if __name__ == '__main__':
+    unittest.main()

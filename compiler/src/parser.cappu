@@ -4,7 +4,17 @@ import std::result as result;
 
 pub type Range = { start: usize, count: usize };
 pub type Parameter = { name: lex::Token, type_name: lex::Token };
-pub type Function = { name: lex::Token, parameters: Range, result_type: Option<lex::Token>, body: usize };
+pub type Function = {
+    name: lex::Token, parameters: Range, result_type: Option<lex::Token>, body: usize, type_parameters: Range
+};
+// `fn f<T, U: Copy, V: allow drop>`. bound: 0=none, 1=Copy, 2=allow drop,
+// 3=any other bound (kept for the unsupported-feature diagnostic at its token).
+pub type TypeParameter = { name: lex::Token, bound: u8, bound_token: Option<lex::Token> };
+// `callee::<A, B>(...)`: callee is the name token, arguments index type_arguments.
+pub type TypeApplication = { callee: lex::Token, open: lex::Token, arguments: Range };
+// The first generic-syntax problem: 1=duplicate type parameter, 10=unsupported,
+// 12=explicit type argument count mismatch. Callers attach their own phase.
+pub type GenericBoundary = { code: u8, byte_offset: usize };
 // Declaration kinds: 1=struct, 2=class, 3=union. Parsing establishes no active-member facts.
 // `copy` is a class's Copy declaration keyword (§2.3), at most one per class.
 // F0 classes have no type parameters, so a `where` condition is never valid.
@@ -111,6 +121,7 @@ pub class Ast {
     priv matches: Vec<MatchExpression>, priv match_arms: Vec<MatchArm>, priv match_links: Vec<usize>, priv block_results: Vec<BlockResult>,
     priv destructors: Vec<Destructor>,
     priv reference_types: Vec<ReferenceType>,
+    priv type_parameters: Vec<TypeParameter>, priv type_applications: Vec<TypeApplication>, priv type_arguments: Vec<lex::Token>,
     priv resources: bool, priv resource_start: usize
 }
 type MatchSite = { token: usize, end: usize, ready: bool, used: bool };
@@ -569,6 +580,10 @@ fn expression_until(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens,
                     },
                     None => { return None; },
                 };
+                if identifier(source, token) && symbol(source, peek(tokens, p.at + 1), 58)
+                    && symbol(source, peek(tokens, p.at + 2), 58) && symbol(source, peek(tokens, p.at + 3), 60) {
+                    if !parse_type_application(&mut *p, source, tokens, token) { return None; }
+                }
                 want_value = false;
             }
         } else if symbol(source, token, 46) {
@@ -950,6 +965,61 @@ fn prepare_matches(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens) -> bo
     }return true;
 }
 
+// `<T, U: Copy, V: allow drop>`; at least one parameter. Names and bounds are
+// validated by generic_boundary, not here.
+fn parse_type_parameters(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Option<Range> {
+    p.at = p.at + 1;
+    let start = vec_len(&p.ast.type_parameters);
+    let mut done = false;
+    while !done {
+        let name = peek(tokens, p.at);
+        if !identifier(source, name) { let _ = fail(p, 3, name.start); return None; }
+        p.at = p.at + 1;
+        let mut bound = 0u8; let mut bound_token: Option<lex::Token> = None;
+        if symbol(source, peek(tokens, p.at), 58) {
+            p.at = p.at + 1;
+            let word = peek(tokens, p.at);
+            if word.kind != 1 { let _ = fail(p, 3, word.start); return None; }
+            p.at = p.at + 1; bound_token = Some(word); bound = 3;
+            if spelled(source, word, 67, 111, 112, 121, 0, 4) { bound = 1; }
+            else if spelled(source, word, 97, 108, 108, 111, 119, 5) {
+                let second = peek(tokens, p.at);
+                if !spelled(source, second, 100, 114, 111, 112, 0, 4) { let _ = fail(p, 3, second.start); return None; }
+                p.at = p.at + 1; bound = 2;
+            }
+        }
+        if !push(&mut p.ast.type_parameters, TypeParameter { name: name, bound: bound, bound_token: bound_token }) {
+            let _ = fail(p, 5, name.start); return None;
+        }
+        if symbol(source, peek(tokens, p.at), 44) { p.at = p.at + 1; } else { done = true; }
+    }
+    if !take_symbol(&mut *p, source, tokens, 62) { return None; }
+    return Some(Range { start: start, count: vec_len(&p.ast.type_parameters) - start });
+}
+
+// After a name atom: `::<A, B>` immediately before a call's `(`. Leaves p.at
+// on the closing `>` so the expression loop advances past it.
+fn parse_type_application(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, callee: lex::Token) -> bool {
+    p.at = p.at + 3;
+    let open = peek(tokens, p.at);
+    p.at = p.at + 1;
+    let start = vec_len(&p.ast.type_arguments);
+    let mut done = false;
+    while !done {
+        let mut type_name = open;
+        match parse_type(&mut *p, source, tokens) { Some(found) => { type_name = found; }, None => { return false; }, };
+        if !type_modifiers(&mut *p, source, tokens, type_name) { return false; }
+        if !push(&mut p.ast.type_arguments, type_name) { return fail(p, 5, type_name.start); }
+        if symbol(source, peek(tokens, p.at), 44) { p.at = p.at + 1; } else { done = true; }
+    }
+    if !symbol(source, peek(tokens, p.at), 62) { let at = peek(tokens, p.at).start; return fail(p, 3, at); }
+    if !symbol(source, peek(tokens, p.at + 1), 40) { let at = peek(tokens, p.at + 1).start; return fail(p, 3, at); }
+    if !push(&mut p.ast.type_applications, TypeApplication {
+        callee: callee, open: open, arguments: Range { start: start, count: vec_len(&p.ast.type_arguments) - start }
+    }) { return fail(p, 5, callee.start); }
+    return true;
+}
+
 fn parse_parameters(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Option<Range> {
     if !take_symbol(&mut *p, source, tokens, 40) { return None; }
     let start = vec_len(&p.ast.parameters);
@@ -1068,6 +1138,10 @@ fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, e
     let name = peek(tokens, p.at);
     if !identifier(source, name) { return fail(p, 3, name.start); }
     p.at = p.at + 1;
+    let mut type_parameters = Range { start: vec_len(&p.ast.type_parameters), count: 0 };
+    if symbol(source, peek(tokens, p.at), 60) {
+        match parse_type_parameters(&mut *p, source, tokens) { Some(found) => { type_parameters = found; }, None => { return false; }, };
+    }
     match parse_parameters(&mut *p, source, tokens) {
         Some(parameters) => {
             let mut result_type: Option<lex::Token> = None;
@@ -1087,7 +1161,8 @@ fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, e
                 Some(body) => {
                     let index = vec_len(&p.ast.functions);
                     if !push(&mut p.ast.functions, Function {
-                        name: name, parameters: parameters, result_type: result_type, body: body
+                        name: name, parameters: parameters, result_type: result_type, body: body,
+                        type_parameters: type_parameters
                     }) { return fail(p, 5, name.start); }
                     match external {
                         Some(token) => {
@@ -1149,7 +1224,8 @@ fn parse_destructor(p:&mut Parser,source:&text::Source,tokens:&lex::Tokens,class
     match function_body(p,source,tokens,false){Some(body)=>{
         let start=vec_len(&p.ast.parameters);let index=vec_len(&p.ast.functions);
         if !push(&mut p.ast.parameters,Parameter{name:receiver,type_name:class_name})
-            || !push(&mut p.ast.functions,Function{name:keyword,parameters:Range{start:start,count:1},result_type:None,body:body})
+            || !push(&mut p.ast.functions,Function{name:keyword,parameters:Range{start:start,count:1},result_type:None,body:body,
+                type_parameters:Range{start:vec_len(&p.ast.type_parameters),count:0}})
             || !push(&mut p.ast.destructors,Destructor{aggregate:vec_len(&p.ast.aggregates),function:index,keyword:keyword,receiver:receiver}){
             return fail(p,5,keyword.start);
         }
@@ -1266,6 +1342,7 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
             matches:vec_new(),match_arms:vec_new(),match_links:vec_new(),block_results:vec_new(),
             destructors:vec_new(),
             reference_types:vec_new(),
+            type_parameters:vec_new(),type_applications:vec_new(),type_arguments:vec_new(),
             resources: false, resource_start: 0
         }, match_sites:vec_new(),match_index:vec_new()
     };
@@ -1305,6 +1382,81 @@ pub fn parse(source: &text::Source) -> result::Result<Ast, Diagnostic> {
 }
 
 pub fn function_count(ast: &Ast) -> usize { return vec_len(&ast.functions); }
+pub fn type_parameter_count(ast: &Ast) -> usize { return vec_len(&ast.type_parameters); }
+pub fn type_parameter(ast: &Ast, at: usize) -> TypeParameter { return vec_get_copy(&ast.type_parameters, at); }
+pub fn type_application_count(ast: &Ast) -> usize { return vec_len(&ast.type_applications); }
+pub fn type_application(ast: &Ast, at: usize) -> TypeApplication { return vec_get_copy(&ast.type_applications, at); }
+pub fn type_argument_count(ast: &Ast) -> usize { return vec_len(&ast.type_arguments); }
+pub fn type_argument(ast: &Ast, at: usize) -> lex::Token { return vec_get_copy(&ast.type_arguments, at); }
+
+fn same_spelling(source: &text::Source, a: lex::Token, b: lex::Token) -> bool {
+    if a.end - a.start != b.end - b.start { return false; }
+    let mut i = 0usize;
+    while i < a.end - a.start {
+        if text::byte_at(source, a.start + i) != text::byte_at(source, b.start + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+// Every front end calls this before typing. It reports, in order, duplicate
+// type parameters (Stage 0 E1001), bounds other than Copy / allow drop (E0002),
+// explicit type-argument counts that disagree with a named function (E2012),
+// and finally the generic feature itself, which F0 does not yet type (E0002).
+pub fn generic_boundary(source: &text::Source, ast: &Ast) -> Option<GenericBoundary> {
+    let mut f = 0usize;
+    while f < vec_len(&ast.functions) {
+        let range = vec_get_copy(&ast.functions, f).type_parameters;
+        let mut i = 0usize;
+        while i < range.count {
+            let entry = vec_get_copy(&ast.type_parameters, range.start + i);
+            let mut j = 0usize;
+            while j < i {
+                if same_spelling(source, vec_get_copy(&ast.type_parameters, range.start + j).name, entry.name) {
+                    return Some(GenericBoundary { code: 1, byte_offset: entry.name.start });
+                }
+                j = j + 1;
+            }
+            i = i + 1;
+        }
+        f = f + 1;
+    }
+    let mut i = 0usize;
+    while i < vec_len(&ast.type_parameters) {
+        let entry = vec_get_copy(&ast.type_parameters, i);
+        if entry.bound == 3 { match entry.bound_token {
+            Some(token) => { return Some(GenericBoundary { code: 10, byte_offset: token.start }); }, None => {},
+        }; }
+        i = i + 1;
+    }
+    let mut first: Option<usize> = None;
+    i = 0;
+    while i < vec_len(&ast.type_applications) {
+        let entry = vec_get_copy(&ast.type_applications, i);
+        let mut k = 0usize;
+        let mut found = false;
+        while k < vec_len(&ast.functions) && !found {
+            let function = vec_get_copy(&ast.functions, k);
+            if same_spelling(source, function.name, entry.callee) {
+                found = true;
+                if function.type_parameters.count != entry.arguments.count {
+                    return Some(GenericBoundary { code: 12, byte_offset: entry.callee.start });
+                }
+            }
+            k = k + 1;
+        }
+        match first { None => { first = Some(entry.open.start); }, Some(at) => { if entry.open.start < at { first = Some(entry.open.start); } }, };
+        i = i + 1;
+    }
+    if vec_len(&ast.type_parameters) != 0 {
+        let at = vec_get_copy(&ast.type_parameters, 0).name.start;
+        match first { None => { first = Some(at); }, Some(old) => { if at < old { first = Some(at); } }, };
+    }
+    match first {
+        Some(at) => { return Some(GenericBoundary { code: 10, byte_offset: at }); },
+        None => { return None; },
+    };
+}
 pub fn parameter_count(ast: &Ast) -> usize { return vec_len(&ast.parameters); }
 pub fn block_count(ast: &Ast) -> usize { return vec_len(&ast.blocks); }
 pub fn statement_count(ast: &Ast) -> usize { return vec_len(&ast.statements); }

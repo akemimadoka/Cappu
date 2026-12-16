@@ -398,6 +398,11 @@ pub fn analyze(source: text::Source, bits: u8) -> result::Result<Program, Diagno
             phase: 0, code: error.code, position: text::position(&source, error.byte_offset)
         }); },
         Ok(ast) => {
+            match parser::generic_boundary(&source, &ast) {
+                Some(e) => { return result::err(Diagnostic {
+                    phase: 1, code: e.code, position: text::position(&source, e.byte_offset)
+                }); }, None => {},
+            };
             if parser::resources(&ast) { return result::err(Diagnostic {
                 phase: 1, code: 10, position: text::position(&source, parser::resource_start(&ast))
             }); }

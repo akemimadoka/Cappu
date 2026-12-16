@@ -246,6 +246,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_reference_checked
     result['reference_checked'] = {}
     verify_reference_checked.accept(recorder, compiler, cc, result['reference_checked'])
+    from compiler import verify_generic_syntax
+    result['generic_syntax'] = {}
+    verify_generic_syntax.accept(recorder, compiler, cc, result['generic_syntax'])
 
 
 def main(argv=None):
