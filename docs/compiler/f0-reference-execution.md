@@ -1,6 +1,6 @@
 # F0 引用程序进入 Prepared / Checked 的接入设计（A4c-R → B9）
 
-状态：**设计草案**，Codex 离线期间由 Claude 起草，待 Codex 复审。R1（密封见证与所指位置存储）与 R2（引用程序的 Checked）已接入，R3 待做。
+状态：**设计草案**，Codex 离线期间由 Claude 起草，待 Codex 复审。R1（密封见证与所指位置存储）、R2（引用程序的 Checked）与 R3（计划、清理与 C11 执行）均已接入。
 本文不新增语言裁决，
 语义沿用 [D018 / D019](../design-discussions.md#d018)、[Stage 0 引用子集](../bootstrap/references.md)
 及 [F0 引用实现与参考先验](f0-references.md)。
@@ -66,8 +66,12 @@ Checked 的含义随之扩展为“资源检查通过，且若含引用则访问
 ## 计划、清理与 C11
 
 - 描述符没有清理项，所指对象由其拥有者清理，借用实参不产生在途（Inflight）位置。
-- C11 把描述符降为 `T *`：借用实参降为 `&place`，解引用降为 `(*p)`，经引用投影降为 `p->f`。
-  被借用的局部必须有地址，不能做纯寄存器值。
+- 计划与旧类型化 IR 共用节点编号（那里节点 16 是内建目标），因此 `evaluation_input` 在边界处翻译：
+  解引用改为描述符的空路径投影，借用实参改为一元运算 4（共享）/ 5（独占），其操作数只指明存储、不求值。
+  计划的 Place 新增种类 4 / 5，分别为参数 / 局部描述符的所指位置。
+- C11 把引用类型声明为指向所指类型的 `typedef`，值槽按类型存放指针；借用实参写入 `&place`，
+  所指位置写为 `(*p)` 加字段路径。局部存放在帧槽中，地址在调用期间稳定。
+- 描述符没有在途（Inflight）位置，`with_inflight` 跳过引用类型。
 - 陷入（C5110）沿用现有的陷入出口，在被调者写入之后发生，调用方不执行后续清理。
 
 ## 分片与验收
@@ -76,14 +80,15 @@ Checked 的含义随之扩展为“资源检查通过，且若含引用则访问
 | --- | --- | --- |
 | R1（已接入） | Sealed 见证、`prepare_references`、Place 种类 6 与节点 16–18 的存储 | [存储专项](../../compiler/verify_reference_prepared.py)：C5100–C5113 及 C5171–C5172 的所指位置、借用与写入计数，普通 `prepare` 仍拒绝 |
 | R2（已接入） | `resource_contracts::analyze_references`；Moves / Flow 接入所指位置、借用前的整体初始化检查、E3001 / E3002 / E3005 | [Checked 专项](../../compiler/verify_reference_checked.py)：C5100–C5113 与 C5171–C5175 正常用例得到 Checked，拒绝用例的诊断与源码位置均与 Stage 0 一致 |
-| R3 | 计划、清理与 C11 指针降级 | C5100–C5110 实际编译执行，与先验的返回值、事件、账本及陷入位置对照（B9） |
+| R3（已接入） | `resource_cleanup::analyze_references`；计划、清理与 C11 指针降级 | [执行专项](../../compiler/verify_reference_native.py)：C5100–C5110 由 F0 生成 C、以 `-Wall -Wextra -Werror` 编译并在空 PATH 下执行，返回值、事件、账本及陷入位置与先验一致；C5111–C5113 在检查阶段拒绝且不产出 C；C5100 / C5105 另核对 VM 与本机发射器产出相同的 C |
 
 R1 的 [夹具](../../compiler/fixtures/references/prepared.json) 复用执行先验的源码，计数按源码手算后写入。
 C5171 为局部描述符的所指位置，C5172 核对 `p.x` 与 `(*p).x` 驻留为同一位置。
 R1 的 Prepared 只是存储；R2 的 [夹具](../../compiler/fixtures/references/checked.json) 新增
 经共享 / 独占引用移出线性字段（C5173 / C5175）及整体移动后借用（C5174）。R2 的 Checked 尚未进入计划、清理与 C11。
 
-每片都保持资源路径现有夹具不变。在 R3 通过前，引用专项的结果标记 `f0_references_verified=false`。
+每片都保持资源路径现有夹具不变。Stage 0 参考专项仍标记 `f0_references_verified=false`，F0 引用执行的结论以执行专项为准。
+视图（C5114–C5127）、局部引用存活、返回引用及非 Copy 所指写入仍未接通。
 
 ## 待 Codex 复审的问题
 

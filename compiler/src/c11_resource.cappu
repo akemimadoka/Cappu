@@ -42,6 +42,8 @@ fn push<T: Copy>(values: &mut Vec<T>, value: T) -> bool {
 // Unsupported types are rejected before emission, so every remaining
 // aggregate is a struct or class with C storage (empty ones get a pad byte).
 fn stored(ty: usize) -> bool { return (ty >= 1 && ty <= 5) || ty >= 7; }
+// A reference descriptor type is a typed C pointer to its referent.
+fn reference_type(p: &checked::Checked, ty: usize) -> bool { let t = checked::type_info(p, ty); return ty >= 7 && (t.kind == 4 || t.kind == 5); }
 fn field_name(w: &mut out::Buffer, field: usize) { c::aggregate_field_name(&mut *w); out::number(w, field); }
 fn end_statement(w: &mut out::Buffer) { out::byte(&mut *w, 59); out::byte(w, 10); }
 fn function_name(w: &mut out::Buffer, index: usize) { c::function_name(&mut *w); out::number(w, index); }
@@ -431,6 +433,13 @@ fn evaluate(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, function: usiz
     if node.kind == 4 { return call(w, p, s, function, index, node); }
     if !stored(node.type_id) { c::unit_statement(w); return true; }
     if node.kind == 8 { return construct(w, p, s, index, node); }
+    // A borrow argument stores the address of its operand's storage.
+    if node.kind == 17 || node.kind == 18 {
+        if !variable(&mut *w, s, index, node.type_id) { return false; }
+        out::bytes(&mut *w, b"=&(");
+        match checked::value(p, node.left).place { Some(b) => { if !checked_place(&mut *w, p, s, b) { return false; } }, None => { return false; }, };
+        out::byte(&mut *w, 41); end_statement(w); return true;
+    }
     copy_begin(&mut *w, node.type_id);
     if !variable(&mut *w, s, index, node.type_id) { return false; }
     copy_middle(&mut *w, node.type_id);
@@ -464,7 +473,8 @@ fn evaluate(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, function: usiz
     } else { return false; }
     return copy_end(w, node.type_id);
 }
-// A plan Place: parameter=1 (global parameter ID), local=2, temporary=3.
+// A plan Place: parameter=1 (global parameter ID), local=2, temporary=3,
+// referent of a parameter=4 or local=5 descriptor.
 fn place_value(w: &mut out::Buffer, q: &plan::Program, s: &Slots, identity: usize) -> bool {
     let place = plan::place(q, identity);
     if place.kind == 1 {
@@ -473,6 +483,14 @@ fn place_value(w: &mut out::Buffer, q: &plan::Program, s: &Slots, identity: usiz
         if !local_variable(&mut *w, s, place.root, checked::local(&q.checked, place.root).type_id) { return false; }
     } else if place.kind == 3 {
         if !variable(&mut *w, s, place.root, checked::node(&q.checked, place.root).type_id) { return false; }
+    } else if place.kind == 4 {
+        out::bytes(&mut *w, b"(*");
+        if !parameter_variable(&mut *w, s, place.root, checked::parameter(&q.checked, place.root).type_id) { return false; }
+        out::byte(&mut *w, 41);
+    } else if place.kind == 5 {
+        out::bytes(&mut *w, b"(*");
+        if !local_variable(&mut *w, s, place.root, checked::local(&q.checked, place.root).type_id) { return false; }
+        out::byte(&mut *w, 41);
     } else { return false; }
     let mut i = vec_get_copy(&s.path_starts, identity);
     let end = vec_get_copy(&s.path_ends, identity);
@@ -486,6 +504,14 @@ fn root_value(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, id: usize) -
     if place.kind == 1 { return parameter_variable(w, s, place.root, checked::parameter(p, place.root).type_id); }
     if place.kind == 2 { return local_variable(w, s, place.root, checked::local(p, place.root).type_id); }
     if place.kind == 3 { return variable(w, s, place.root, checked::node(p, place.root).type_id); }
+    // A referent (6) is its descriptor's storage, dereferenced.
+    if place.kind == 6 {
+        let d = checked::place_info(p, place.root); out::bytes(&mut *w, b"(*");
+        if d.kind == 1 { if !parameter_variable(&mut *w, s, d.root, checked::parameter(p, d.root).type_id) { return false; } }
+        else if d.kind == 2 { if !local_variable(&mut *w, s, d.root, checked::local(p, d.root).type_id) { return false; } }
+        else { return false; }
+        out::byte(w, 41); return true;
+    }
     if place.kind != 4 && place.kind != 5 { return false; }
     let mut root = id; let mut more = true;
     while more { match checked::place_info(p, root).parent { Some(up) => { root = up; }, None => { more = false; }, }; }
@@ -1000,8 +1026,12 @@ fn wrapper(w: &mut out::Buffer, p: &checked::Checked, entry: usize) -> bool {
 // Aggregates are declared after the aggregates they contain.
 fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     let mut done = vec_new::<bool>(); let mut i = 0usize;
-    while i < checked::type_count(p) { if !push(&mut done, i < 7) { return false; } i = i + 1; }
-    let mut progress = true; let mut left = checked::type_count(p) - 7;
+    let mut left = checked::type_count(p) - 7;
+    while i < checked::type_count(p) {
+        let skip = i < 7 || reference_type(p, i); if i >= 7 && skip { left = left - 1; }
+        if !push(&mut done, skip) { return false; } i = i + 1;
+    }
+    let mut progress = true;
     while progress && left != 0 {
         progress = false; i = 7;
         while i < checked::type_count(p) {
@@ -1038,6 +1068,14 @@ fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
         }
     }
     if left != 0 { return false; }
+    i = 7;
+    while i < checked::type_count(p) {
+        if reference_type(p, i) {
+            out::bytes(&mut *w, b"typedef "); if !c_type(&mut *w, checked::type_info(p, i).base) { return false; }
+            out::bytes(&mut *w, b" *"); if !c_type(&mut *w, i) { return false; } end_statement(&mut *w);
+        }
+        i = i + 1;
+    }
     c::aggregate_value_union_begin(&mut *w);
     i = 7;
     while i < checked::type_count(p) {
@@ -1048,7 +1086,7 @@ fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
 fn json_functions(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     let mut i = 0usize;
     while i < checked::type_count(p) {
-        if i != 6 {
+        if i != 6 && !reference_type(p, i) {
             c::aggregate_json_function(&mut *w); json_name(&mut *w, i); out::byte(&mut *w, 40);
             if stored(i) {
                 if i >= 7 { c::aggregate_const_type(&mut *w); }
@@ -1142,7 +1180,7 @@ fn unsupported(k: &clean::Cleanup) -> Option<usize> {
     let mut i = 7usize;
     while i < checked::type_count(p) {
         let t = checked::type_info(p, i);
-        if (t.capabilities.count != 0 || t.base != i) && !t.opaque { return Some(0); }
+        if (t.capabilities.count != 0 || t.base != i) && !t.opaque && !reference_type(p, i) { return Some(0); }
         i = i + 1;
     }
     i = 0;

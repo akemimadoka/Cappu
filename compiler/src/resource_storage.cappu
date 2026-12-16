@@ -509,7 +509,9 @@ pub fn with_inflight(source: Prepared) -> result::Result<Prepared, typed::Diagno
                 if n.kind == 4 { value = typed::link(&p.body, n.arguments.start + j); }
                 else { let init = typed::initializer(&p.body, n.arguments.start + j); value = init.value; field = Some(init.field); }
                 let v = vec_get_copy(&p.data.values, value);
-                if !typed::type_info(&p.body, v.type_id).copyable && typed::expression_normal(&p.body, value) {
+                // Descriptors are never cleaned, so they need no in-flight slot.
+                let ty = typed::type_info(&p.body, v.type_id);
+                if !ty.copyable && ty.kind != 4 && ty.kind != 5 && typed::expression_normal(&p.body, value) {
                     let at = v.origin;
                     match vec_get_copy(&p.data.inflight_values, value) {
                         Some(_) => { return result::err(typed::Diagnostic { phase: 6, code: 9, position: typed::position(&p.body, at) }); },

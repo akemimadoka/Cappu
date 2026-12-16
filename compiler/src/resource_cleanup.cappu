@@ -341,6 +341,12 @@ pub fn analyze_inflight(source: text::Source, bits: u8, grants: &Vec<checked::Gr
         Ok(q) => { return lower(q); },
     };
 }
+pub fn analyze_references(source: text::Source, bits: u8, grants: &Vec<checked::Grant>) -> result::Result<Cleanup, typed::Diagnostic> {
+    match plan::analyze_references(source, bits, grants) {
+        Err(e) => { return result::err(e); },
+        Ok(q) => { return lower(q); },
+    };
+}
 pub fn item_count(c: &Cleanup) -> usize { return vec_len(&c.data.items); }
 pub fn item(c: &Cleanup, i: usize) -> Item { return vec_get_copy(&c.data.items, i); }
 // Items of one original Checked boundary, in execution order.
