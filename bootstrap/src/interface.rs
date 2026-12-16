@@ -4210,6 +4210,10 @@ fn emit(bundle: &Bundle, dependencies: &[Interface]) -> Res<Vec<u8>> {
             ));
         }
         let signature = (|| {
+            // The J1 per-leaf borrow format is not frozen yet (D077).
+            if !function.borrow_leaves.is_empty() {
+                return None;
+            }
             let mut export = Export {
                 name: name.as_bytes().to_vec(),
                 params: function

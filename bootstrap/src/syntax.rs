@@ -566,6 +566,10 @@ pub struct Function {
     pub storage_params: BTreeSet<usize>,
     pub borrow_return: Option<crate::ownership::NamedPath>,
     pub borrow_contract: Option<crate::borrow::ReturnSource>,
+    /// Per-leaf `return.path <- source` clauses of a record result (D077).
+    pub borrow_leaf_returns: Vec<(crate::ownership::NamedPath, crate::ownership::NamedPath)>,
+    /// The resolved per-leaf sources, see [`crate::borrow::LeafSource`].
+    pub borrow_leaves: Vec<crate::borrow::LeafSource>,
     /// A declared `writes(...)` upper bound (§4.2); `None` is the default.
     pub writes: Option<Vec<crate::ownership::NamedPath>>,
     /// The resolved canonical domain of `writes`, see [`crate::writes`].
@@ -3214,6 +3218,8 @@ impl Parser {
                         storage_params: BTreeSet::new(),
                         borrow_return: None,
                         borrow_contract: None,
+                        borrow_leaf_returns: Vec::new(),
+                        borrow_leaves: Vec::new(),
                         writes: None,
                         write_domain: None,
                         return_case: None,
@@ -3289,6 +3295,7 @@ impl Parser {
             };
             let mut ownership = None;
             let mut borrow_return = None;
+            let mut borrow_leaf_returns = Vec::new();
             let mut return_case = None;
             let mut writes = None;
             loop {
@@ -3312,7 +3319,7 @@ impl Parser {
                     }
                     ownership = self.ownership_summary()?;
                 } else if self.take("borrows") {
-                    if borrow_return.is_some() {
+                    if borrow_return.is_some() || !borrow_leaf_returns.is_empty() {
                         return Err(Diagnostic::error(
                             "E2010",
                             span,
@@ -3320,17 +3327,25 @@ impl Parser {
                         ));
                     }
                     self.expect("{")?;
-                    let output = self.ownership_path(true)?;
-                    if !output.segments.is_empty() {
-                        return Err(Diagnostic::unsupported(
-                            output.span,
-                            "aggregate reference return paths are not implemented",
-                        ));
+                    let mut clauses = 0;
+                    loop {
+                        let output = self.ownership_path(true)?;
+                        self.expect("<-")?;
+                        let source = self.ownership_path(false)?;
+                        self.expect(";")?;
+                        clauses += 1;
+                        if output.segments.is_empty() {
+                            borrow_return = Some(source);
+                        } else {
+                            borrow_leaf_returns.push((output, source));
+                        }
+                        if self.take("}") {
+                            break;
+                        }
                     }
-                    self.expect("<-")?;
-                    borrow_return = Some(self.ownership_path(false)?);
-                    self.expect(";")?;
-                    if !self.take("}") {
+                    // `return <- p` names the whole direct result, so it
+                    // cannot be combined with per-leaf clauses (D077).
+                    if borrow_return.is_some() && clauses > 1 {
                         return Err(Diagnostic::error(
                             "E2010",
                             span,
@@ -3387,6 +3402,8 @@ impl Parser {
                 storage_params: BTreeSet::new(),
                 borrow_return,
                 borrow_contract: None,
+                borrow_leaf_returns,
+                borrow_leaves: Vec::new(),
                 writes,
                 write_domain: None,
                 return_case,

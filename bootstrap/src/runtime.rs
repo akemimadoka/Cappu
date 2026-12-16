@@ -388,6 +388,8 @@ struct CallAudit {
     preserved: Vec<(usize, crate::ownership::Destination)>,
     storage: BTreeMap<usize, Value>,
     return_reference: Option<Value>,
+    /// Expected direct reference leaves of a record result (D077).
+    return_leaves: Vec<(Vec<usize>, Value)>,
 }
 
 enum Task<'a> {
@@ -2847,6 +2849,27 @@ impl<'a> Vm<'a> {
                             *mutable = matches!(signature.result, Ty::MutRef(_));
                             Some(reference)
                         });
+                    for leaf in &signature.borrow_leaves {
+                        let mut leaf_ty = &signature.result;
+                        for index in &leaf.output {
+                            let Ty::Record(record) = leaf_ty else {
+                                unreachable!()
+                            };
+                            leaf_ty = &record.fields[*index].ty;
+                        }
+                        // Slice leaves keep their element range unaudited,
+                        // like direct slice results.
+                        if !matches!(leaf_ty, Ty::SharedRef(_) | Ty::MutRef(_)) {
+                            continue;
+                        }
+                        let mut reference = args[leaf.param].clone();
+                        if let Value::Reference { path, .. } = &mut reference {
+                            path.extend_from_slice(&leaf.path);
+                        } else {
+                            debug_assert!(leaf.path.is_empty(), "static byte source");
+                        }
+                        audit.return_leaves.push((leaf.output.clone(), reference));
+                    }
                     if let Some(body) = &signature.body {
                         call_depth += 1;
                         let mut slots = vec![None; signature.locals.len()];
@@ -2907,6 +2930,39 @@ impl<'a> Vm<'a> {
                             frame.span,
                             "returned reference does not match the public source path",
                         ));
+                    }
+                    for (output, expected) in &frame.audit.return_leaves {
+                        let mut leaf = Some(&result);
+                        for index in output {
+                            leaf = match leaf {
+                                Some(Value::Record(fields)) => {
+                                    fields.get(*index).and_then(|(_, v)| v.as_ref())
+                                }
+                                _ => None,
+                            };
+                        }
+                        let matches = match (leaf, expected) {
+                            (
+                                Some(Value::Reference {
+                                    frame, local, path, ..
+                                }),
+                                Value::Reference {
+                                    frame: f,
+                                    local: l,
+                                    path: p,
+                                    ..
+                                },
+                            ) => (frame, local, path) == (f, l, p),
+                            (Some(actual), expected) => actual == expected,
+                            (None, _) => false,
+                        };
+                        if !matches {
+                            return Err(Diagnostic::runtime(
+                                "E4003",
+                                frame.span,
+                                "returned reference leaf does not match the public source path",
+                            ));
+                        }
                     }
                     self.check_result(frame.function, &frame.audit, &result, frame.span, &frames)?;
                     values.push(result);

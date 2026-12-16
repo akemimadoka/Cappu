@@ -12,15 +12,28 @@ pub(crate) enum ReturnSource {
     Static,
 }
 
+/// One reference leaf of a record result and the parameter storage it
+/// reborrows (D077): `output` is the result's field path, `path` the
+/// source path below parameter `param`.
+#[derive(Clone, Debug)]
+pub(crate) struct LeafSource {
+    pub output: Vec<usize>,
+    pub param: usize,
+    pub path: Path,
+    pub exclusive: bool,
+}
+
 pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result<(), Diagnostic> {
     let invalid = |message| Diagnostic::error("E2010", function.span, message);
+    if matches!(function.result, Ty::Record(_)) && function.result.contains_reference() {
+        return leaves(function, module_lines);
+    }
     let is_static_u8_return = matches!(
         &function.result,
         Ty::Slice(inner) | Ty::SharedRef(inner) if **inner == Ty::Int(crate::scalar::IntTy::U8)
     );
-    let (result, is_slice_return) = match &function.result {
-        Ty::SharedRef(inner) | Ty::MutRef(inner) => (inner.as_ref(), false),
-        Ty::Slice(inner) => (inner.as_ref(), true),
+    match &function.result {
+        Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) => {}
         other if other.contains_reference() => {
             return Err(Diagnostic::unsupported(
                 function.span,
@@ -28,24 +41,24 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
             ))
         }
         _ => {
-            if function.borrow_return.is_some() {
+            if function.borrow_return.is_some() || !function.borrow_leaf_returns.is_empty() {
                 return Err(invalid("borrow return summary requires a reference result"));
             }
             return Ok(());
         }
-    };
+    }
+    if !function.borrow_leaf_returns.is_empty() {
+        return Err(invalid(
+            "per-leaf borrow sources require a record result holding references",
+        ));
+    }
     if function.body.is_none() {
         return Err(Diagnostic::unsupported(
             function.span,
             "external reference results require an FFI lifetime contract",
         ));
     }
-    let Some(NamedPath {
-        root,
-        segments,
-        span,
-    }) = function.borrow_return.as_ref()
-    else {
+    let Some(named) = function.borrow_return.as_ref() else {
         if is_static_u8_return {
             function.borrow_contract = Some(ReturnSource::Static);
             return Ok(());
@@ -54,6 +67,139 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
             function.span,
             "reference result needs an explicit ensures borrows source",
         ));
+    };
+    let (param, path) = source(function, &function.result, named, module_lines)?;
+    function.borrow_contract = Some(ReturnSource::Param { param, path });
+    Ok(())
+}
+
+/// Resolve `return.path <- source` clauses of a record result: every
+/// reference leaf names exactly one source, and an exclusive leaf must be
+/// field-disjoint from every other leaf of the same parameter.
+fn leaves(function: &mut Function, module_lines: &[usize]) -> Result<(), Diagnostic> {
+    let invalid = |message| Diagnostic::error("E2010", function.span, message);
+    if !function.result.direct_references_only() {
+        return Err(Diagnostic::unsupported(
+            function.span,
+            "aggregate reference results require aggregate source summaries",
+        ));
+    }
+    if function.borrow_return.is_some() {
+        return Err(invalid(
+            "a record result names one borrow source per reference leaf (return.field <- source)",
+        ));
+    }
+    if function.body.is_none() {
+        return Err(Diagnostic::unsupported(
+            function.span,
+            "external reference results require an FFI lifetime contract",
+        ));
+    }
+    if function.borrow_leaf_returns.is_empty() {
+        return Err(Diagnostic::unsupported(
+            function.span,
+            "reference result needs an explicit ensures borrows source",
+        ));
+    }
+    let mut expected = Vec::new();
+    reference_leaves(&function.result, &mut Vec::new(), &mut expected);
+    let mut resolved: Vec<LeafSource> = Vec::new();
+    for (output, named) in &function.borrow_leaf_returns {
+        let mut selected = &function.result;
+        let mut path = Vec::new();
+        for name in &output.segments {
+            let Ty::Record(record) = selected else {
+                return Err(invalid(
+                    "borrow summary result path must traverse record fields",
+                ));
+            };
+            let projection = record
+                .projections
+                .get(name)
+                .ok_or_else(|| invalid("unknown result field in borrow summary"))?;
+            selected = record.projected_type(projection);
+            path.extend(projection.iter().copied());
+        }
+        if !matches!(
+            selected,
+            Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) | Ty::SliceMut(_)
+        ) {
+            return Err(invalid(
+                "borrow summary must name a reference leaf of the result",
+            ));
+        }
+        if resolved.iter().any(|leaf| leaf.output == path) {
+            return Err(invalid("duplicate borrow source for one result leaf"));
+        }
+        let (param, source) = source(function, selected, named, module_lines)?;
+        resolved.push(LeafSource {
+            output: path,
+            param,
+            path: source,
+            exclusive: matches!(selected, Ty::MutRef(_) | Ty::SliceMut(_)),
+        });
+    }
+    if expected
+        .iter()
+        .any(|leaf| !resolved.iter().any(|r| &r.output == leaf))
+    {
+        return Err(invalid(
+            "every reference leaf of the result needs an ensures borrows source",
+        ));
+    }
+    for (index, a) in resolved.iter().enumerate() {
+        for b in &resolved[index + 1..] {
+            if a.param == b.param
+                && (a.exclusive || b.exclusive)
+                && (a.path.starts_with(&b.path) || b.path.starts_with(&a.path))
+            {
+                return Err(invalid(
+                    "exclusive result leaves of one source must borrow disjoint fields",
+                ));
+            }
+        }
+    }
+    resolved.sort_by(|a, b| a.output.cmp(&b.output));
+    function.borrow_leaves = resolved;
+    Ok(())
+}
+
+/// Field paths of every direct reference inside a transparent record.
+fn reference_leaves(ty: &Ty, prefix: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
+    match ty {
+        Ty::SharedRef(_) | Ty::MutRef(_) | Ty::Slice(_) | Ty::SliceMut(_) => {
+            out.push(prefix.clone())
+        }
+        Ty::Record(record) if record.has_reference => {
+            for (index, field) in record.fields.iter().enumerate() {
+                prefix.push(index);
+                reference_leaves(&field.ty, prefix, out);
+                prefix.pop();
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Resolve one borrow source for a reference of type `result`: a borrowed
+/// parameter plus a path through record fields or an owned heap payload.
+fn source(
+    function: &Function,
+    result: &Ty,
+    named: &NamedPath,
+    module_lines: &[usize],
+) -> Result<(usize, Path), Diagnostic> {
+    let invalid = |message| Diagnostic::error("E2010", function.span, message);
+    let NamedPath {
+        root,
+        segments,
+        span,
+    } = named;
+    let exclusive = matches!(result, Ty::MutRef(_) | Ty::SliceMut(_));
+    let (target, is_slice_return) = match result {
+        Ty::SharedRef(inner) | Ty::MutRef(inner) => (inner.as_ref(), false),
+        Ty::Slice(inner) | Ty::SliceMut(inner) => (inner.as_ref(), true),
+        _ => unreachable!("reference result"),
     };
     let param = function
         .params
@@ -67,33 +213,37 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
         let (Ty::Slice(elem) | Ty::SliceMut(elem)) = &function.params[param].ty else {
             unreachable!()
         };
-        if !elem.fits(result) || !result.has_storage() {
+        if exclusive && !matches!(function.params[param].ty, Ty::SliceMut(_)) {
+            return Err(invalid(
+                "exclusive result requires an exclusive source parameter",
+            ));
+        }
+        if !elem.fits(target) || !target.has_storage() {
             return Err(invalid(
                 "reference source path has a different result type or storage",
             ));
         }
-        function.borrow_contract = Some(ReturnSource::Param {
-            param,
-            path: Vec::new(),
-        });
-        return Ok(());
+        return Ok((param, Vec::new()));
+    }
+    if matches!(result, Ty::SliceMut(_)) {
+        return Err(invalid(
+            "an exclusive slice leaf must name a whole &mut [T] parameter",
+        ));
     }
     let (Ty::SharedRef(inner) | Ty::MutRef(inner)) = &function.params[param].ty else {
         return Err(invalid(
             "reference source must be a borrowed parameter, not an owned value",
         ));
     };
-    if matches!(function.result, Ty::MutRef(_))
-        && !matches!(function.params[param].ty, Ty::MutRef(_))
-    {
+    if exclusive && !matches!(function.params[param].ty, Ty::MutRef(_)) {
         return Err(invalid(
             "exclusive result requires an exclusive source parameter",
         ));
     }
-    let access = if matches!(function.result, Ty::MutRef(_)) && function.public {
+    let access = if exclusive && function.public {
         Access::PublicMutableReturn
     } else {
-        Access::from_write(matches!(function.result, Ty::MutRef(_)))
+        Access::from_write(exclusive)
     };
     let mut selected = inner.as_ref();
     let mut path = Vec::new();
@@ -125,32 +275,30 @@ pub(crate) fn resolve(function: &mut Function, module_lines: &[usize]) -> Result
                 "slice reference source must be a borrowed Vec or slice of the same element type",
             ));
         };
-        if !elem.fits(result) || !result.has_storage() {
+        if !elem.fits(target) || !target.has_storage() {
             return Err(invalid(
                 "reference source path has a different result type or storage",
             ));
         }
-        function.borrow_contract = Some(ReturnSource::Param { param, path });
-        return Ok(());
+        return Ok((param, path));
     }
-    let actual = if matches!(function.result, Ty::MutRef(_)) {
+    let actual = if exclusive {
         Ty::MutRef(Box::new(selected.clone()))
     } else {
         Ty::SharedRef(Box::new(selected.clone()))
     };
-    if !result.has_storage() && path.contains(&Step::HeapPayload) {
+    if !target.has_storage() && path.contains(&Step::HeapPayload) {
         return Err(Diagnostic::unsupported(
             function.span,
             "borrowing a zero-storage heap payload requires later address rules",
         ));
     }
-    if !actual.fits(&function.result) || !result.has_storage() {
+    if !actual.fits(result) || !target.has_storage() {
         return Err(invalid(
             "reference source path has a different result type or storage",
         ));
     }
-    function.borrow_contract = Some(ReturnSource::Param { param, path });
-    Ok(())
+    Ok((param, path))
 }
 
 /// Canonical source storage plus authorization inherited by a reborrow.

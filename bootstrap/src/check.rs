@@ -46,6 +46,9 @@ struct Checker<'a> {
     result: &'a Ty,
     result_member: Option<usize>,
     return_source: Option<ReturnContract>,
+    /// Per-leaf sources of a record result (D077): result field path,
+    /// source parameter local, source path, and exclusive mode.
+    return_leaves: Vec<(Vec<usize>, usize, Path, bool)>,
     locals: &'a [(String, Span)],
     contract: &'a [crate::ownership::Leaf],
     storage_params: BTreeMap<usize, Ty>,
@@ -2598,6 +2601,20 @@ impl Checker<'_> {
                         }
                     }
                 }
+                if !self.types_only {
+                    for leaf in &signature.borrow_leaves {
+                        let mut reference = values[leaf.param]
+                            .reference
+                            .clone()
+                            .expect("reference input");
+                        reference.path.extend_from_slice(&leaf.path);
+                        let mut value = ValueInfo::new(signature.result.clone())
+                            .projected(&leaf.output)
+                            .expect("reference leaf");
+                        value.reference = Some(self.register_loan(reference, leaf.exclusive));
+                        result.fill(&leaf.output, value);
+                    }
+                }
                 let mut return_routes: BTreeMap<Path, (ValueInfo, bool)> = BTreeMap::new();
                 let mut result_cases = self.result_members[*function]
                     .filter(|_| !self.types_only)
@@ -2743,6 +2760,26 @@ impl Checker<'_> {
                             "returned reference does not match the declared borrowed parameter and storage path"));
                     }
                 }
+            }
+        }
+        for (output, local, path, exclusive) in &self.return_leaves {
+            let leaf = result.and_then(|value| value.projected(output));
+            if !leaf
+                .as_ref()
+                .and_then(|leaf| leaf.reference.as_ref().map(|r| (leaf, r)))
+                .is_some_and(|(leaf, reference)| {
+                    (reference.is_static && matches!(leaf.ty, Ty::Slice(_)))
+                        || (reference.indirect
+                            && reference.local == *local
+                            && reference.path == *path
+                            && (!exclusive || reference.exclusive))
+                })
+            {
+                return Err(Diagnostic::error(
+                    "E3010",
+                    span,
+                    "returned reference leaf does not match its declared borrowed parameter and storage path",
+                ));
             }
         }
         for (local, value) in &self.env.slots {
@@ -4014,6 +4051,18 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
                     },
                     crate::borrow::ReturnSource::Static => ReturnContract::Static,
                 }),
+            return_leaves: function
+                .borrow_leaves
+                .iter()
+                .map(|leaf| {
+                    (
+                        leaf.output.clone(),
+                        function.params[leaf.param].local,
+                        leaf.path.clone(),
+                        leaf.exclusive,
+                    )
+                })
+                .collect(),
             locals: &function.locals,
             contract: &contract,
             storage_params: function

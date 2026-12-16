@@ -337,8 +337,16 @@ impl Walker<'_> {
                     ) = (&callee.result, &callee.borrow_contract)
                     {
                         if *source == index {
-                            self.write(param, [base, fields(path)].concat(), arg.span);
+                            self.write(param, [base.clone(), fields(path)].concat(), arg.span);
                         }
+                    }
+                    // An exclusive result leaf reborrows its source (D077).
+                    for leaf in callee
+                        .borrow_leaves
+                        .iter()
+                        .filter(|leaf| leaf.exclusive && leaf.param == index)
+                    {
+                        self.write(param, [base.clone(), fields(&leaf.path)].concat(), arg.span);
                     }
                 }
             }
