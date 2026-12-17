@@ -1,4 +1,4 @@
-"""Execute F0-generated C for generic programs (G3b) against frozen Stage 0 run output and diagnostics."""
+"""Execute F0-generated C for generic programs (G3b, nested calls G3c) against frozen Stage 0 run output and diagnostics."""
 import argparse
 import json
 import os

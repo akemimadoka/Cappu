@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "scope": "f0-generic-native",
- "note": "G3b: the resource emitter expands generic programs (instances appended, calls renamed), checks the expanded text with the definitions, then plans and emits the lowered text without them. Accepted programs compile with -std=c11 -O2 -Wall -Wextra -Werror and print exactly Stage 0's run output; rejections keep F0's emitter stage, code and original-source position next to Stage 0's diagnostic. Grants name original function IDs.",
+ "note": "G3b/G3c: the resource emitter expands generic programs (instances appended, calls renamed, nested generic calls closed over each instance), checks the expanded text with the definitions, then plans and emits the lowered text without them. Accepted programs compile with -std=c11 -O2 -Wall -Wextra -Werror and print exactly Stage 0's run output; rejections keep F0's emitter stage, code and original-source position next to Stage 0's diagnostic. Grants name original function IDs.",
  "cases": [
   {
    "id": "GN-01",
@@ -290,6 +290,341 @@
      "code": 1,
      "line": 1,
      "column": 231
+    }
+   }
+  },
+  {
+   "id": "GN-13",
+   "source": "fn relay<T>(v: T) -> T { return v; } fn twice<U>(v: U) -> U { return relay(relay(v)); } fn main() -> i32 { return twice(3) + twice::<i32>(4); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 7,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-14",
+   "source": "fn relay<T>(v: T) -> T { return v; } fn wrap<U: Copy>(v: U) -> U { let a = relay::<U>(v); return relay(a); } fn main() -> u8 { let b: u8 = 9; return wrap(b); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-15",
+   "source": "linear concept Live {} class Ticket {} extern fn issue() -> Ticket +Live; extern fn release(value: Ticket ~Live); fn relay<T>(v: T) -> T { return v; } fn pass<U>(v: U) -> U { return relay(v); } fn main() -> i32 { release(pass(issue())); return 1; }\n",
+   "bindings": {
+    "issue": "issue",
+    "release": "consume"
+   },
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    }
+   ],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [
+      {
+       "id": 0,
+       "type": "Ticket",
+       "capabilities": [
+        "Live"
+       ]
+      }
+     ],
+     "consumed": [
+      0
+     ],
+     "capabilities_consumed": [
+      {
+       "resource": 0,
+       "capability": "Live"
+      }
+     ],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-16",
+   "source": "fn first<A, B: allow drop>(a: A, b: B) -> A { return a; } fn swap<X: allow drop, Y>(x: X, y: Y) -> Y { return first(y, x); } fn mid<P: Copy>(p: P) -> P { return swap(true, p); } fn main() -> i32 { return mid(6) + swap(1, 2); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 8,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-17",
+   "source": "fn relay<T>(v: T) -> T { return v; } fn mix<U: Copy>(v: U) -> U { let t = relay(5); let f = relay::<bool>(true); return relay(v); } fn main() -> i32 { let a: u8 = 2; let b = mix(a); return mix(3); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-18",
+   "source": "linear concept Live {} class Ticket {} extern fn issue() -> Ticket +Live; extern fn release(value: Ticket ~Live); fn relay<T>(v: T) -> T { return v; } fn hold<U: Copy>(v: U) -> U { release(relay(issue())); return v; } fn main() -> i32 { return hold(4); }\n",
+   "bindings": {
+    "issue": "issue",
+    "release": "consume"
+   },
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    }
+   ],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [
+      {
+       "id": 0,
+       "type": "Ticket",
+       "capabilities": [
+        "Live"
+       ]
+      }
+     ],
+     "consumed": [
+      0
+     ],
+     "capabilities_consumed": [
+      {
+       "resource": 0,
+       "capability": "Live"
+      }
+     ],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-19",
+   "source": "fn c<T>(v: T) -> T { return v; } fn b<T>(v: T) -> T { return c(v); } fn a<T>(v: T) -> T { return b(c(v)); } fn main() -> i32 { let x = a(1); let y = b(2); if c(true) { return x + y; } return 0; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-20",
+   "source": "linear concept Live {} class Ticket {} extern fn issue() -> Ticket +Live; extern fn release(value: Ticket ~Live); type R = { t: Ticket +Live, n: i32 }; fn relay<T>(v: T) -> T { return v; } fn via<U>(v: U) -> U { return relay(v); } fn main() -> i32 { let r = via(R { t: issue(), n: 3 }); release(r.t); return r.n; }\n",
+   "bindings": {
+    "issue": "issue",
+    "release": "consume"
+   },
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    }
+   ],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [
+      {
+       "id": 0,
+       "type": "Ticket",
+       "capabilities": [
+        "Live"
+       ]
+      }
+     ],
+     "consumed": [
+      0
+     ],
+     "capabilities_consumed": [
+      {
+       "resource": 0,
+       "capability": "Live"
+      }
+     ],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-21",
+   "source": "type P = { a: i32, b: bool }; fn relay<T>(v: T) -> T { return v; } fn via<U: Copy>(v: U) -> U { return relay(v); } fn main() -> i32 { let p = via(P { a: 4, b: true }); return p.a; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-22",
+   "source": "fn relay<T>(v: T) -> T { return v; } fn bad<U: Copy>(v: U) -> i32 { return relay(v); } fn main() -> i32 { return bad(1); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2012",
+     "line": 1,
+     "column": 76
+    },
+    "f0": {
+     "stage": 4,
+     "code": 20,
+     "line": 1,
+     "column": 76
+    }
+   }
+  },
+  {
+   "id": "GN-23",
+   "source": "fn relay<T>(v: T) -> T { return v; } fn bad<U>(v: U) -> U { let a = relay(v); return relay(v); } fn main() -> i32 { return bad(1); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3001",
+     "line": 1,
+     "column": 92
+    },
+    "f0": {
+     "stage": 4,
+     "code": 1,
+     "line": 1,
+     "column": 92
+    }
+   }
+  },
+  {
+   "id": "GN-24",
+   "source": "linear concept Live {} class Ticket {} extern fn issue() -> Ticket +Live; extern fn release(value: Ticket ~Live); fn relay<T>(v: T) -> T { return v; } fn bad<U: Copy>(v: U) -> U { let t = relay(issue()); return v; } fn main() -> i32 { return bad(4); }\n",
+   "bindings": {
+    "issue": "issue",
+    "release": "consume"
+   },
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    }
+   ],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3002",
+     "line": 1,
+     "column": 205
+    },
+    "f0": {
+     "stage": 4,
+     "code": 2,
+     "line": 1,
+     "column": 205
+    }
+   }
+  },
+  {
+   "id": "GN-25",
+   "source": "fn dup<T: Copy>(v: T) -> T { return v; } fn bad<U>(v: U) -> U { return dup(v); } fn main() -> i32 { return bad(1); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2013",
+     "line": 1,
+     "column": 72
+    },
+    "f0": {
+     "stage": 4,
+     "code": 21,
+     "line": 1,
+     "column": 72
     }
    }
   }

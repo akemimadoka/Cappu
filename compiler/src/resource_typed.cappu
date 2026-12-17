@@ -31,8 +31,10 @@ pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 // One call of a generic function from a non-generic body (F04 G3a).
 // arguments index instance_argument: the solved complete type of each of the
 // callee's type parameters, in declaration order. at is the callee name.
-pub type Instance = { node: usize, function: usize, arguments: parser::Range, at: usize };
-type GenericCall = { node: usize, function: usize, callee: usize, base: usize };
+// caller: the function whose body holds the call (a generic caller's arguments
+// may be its own parameter types).
+pub type Instance = { node: usize, function: usize, caller: usize, arguments: parser::Range, at: usize };
+type GenericCall = { node: usize, function: usize, caller: usize, callee: usize, base: usize };
 type Failure = { code: u8, at: usize };
 type Anchor = { node: usize, candidates: domain::Domain, code: u8, at: usize };
 type Edge = { left: usize, right: usize, code: u8, at: usize };
@@ -241,7 +243,7 @@ fn generic_instances(c: &mut Context, program: &bind::Types) -> bool {
             };
             j = j + 1;
         }
-        if !push(&mut c.data.instances, Instance { node: call.node, function: call.function,
+        if !push(&mut c.data.instances, Instance { node: call.node, function: call.function, caller: call.caller,
             arguments: parser::Range { start: start, count: range.count }, at: call.callee }) { return fail(c, 7, call.callee); }
         k = k + 1;
     }
@@ -310,7 +312,7 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
                 let generic = bind::function_type_parameters(program, binding.index).count != 0;
                 if generic {
                     if is_generic(program, f.result_type) { candidates = domain::any(); }
-                    if !push(&mut c.generic_calls, GenericCall { node: index, function: binding.index, callee: binding.token.start, base: 0 }) { return fail(c, 7, start); }
+                    if !push(&mut c.generic_calls, GenericCall { node: index, function: binding.index, caller: binding.function, callee: binding.token.start, base: 0 }) { return fail(c, 7, start); }
                 }
                 let mut i = 0usize;
                 while i < f.parameters.count {
@@ -1244,10 +1246,14 @@ fn check_data(program: &bind::Types, bits: u8, references: bool, instances: bool
         if (arg.kind == 17 || arg.kind == 18) && arg.index == 0 { return result::err(Failure { code: 10, at: arg.start }); }
         i = i + 1;
     }
-    // Calls of generic functions stay outside the ordinary entries until the
-    // instances can be checked and planned (F04 G3b).
-    if !instances && vec_len(&c.generic_calls) != 0 {
-        return result::err(Failure { code: 10, at: vec_get_copy(&c.generic_calls, 0).callee });
+    // Ordinary entries check generic definitions, including the generic calls
+    // in their bodies; a generic call from a concrete function must first be
+    // expanded to its instance (F04 G3b / G3c).
+    i = 0;
+    while !instances && i < vec_len(&c.generic_calls) {
+        let call = vec_get_copy(&c.generic_calls, i);
+        if bind::function_type_parameters(program, call.caller).count == 0 { return result::err(Failure { code: 10, at: call.callee }); }
+        i = i + 1;
     }
     if !generic_variables(&mut c, program) { return result::err(c.error); }
     if !normal_shape(&mut c, program) { return result::err(c.error); }
@@ -1313,6 +1319,9 @@ pub fn analyze_instances(source: text::Source, bits: u8) -> result::Result<BodyT
 pub fn instance_count(p: &BodyTypes) -> usize { return vec_len(&p.data.instances); }
 pub fn instance(p: &BodyTypes, i: usize) -> Instance { return vec_get_copy(&p.data.instances, i); }
 pub fn instance_argument(p: &BodyTypes, i: usize) -> usize { return vec_get_copy(&p.data.instance_arguments, i); }
+pub fn function_type_parameters(p: &BodyTypes, f: usize) -> parser::Range { return bind::function_type_parameters(&p.model, f); }
+pub fn type_parameter_type(p: &BodyTypes, i: usize) -> usize { return bind::type_parameter_type(&p.model, i); }
+pub fn type_parameter_count(p: &BodyTypes) -> usize { return bind::type_parameter_count(&p.model); }
 pub fn reference_boundary(p: &BodyTypes) -> Option<usize> {
     let mut i = 0usize;
     while i < bind::use_count(&p.model) {

@@ -14,11 +14,20 @@ import std::result as result;
 // blanked byte for byte (newlines kept), so it plans and emits only concrete
 // functions at unchanged offsets. Diagnostics map back to the original source;
 // a position inside an appended instance maps to its generic definition name.
+//
+// G3c: a generic call inside a generic definition stays as written in the
+// definition (checked with opaque arguments). Each instance of the enclosing
+// definition substitutes its own arguments into that call's, which closes the
+// instance set over nested calls; in the instance copy the call is renamed to
+// the substituted instance. F0 has no recursion, so the closure is finite.
 pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 type Edit = { new_start: usize, new_count: usize, old_start: usize, old_count: usize };
 type Region = { new_start: usize, new_end: usize, origin: usize };
 type Distinct = { function: usize, arguments: parser::Range, name: parser::Range };
 type Replacement = { start: usize, end: usize, text: parser::Range };
+// A generic call (instance record `call`) inside the definition of distinct
+// instance `owner`, renamed to distinct instance `target` in owner's copy.
+type Nested = { owner: usize, call: usize, target: usize };
 pub class Expanded {
     priv source: text::Source, priv checked: Vec<u8>, priv lowered: Vec<u8>,
     priv edits: Vec<Edit>, priv regions: Vec<Region>, priv generic: bool,
@@ -27,7 +36,8 @@ pub class Expanded {
 class Builder {
     bytes: Vec<u8>, out: Vec<u8>, names: Vec<u8>, spellings: Vec<u8>,
     distinct: Vec<Distinct>, arguments: Vec<usize>, calls: Vec<usize>, call_order: Vec<usize>,
-    edits: Vec<Edit>, regions: Vec<Region>, replacements: Vec<Replacement>, spans: Vec<parser::Range>
+    edits: Vec<Edit>, regions: Vec<Region>, replacements: Vec<Replacement>, spans: Vec<parser::Range>,
+    pending: Vec<usize>, nested: Vec<Nested>
 }
 
 fn put(v: &mut Vec<u8>, b: u8) -> bool {
@@ -116,41 +126,75 @@ fn instance_name(b: &mut Builder, source: &text::Source, ast: &parser::Ast, func
     }
     return Some(range);
 }
+// The distinct instance of `function` with `b.pending` as its complete type
+// arguments, added (and named) when new. Err is a failure code.
+fn find_or_add(b: &mut Builder, source: &text::Source, ast: &parser::Ast, function: usize) -> result::Result<usize, u8> {
+    let count = vec_len(&b.pending); let mut k = 0usize;
+    while k < vec_len(&b.distinct) {
+        let d = vec_get_copy(&b.distinct, k);
+        if d.function == function && d.arguments.count == count {
+            let mut same = true; let mut j = 0usize;
+            while j < count { if vec_get_copy(&b.arguments, d.arguments.start + j) != vec_get_copy(&b.pending, j) { same = false; } j = j + 1; }
+            if same { return result::ok(k); }
+        }
+        k = k + 1;
+    }
+    let found = vec_len(&b.distinct);
+    if found >= 1024 { return result::err(10); }
+    let start = vec_len(&b.arguments); let mut j = 0usize;
+    while j < count { let x = vec_get_copy(&b.pending, j); if !push(&mut b.arguments, x) { return result::err(7); } j = j + 1; }
+    match instance_name(&mut *b, source, ast, function, found) {
+        Some(name) => {
+            if !push(&mut b.distinct, Distinct { function: function, arguments: parser::Range { start: start, count: count }, name: name }) { return result::err(7); }
+            return result::ok(found);
+        },
+        None => { return result::err(7); },
+    };
+}
+fn generic_caller(p: &typed::BodyTypes, n: typed::Instance) -> bool { return typed::function_type_parameters(p, n.caller).count != 0; }
+// Concrete calls first, in instance order; then each distinct instance's
+// nested calls with its arguments substituted, until no new instance appears.
 fn distinct_instances(b: &mut Builder, source: &text::Source, ast: &parser::Ast, p: &typed::BodyTypes) -> Option<u8> {
     let mut i = 0usize;
     while i < typed::instance_count(p) {
-        let n = typed::instance(p, i); let mut found = vec_len(&b.distinct); let mut k = 0usize;
-        while k < vec_len(&b.distinct) && found == vec_len(&b.distinct) {
-            let d = vec_get_copy(&b.distinct, k);
-            if d.function == n.function && d.arguments.count == n.arguments.count {
-                let mut same = true; let mut j = 0usize;
-                while j < n.arguments.count {
-                    if vec_get_copy(&b.arguments, d.arguments.start + j) != typed::instance_argument(p, n.arguments.start + j) { same = false; }
-                    j = j + 1;
-                }
-                if same { found = k; }
-            }
-            k = k + 1;
-        }
-        if found == vec_len(&b.distinct) {
-            if found >= 1024 { return Some(10); }
-            let start = vec_len(&b.arguments); let mut j = 0usize;
-            while j < n.arguments.count {
-                if !push(&mut b.arguments, typed::instance_argument(p, n.arguments.start + j)) { return Some(7); }
-                j = j + 1;
-            }
-            match instance_name(&mut *b, source, ast, n.function, found) {
-                Some(name) => {
-                    if !push(&mut b.distinct, Distinct { function: n.function, arguments: parser::Range { start: start, count: n.arguments.count }, name: name }) { return Some(7); }
-                },
-                None => { return Some(7); },
-            };
+        let n = typed::instance(p, i); let mut found = nested_mark();
+        if !generic_caller(p, n) {
+            b.pending = vec_new(); let mut j = 0usize;
+            while j < n.arguments.count { if !push(&mut b.pending, typed::instance_argument(p, n.arguments.start + j)) { return Some(7); } j = j + 1; }
+            match find_or_add(&mut *b, source, ast, n.function) { Ok(k) => { found = k; }, Err(code) => { return Some(code); }, };
         }
         if !push(&mut b.calls, found) { return Some(7); }
         i = i + 1;
     }
+    let mut k = 0usize;
+    while k < vec_len(&b.distinct) {
+        let owner = vec_get_copy(&b.distinct, k); let params = typed::function_type_parameters(p, owner.function);
+        i = 0;
+        while i < typed::instance_count(p) {
+            let n = typed::instance(p, i);
+            if n.caller == owner.function {
+                b.pending = vec_new(); let mut j = 0usize;
+                while j < n.arguments.count {
+                    let mut argument = typed::instance_argument(p, n.arguments.start + j); let mut t = 0usize;
+                    while t < params.count {
+                        if typed::type_parameter_type(p, params.start + t) == argument { argument = vec_get_copy(&b.arguments, owner.arguments.start + t); }
+                        t = t + 1;
+                    }
+                    if !push(&mut b.pending, argument) { return Some(7); }
+                    j = j + 1;
+                }
+                match find_or_add(&mut *b, source, ast, n.function) {
+                    Ok(target) => { if !push(&mut b.nested, Nested { owner: k, call: i, target: target }) { return Some(7); } },
+                    Err(code) => { return Some(code); },
+                };
+            }
+            i = i + 1;
+        }
+        k = k + 1;
+    }
     return None;
 }
+fn nested_mark() -> usize { return 1073741824; }
 fn emit_range(b: &mut Builder, from: usize, to: usize) -> bool {
     let mut i = from;
     while i < to { if !put(&mut b.out, vec_get_copy(&b.bytes, i)) { return false; } i = i + 1; }
@@ -166,7 +210,19 @@ fn first_open(b: &Builder, from: usize) -> usize {
     while i < vec_len(&b.bytes) && vec_get_copy(&b.bytes, i) != 40 { i = i + 1; }
     return i;
 }
-// Calls in source order; each callee (and `::<...>`) becomes its instance name.
+// End of a call's callee name, past any `::<...>`.
+fn callee_end(b: &Builder, ast: &parser::Ast, n: typed::Instance) -> usize {
+    let name = parser::function(ast, n.function).name;
+    let mut end = n.at + (name.end - name.start);
+    let mut a = 0usize;
+    while a < parser::type_application_count(ast) {
+        if parser::type_application(ast, a).callee.start == n.at { end = first_open(&*b, end); }
+        a = a + 1;
+    }
+    return end;
+}
+// Concrete calls in source order; each callee (and `::<...>`) becomes its
+// instance name. Calls inside generic definitions stay as written.
 fn rewrite_calls(b: &mut Builder, source: &text::Source, ast: &parser::Ast, p: &typed::BodyTypes) -> bool {
     let count = typed::instance_count(p); let mut i = 0usize;
     while i < count { if !push(&mut b.call_order, i) { return false; } i = i + 1; }
@@ -183,19 +239,17 @@ fn rewrite_calls(b: &mut Builder, source: &text::Source, ast: &parser::Ast, p: &
     let mut cursor = 0usize; i = 0;
     while i < count {
         let call = vec_get_copy(&b.call_order, i); let n = typed::instance(p, call);
-        let name = parser::function(ast, n.function).name;
-        let mut end = n.at + (name.end - name.start);
-        let mut a = 0usize;
-        while a < parser::type_application_count(ast) {
-            if parser::type_application(ast, a).callee.start == n.at { end = first_open(&*b, end); }
-            a = a + 1;
+        let target = vec_get_copy(&b.calls, call);
+        if target != nested_mark() {
+            let end = callee_end(&*b, ast, n);
+            let d = vec_get_copy(&b.distinct, target);
+            if !emit_range(&mut *b, cursor, n.at) { return false; }
+            let new_start = vec_len(&b.out);
+            if !emit_name(&mut *b, d.name) { return false; }
+            if !push(&mut b.edits, Edit { new_start: new_start, new_count: d.name.count, old_start: n.at, old_count: end - n.at }) { return false; }
+            cursor = end;
         }
-        let d = vec_get_copy(&b.distinct, vec_get_copy(&b.calls, call));
-        if !emit_range(&mut *b, cursor, n.at) { return false; }
-        let new_start = vec_len(&b.out);
-        if !emit_name(&mut *b, d.name) { return false; }
-        if !push(&mut b.edits, Edit { new_start: new_start, new_count: d.name.count, old_start: n.at, old_count: end - n.at }) { return false; }
-        cursor = end; i = i + 1;
+        i = i + 1;
     }
     let total = vec_len(&b.bytes);
     return emit_range(&mut *b, cursor, total) && put(&mut b.out, 10);
@@ -237,6 +291,17 @@ fn append_instances(b: &mut Builder, source: &text::Source, ast: &parser::Ast, p
             j = j + 1;
         }
         match f.result_type { Some(t) => { let code = type_replacement(&mut *b, source, ast, p, d, t); if code != 0 { return code; } }, None => {}, };
+        j = 0;
+        while j < vec_len(&b.nested) {
+            let x = vec_get_copy(&b.nested, j);
+            if x.owner == k {
+                let n = typed::instance(p, x.call); let end = callee_end(&*b, ast, n);
+                let target = vec_get_copy(&b.distinct, x.target); let at = vec_len(&b.spellings); let mut c = 0usize;
+                while c < target.name.count { let y = vec_get_copy(&b.names, target.name.start + c); if !put(&mut b.spellings, y) { return 7; } c = c + 1; }
+                if !add_replacement(&mut *b, n.at, end, parser::Range { start: at, count: target.name.count }) { return 7; }
+            }
+            j = j + 1;
+        }
         j = 0;
         while j < parser::statement_count(ast) {
             match parser::statement(ast, j).type_name {
@@ -338,7 +403,8 @@ pub fn expand(source: text::Source) -> result::Result<Expanded, Diagnostic> {
                         Ok(p) => {
                             let mut b = Builder { bytes: bytes, out: vec_new(), names: vec_new(), spellings: vec_new(),
                                 distinct: vec_new(), arguments: vec_new(), calls: vec_new(), call_order: vec_new(),
-                                edits: vec_new(), regions: vec_new(), replacements: vec_new(), spans: vec_new() };
+                                edits: vec_new(), regions: vec_new(), replacements: vec_new(), spans: vec_new(),
+                                pending: vec_new(), nested: vec_new() };
                             match definition_spans(&source, &ast) { Some(found) => { b.spans = found; }, None => { return fail(source, 0, 7, 0); }, };
                             match distinct_instances(&mut b, &source, &ast, &p) { Some(code) => { return fail(source, 5, code, 0); }, None => {}, };
                             if !rewrite_calls(&mut b, &source, &ast, &p) { return fail(source, 5, 7, 0); }

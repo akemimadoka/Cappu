@@ -13,7 +13,7 @@ class NativeGenerics(unittest.TestCase):
 
     def test_outcomes_cover_runs_and_refusals(self):
         statuses = [c['expected']['status'] for c in v.fixtures()]
-        self.assertEqual(statuses.count('rejected'), 4)
+        self.assertEqual(statuses.count('rejected'), 8)
         self.assertTrue(set(v.VM) <= set(self.cases()))
 
     def test_grants_count_generic_definitions(self):
