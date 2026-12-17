@@ -56,7 +56,9 @@ class Checker {
     slots: Vec<usize>, slot_of: Vec<usize>,
     loans: Vec<Loan>, steps: Vec<usize>,
     parent: Vec<usize>, owner: Vec<usize>, first: Vec<usize>,
-    function: usize, fault: Fault
+    function: usize, fault: Fault,
+    // A4c-R4b: the current function's public return source, if any.
+    returns: bool, source: usize, source_steps: Vec<usize>
 }
 fn record(c: &mut Checker, code: u8, at: usize) {
     if c.fault.code == 0 || at < c.fault.at { c.fault = Fault { code: code, at: at }; }
@@ -276,6 +278,24 @@ fn prepare(c: &mut Checker, p: &paths::Paths, f: usize) -> bool {
                             if !push(&mut c.loans, Loan { holder: k, place: place, exclusive: n.kind == 18, group: bit(k) }) { return false; }
                         }, None => {},
                     };
+                } else if n.kind == 4 {
+                    // A4c-R4b: the result keeps the actual source argument
+                    // borrowed (and its holder live) until its own last use.
+                    let mut steps = vec_new::<usize>(); let source = paths::borrows_source(p, n.index, &mut steps);
+                    if source.code == 0 && source.present {
+                        let argument = paths::argument(p, e, source.parameter - paths::parameter_start(p, n.index));
+                        let a = paths::body_node(p, argument); let mut root = argument;
+                        if a.kind == 17 || a.kind == 18 { root = a.left; }
+                        let through = read_slot(&*c, p, root_of(p, root));
+                        if through != 32 { join(c, through, k); }
+                        match paths::value(p, argument).view {
+                            Some(place) => {
+                                if vec_len(&c.loans) >= 32 { record(c, 10, n.start); return false; }
+                                if !push(&mut c.loans, Loan { holder: k, place: place,
+                                    exclusive: paths::exclusive_type(p, local.type_id), group: bit(k) }) { return false; }
+                            }, None => {},
+                        };
+                    }
                 } else {
                     let from = read_slot(&*c, p, e);
                     if from != 32 { join(c, from, k); }
@@ -299,6 +319,22 @@ fn prepare(c: &mut Checker, p: &paths::Paths, f: usize) -> bool {
     }
     return true;
 }
+// A4c-R4b: a normal return must view exactly the declared parameter path
+// (6/15, Stage 0 E3010).
+fn returned(c: &mut Checker, p: &paths::Paths, e: usize, at: usize) {
+    if !c.returns { return; }
+    match paths::value(p, e).view {
+        Some(id) => {
+            let x = paths::place(p, id);
+            if !x.local && x.root == c.source && x.function == c.function && x.path.count == vec_len(&c.source_steps) {
+                let mut k = 0usize; let mut equal = true;
+                while k < x.path.count { if paths::path_step(p, x.path.start + k) != vec_get_copy(&c.source_steps, k) { equal = false; } k = k + 1; }
+                if equal { return; }
+            }
+        }, None => {},
+    };
+    record(c, 15, at);
+}
 fn join(c: &mut Checker, from: usize, to: usize) {
     let mut l = 0usize;
     while l < vec_len(&c.loans) {
@@ -310,7 +346,8 @@ fn join(c: &mut Checker, from: usize, to: usize) {
 
 pub fn check_loans(p: &paths::Paths, truths: &Vec<u8>, live: &Vec<bool>, skipped: &Vec<bool>, bases: &Vec<bool>) -> Fault {
     let mut c = Checker { slots: vec_new(), slot_of: vec_new(), loans: vec_new(), steps: vec_new(),
-        parent: vec_new(), owner: vec_new(), first: vec_new(), function: 0, fault: Fault { code: 0, at: 0 } };
+        parent: vec_new(), owner: vec_new(), first: vec_new(), function: 0, fault: Fault { code: 0, at: 0 },
+        returns: false, source: 0, source_steps: vec_new() };
     let mut i = 0usize;
     while i < paths::local_count(p) { if !push(&mut c.slot_of, 32) { return Fault { code: 7, at: 0 }; } i = i + 1; }
     i = 0;
@@ -341,7 +378,9 @@ pub fn check_loans(p: &paths::Paths, truths: &Vec<u8>, live: &Vec<bool>, skipped
         match paths::function_body(p, f) {
             Some(body) => {
                 if !prepare(&mut c, p, f) { if c.fault.code == 0 { c.fault.code = 7; } return c.fault; }
-                if vec_len(&c.loans) != 0 && !walk(&mut c, p, body, truths, live, skipped, bases) {
+                let mut steps = vec_new::<usize>(); let source = paths::borrows_source(p, f, &mut steps);
+                c.returns = source.code == 0 && source.present; c.source = source.parameter; c.source_steps = steps;
+                if (vec_len(&c.loans) != 0 || c.returns) && !walk(&mut c, p, body, truths, live, skipped, bases) {
                     if c.fault.code == 0 { c.fault.code = 7; } return c.fault;
                 }
             }, None => {},
@@ -419,7 +458,7 @@ fn walk(c: &mut Checker, p: &paths::Paths, body: usize, truths: &Vec<u8>, live: 
             let mut push_block = false; let mut push_expr = false; let mut target = 0usize;
             if t.phase == 0 {
                 t.phase = 99;
-                if s.kind == 1 { needed = 0; match s.item { Some(e) => { target = e; push_expr = true; }, None => {}, }; }
+                if s.kind == 1 { needed = 0; match s.item { Some(e) => { target = e; push_expr = true; returned(c, p, e, s.byte_offset); }, None => {}, }; }
                 else if s.kind == 2 { match s.item { Some(e) => { target = e; push_expr = true; }, None => {}, }; }
                 else if s.kind == 3 { match s.item { Some(b) => { target = b; push_block = true; }, None => {}, }; }
                 else if s.kind == 4 || s.kind == 5 {

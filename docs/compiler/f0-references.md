@@ -1,6 +1,6 @@
 # F0 引用实现前的调用期参考先验
 
-状态：已冻结 Stage 0 参考行为，接通 F0 直接引用参数的语法 / 签名、显式完整类型身份及普通函数体类型；已单独检查引用实参间的调用期访问冲突；直接引用参数程序已经[接入 Prepared / Checked 并由 F0 执行](f0-reference-execution.md)；[局部借用与最后使用](#局部借用与最后使用)已接通。视图、返回引用及借用匹配尚未接通。
+状态：已冻结 Stage 0 参考行为，接通 F0 直接引用参数的语法 / 签名、显式完整类型身份及普通函数体类型；已单独检查引用实参间的调用期访问冲突；直接引用参数程序已经[接入 Prepared / Checked 并由 F0 执行](f0-reference-execution.md)；[局部借用与最后使用](#局部借用与最后使用)及[直接引用返回](#直接引用返回)已接通。视图、聚合引用结果及借用匹配尚未接通。
 本单元沿用 [D018 / D019](../design-discussions.md#d018) 和
 [Stage 0 引用子集](../bootstrap/references.md)，不新增语言裁决。
 
@@ -289,3 +289,18 @@ A4c-R4a 开放函数体内的局部借用：`let r = &x` / `&mut x`、经引用�
 [locals.json](../../compiler/fixtures/references/locals.json)（LR-01–LR-65）收录 Stage 0 `local_references` 测试中的完整程序及补充用例。接受用例由 F0 生成 C，以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 拒绝的代码与位置均与 Stage 0 一致。由 [verify_local_references.py](../../compiler/verify_local_references.py) 在资源流程门槛中执行。
 
 已知差异：经共享引用局部写入报 5/10 而非 E2007；Stage 0 的 E0002 子集外程序 F0 以其他代码拒绝；注解类型不符的位置沿用现有类型检查约定，指向注解。
+
+## 直接引用返回
+
+A4c-R4b 接通 `ensures borrows { return <- p.path; }` 的直接引用结果（语言规范“直接引用返回的公开固定来源摘要”）。
+
+- 解析：`ensures ownership` 与 `ensures borrows` 可按任意顺序各写一次；普通（非契约）入口遇到 borrows 摘要以 2/10 拒绝。只有带 borrows 摘要的函数结果可以是引用类型，否则仍为 2/10（Stage 0 E0002）。
+- 签名：`reference_returns` 解析摘要，要求恰有一条 `return <- 形参路径`，来源为借用形参，字段路径存在且终点类型与结果所指类型一致，独占结果只能来自独占形参。违反时契约阶段报 7/11（Stage 0 E2010；Stage 0 位置在函数起点，F0 指向出错的摘要记号）。逐叶结果路径（D077）暂报 7/10。
+- 类型：`return &p.x`、返回独占名称或 `&mut *p` 作为共享结果时与注解 `let` 相同地弱化。
+- 定义处：每条可达正常返回的视图须恰为声明形参的所指位置加摘要路径，否则在 `return` 处报 6/15（E3010）。
+- 调用者：结果的视图为声明实参的视图加摘要路径，不读取被调函数体。由调用初始化的引用局部以结果的共享 / 独占模式持有实际源实参借用直至其最后使用，并保持经引用局部重借用时的持有者存活；作为临时值的结果在外层调用期间保持借用。计划以位置种类 6（返回描述符临时值的所指）对其解引用。
+- 调用期检查另修正：移动非 Copy 局部或按值形参时，与以该变量为根的活动实参借用冲突（`observe(&t, release(t))` 报 6/11）。
+
+[returns.json](../../compiler/fixtures/references/returns.json)（RR-01–RR-44）收录 Stage 0 `returned_references` 测试中的完整程序及补充用例，由 [verify_reference_returns.py](../../compiler/verify_reference_returns.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3005 / E3010 的代码与位置均与 Stage 0 一致，E2010 核对代码。
+
+已知限制：经能力子集视图借用（`&Ticket +Live` 借用 `Ticket +Live +Ready`）仍报 5/10；重借用返回临时值（`&*f(&x)`）报 5/10（Stage 0 E0002）；聚合引用结果、`Option<&T>` 及外部引用返回不支持；F0 本机代码不含 Stage 0 的返回地址守卫。

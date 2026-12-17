@@ -6,7 +6,8 @@ import std::result as result;
 // Core opcodes and Place identity are shared by both consumers. Filtering kind
 // 1 Actions gives exactly the legacy Step stream; labels target Core label Steps.
 // Place kinds: parameter=1, local=2, temporary=3 (root is its Value), and the
-// referent of a parameter (4) or local (5) descriptor, reached through it.
+// referent of a parameter (4) or local (5) descriptor, reached through it, or
+// of a returned descriptor temporary (6, root is the call's Value).
 pub type Place = { kind: u8, root: usize, parent: usize, path: parser::Range, type_id: usize };
 // Actions: core step=1 (index is Step ID), reserve return value=2 (Value ID),
 // boundary=3 (original Checked Boundary ID). Reserve executes before return
@@ -144,6 +145,8 @@ fn prepare(c: &mut Context, p: &input::Input) -> bool {
             if input::reference(p, base.type_id) {
                 if base.kind == 2 { place.kind = 4; place.root = input::function(p, base.scope).parameters.start + base.index; }
                 else if base.kind == 7 { place.kind = 5; place.root = base.index; }
+                // A4c-R4b: the referent of a returned descriptor temporary (6).
+                else if base.kind == 4 { place.kind = 6; place.root = n.left; }
                 else { return fail(c, 10, n.start); }
             } else if base.kind == 9 {
                 let parent = vec_get_copy(&c.place_map, n.left);
@@ -243,7 +246,7 @@ fn walk(c: &mut Context, p: &input::Input, block: usize, root: usize, whole: boo
             let identity = vec_get_copy(&c.place_map, v.node);
             if identity == 0 { return fail(c, 9, n.start); }
             let place = vec_get_copy(&c.data.places, identity - 1);
-            if place.kind == 3 && !visit(&mut *c, place.root, v.inflight, false) { return false; }
+            if (place.kind == 3 || place.kind == 6) && !visit(&mut *c, place.root, v.inflight, false) { return false; }
         } else if n.kind == 10 && n.operator < 4 {
             if !visit(&mut *c, n.left, v.inflight, false) { return false; }
         }
@@ -366,9 +369,9 @@ fn expression_work(c: &mut Context, p: &input::Input, index: usize) -> bool {
         let identity = vec_get_copy(&c.place_map, index);
         if identity == 0 { return fail(c, 9, n.start); }
         let place = vec_get_copy(&c.data.places, identity - 1);
-        if place.kind == 3 && !vec_get_copy(&c.normals, place.root) { return work(c, 3, place.root, 0, 0); }
+        if (place.kind == 3 || place.kind == 6) && !vec_get_copy(&c.normals, place.root) { return work(c, 3, place.root, 0, 0); }
         if !work(&mut *c, 14, index, identity - 1, n.start) { return false; }
-        if place.kind == 3 { return work(c, 3, place.root, 0, 0); }
+        if place.kind == 3 || place.kind == 6 { return work(c, 3, place.root, 0, 0); }
         return true;
     }
     // A borrow only names its operand's storage; nothing is evaluated first.

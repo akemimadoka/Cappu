@@ -56,6 +56,10 @@ pub type BlockResult = { block: usize, value: usize };
 // consume capabilities are separate from type-use capability modifiers.
 pub type Ownership = { function: usize, ensures: lex::Token, keyword: lex::Token, clauses: Range };
 pub type OwnershipPath = { root: lex::Token, segments: Range };
+// `ensures borrows { return[.path] <- parameter[.path]; ... }`: syntax only;
+// paths live in the ownership path arena.
+pub type Borrows = { function: usize, ensures: lex::Token, keyword: lex::Token, clauses: Range };
+pub type BorrowClause = { token: lex::Token, output: usize, arrow: lex::Token, input: usize };
 pub type OwnershipClause = {
     kind: u8, token: lex::Token, output: Option<usize>, input: usize,
     arrow: Option<lex::Token>, capabilities: Range
@@ -117,6 +121,7 @@ pub class Ast {
     priv concepts: Vec<Concept>, priv externals: Vec<External>, priv capabilities: Vec<Capability>, priv type_uses: Vec<TypeUse>,
     priv ownership: Vec<Ownership>, priv ownership_clauses: Vec<OwnershipClause>,
     priv ownership_paths: Vec<OwnershipPath>, priv ownership_steps: Vec<lex::Token>, priv ownership_capabilities: Vec<Capability>,
+    priv borrows: Vec<Borrows>, priv borrow_clauses: Vec<BorrowClause>,
     priv invariants: Vec<Invariant>, priv match_tables: Vec<MatchTable>, priv match_entries: Vec<MatchEntry>,
     priv matches: Vec<MatchExpression>, priv match_arms: Vec<MatchArm>, priv match_links: Vec<usize>, priv block_results: Vec<BlockResult>,
     priv destructors: Vec<Destructor>,
@@ -1062,6 +1067,8 @@ fn ownership_word(source: &text::Source, token: lex::Token) -> u8 {
         && text::byte_at(source, token.start + 7) == 105 && text::byte_at(source, token.start + 8) == 112 { return 2; }
     if spelled(source, token, 99, 111, 110, 115, 117, 7)
         && text::byte_at(source, token.start + 5) == 109 && text::byte_at(source, token.start + 6) == 101 { return 3; }
+    if spelled(source, token, 98, 111, 114, 114, 111, 7)
+        && text::byte_at(source, token.start + 5) == 119 && text::byte_at(source, token.start + 6) == 115 { return 4; }
     return 0;
 }
 fn ownership_path(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, output: bool) -> Option<usize> {
@@ -1082,6 +1089,49 @@ fn ownership_path(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, o
         root: root, segments: Range { start: start, count: vec_len(&p.ast.ownership_steps) - start }
     }) { let _ = fail(p, 5, root.start); return None; }
     return Some(index);
+}
+// Any number of `ensures ownership` / `ensures borrows` summaries in any
+// order; the contract owner rejects a repeated kind.
+fn summaries(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> bool {
+    while ownership_word(source, peek(tokens, p.at)) == 1 {
+        let ensures = peek(tokens, p.at); let keyword = peek(tokens, p.at + 1);
+        let word = ownership_word(source, keyword);
+        if word == 4 { if !borrows_summary(&mut *p, source, tokens) { return false; } }
+        else if word == 2 { if !ownership_summary(&mut *p, source, tokens) { return false; } }
+        else { resource_syntax(&mut *p, ensures.start); return fail(p, 3, keyword.start); }
+    }
+    return true;
+}
+fn borrows_summary(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> bool {
+    let ensures = peek(tokens, p.at);
+    resource_syntax(&mut *p, ensures.start); p.at = p.at + 1;
+    let keyword = peek(tokens, p.at); p.at = p.at + 1;
+    if !take_symbol(&mut *p, source, tokens, 123) { return false; }
+    let start = vec_len(&p.ast.borrow_clauses);
+    while !symbol(source, peek(tokens, p.at), 125) {
+        let token = peek(tokens, p.at);
+        if !word_return(source, token) { return fail(p, 3, token.start); }
+        let mut output = 0usize;
+        match ownership_path(&mut *p, source, tokens, true) { Some(path) => { output = path; }, None => { return false; }, };
+        let operator = peek(tokens, p.at);
+        if operator.kind != 3 || operator.end - operator.start != 2
+            || text::byte_at(source, operator.start) != 60 || text::byte_at(source, operator.start + 1) != 45 {
+            return fail(p, 3, operator.start);
+        }
+        p.at = p.at + 1;
+        let mut input = 0usize;
+        match ownership_path(&mut *p, source, tokens, false) { Some(path) => { input = path; }, None => { return false; }, };
+        if !take_symbol(&mut *p, source, tokens, 59) { return false; }
+        if !push(&mut p.ast.borrow_clauses, BorrowClause { token: token, output: output, arrow: operator, input: input }) {
+            return fail(p, 5, token.start);
+        }
+    }
+    p.at = p.at + 1;
+    if !push(&mut p.ast.borrows, Borrows {
+        function: vec_len(&p.ast.functions), ensures: ensures, keyword: keyword,
+        clauses: Range { start: start, count: vec_len(&p.ast.borrow_clauses) - start }
+    }) { return fail(p, 5, ensures.start); }
+    return true;
 }
 fn ownership_summary(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> bool {
     let ensures = peek(tokens, p.at);
@@ -1154,7 +1204,7 @@ fn parse_function(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, e
                 if !type_modifiers(&mut *p, source, tokens, type_name) { return false; }
                 result_type = Some(type_name);
             }
-            if !ownership_summary(&mut *p, source, tokens) { return false; }
+            if !summaries(&mut *p, source, tokens) { return false; }
             let mut is_external = false;
             match external { Some(_) => { is_external = true; }, None => {}, };
             match function_body(&mut *p, source, tokens, is_external) {
@@ -1337,6 +1387,7 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
             aggregates: vec_new(), fields: vec_new(), initializers: vec_new(), extended: false,
             concepts: vec_new(), externals: vec_new(), capabilities: vec_new(), type_uses: vec_new(),
             ownership: vec_new(), ownership_clauses: vec_new(), ownership_paths: vec_new(),
+            borrows: vec_new(), borrow_clauses: vec_new(),
             ownership_steps: vec_new(), ownership_capabilities: vec_new(),
             invariants:vec_new(),match_tables:vec_new(),match_entries:vec_new(),
             matches:vec_new(),match_arms:vec_new(),match_links:vec_new(),block_results:vec_new(),
@@ -1580,6 +1631,9 @@ pub fn ownership_step_count(ast: &Ast) -> usize { return vec_len(&ast.ownership_
 pub fn ownership_step(ast: &Ast, at: usize) -> lex::Token { return vec_get_copy(&ast.ownership_steps, at); }
 pub fn ownership_capability_count(ast: &Ast) -> usize { return vec_len(&ast.ownership_capabilities); }
 pub fn ownership_capability(ast: &Ast, at: usize) -> Capability { return vec_get_copy(&ast.ownership_capabilities, at); }
+pub fn borrows_count(ast: &Ast) -> usize { return vec_len(&ast.borrows); }
+pub fn borrows_info(ast: &Ast, at: usize) -> Borrows { return vec_get_copy(&ast.borrows, at); }
+pub fn borrow_clause(ast: &Ast, at: usize) -> BorrowClause { return vec_get_copy(&ast.borrow_clauses, at); }
 pub fn function(ast: &Ast, at: usize) -> Function { return vec_get_copy(&ast.functions, at); }
 pub fn parameter(ast: &Ast, at: usize) -> Parameter { return vec_get_copy(&ast.parameters, at); }
 pub fn block(ast: &Ast, at: usize) -> Range { return vec_get_copy(&ast.blocks, at); }

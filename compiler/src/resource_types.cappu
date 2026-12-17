@@ -558,6 +558,13 @@ fn reference_boundary(ast: &parser::Ast) -> Option<usize> {
             };
             j = j + 1;
         }
+        // A result reference is direct only under a public borrows summary.
+        j = 0;
+        while j < parser::borrows_count(ast) && !direct {
+            let f = parser::function(ast, parser::borrows_info(ast, j).function);
+            match f.result_type { Some(token) => { if token.start == reference.type_name.start { direct = true; } }, None => {}, };
+            j = j + 1;
+        }
         if !direct { return Some(reference.borrow.start); }
         i = i + 1;
     }
@@ -603,6 +610,9 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
             // signature/body owners before contract resolution is connected.
             if !contracts && parser::ownership_count(&ast) != 0 { return result::err(Diagnostic {
                 phase: 2, code: 10, position: text::position(&source, parser::ownership_info(&ast, 0).ensures.start)
+            }); }
+            if !contracts && parser::borrows_count(&ast) != 0 { return result::err(Diagnostic {
+                phase: 2, code: 10, position: text::position(&source, parser::borrows_info(&ast, 0).ensures.start)
             }); }
             let mut ast = ast;
             let mut b = Builder { data: Data { expressions: vec_new(), uses: vec_new(), capabilities: vec_new(),
@@ -709,6 +719,9 @@ pub fn match_arm_count(p: &Signatures) -> usize { return parser::match_arm_count
 pub fn match_arm(p: &Signatures, i: usize) -> parser::MatchArm { return parser::match_arm(&p.ast, i); }
 pub fn match_link(p: &Signatures, i: usize) -> usize { return parser::match_link(&p.ast, i); }
 pub fn ownership_count(p: &Signatures) -> usize { return parser::ownership_count(&p.ast); }
+pub fn borrows_count(p: &Signatures) -> usize { return parser::borrows_count(&p.ast); }
+pub fn borrows(p: &Signatures, i: usize) -> parser::Borrows { return parser::borrows_info(&p.ast, i); }
+pub fn borrow_clause(p: &Signatures, i: usize) -> parser::BorrowClause { return parser::borrow_clause(&p.ast, i); }
 pub fn ownership(p: &Signatures, i: usize) -> parser::Ownership { return parser::ownership_info(&p.ast, i); }
 pub fn ownership_clause(p: &Signatures, i: usize) -> parser::OwnershipClause { return parser::ownership_clause(&p.ast, i); }
 pub fn ownership_path(p: &Signatures, i: usize) -> parser::OwnershipPath { return parser::ownership_path_info(&p.ast, i); }

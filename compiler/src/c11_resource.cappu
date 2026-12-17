@@ -477,7 +477,8 @@ fn evaluate(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, function: usiz
     return copy_end(w, node.type_id);
 }
 // A plan Place: parameter=1 (global parameter ID), local=2, temporary=3,
-// referent of a parameter=4 or local=5 descriptor.
+// referent of a parameter=4 or local=5 descriptor, or of a returned
+// descriptor temporary=6.
 fn place_value(w: &mut out::Buffer, q: &plan::Program, s: &Slots, identity: usize) -> bool {
     let place = plan::place(q, identity);
     if place.kind == 1 {
@@ -493,6 +494,10 @@ fn place_value(w: &mut out::Buffer, q: &plan::Program, s: &Slots, identity: usiz
     } else if place.kind == 5 {
         out::bytes(&mut *w, b"(*");
         if !local_variable(&mut *w, s, place.root, checked::local(&q.checked, place.root).type_id) { return false; }
+        out::byte(&mut *w, 41);
+    } else if place.kind == 6 {
+        out::bytes(&mut *w, b"(*");
+        if !variable(&mut *w, s, place.root, checked::node(&q.checked, place.root).type_id) { return false; }
         out::byte(&mut *w, 41);
     } else { return false; }
     let mut i = vec_get_copy(&s.path_starts, identity);

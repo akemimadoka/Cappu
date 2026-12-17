@@ -1,0 +1,81 @@
+// A4c-R4b: the public fixed source of a direct reference result,
+// `ensures borrows { return <- p.path; }` (language design: direct reference
+// returns). This owner only resolves and validates the signature summary; the
+// definition-site and caller-side checks use the resolved source.
+import root::resource_model as model;
+import root::lexer as lex;
+import root::parser as parser;
+
+// code 0: valid (present says whether the function declares a summary).
+// Failures: 1 repeated summary or clause, 2 unknown source root, 3 unknown
+// field, 8 result / source shape or mode mismatch, 10 per-leaf result paths
+// (D077, not yet open). parameter is the global parameter ID; steps holds the
+// real field path below the parameter's referent.
+pub type Resolved = { code: u8, at: usize, present: bool, parameter: usize, exclusive: bool };
+
+fn failed(code: u8, at: usize) -> Resolved {
+    return Resolved { code: code, at: at, present: false, parameter: 0, exclusive: false };
+}
+fn same_token(p: &model::Types, a: lex::Token, c: lex::Token) -> bool {
+    if a.end - a.start != c.end - c.start { return false; }
+    let mut i = 0usize;
+    while i < a.end - a.start { if model::source_byte(p, a.start + i) != model::source_byte(p, c.start + i) { return false; } i = i + 1; }
+    return true;
+}
+fn reference(p: &model::Types, ty: usize) -> bool { let k = model::type_info(p, ty).kind; return k == 4 || k == 5; }
+
+pub fn resolve(p: &model::Types, f: usize, steps: &mut Vec<usize>) -> Resolved {
+    let mut found = 0usize; let mut present = false; let mut i = 0usize;
+    while i < model::borrows_count(p) {
+        let b = model::borrows(p, i);
+        if b.function == f {
+            if present { return failed(1, b.ensures.start); }
+            present = true; found = i;
+        }
+        i = i + 1;
+    }
+    if !present { return Resolved { code: 0, at: 0, present: false, parameter: 0, exclusive: false }; }
+    let summary = model::borrows(p, found); let sig = model::function(p, f);
+    if summary.clauses.count == 0 { return failed(8, summary.ensures.start); }
+    if summary.clauses.count > 1 { return failed(1, model::borrow_clause(p, summary.clauses.start + 1).token.start); }
+    let clause = model::borrow_clause(p, summary.clauses.start);
+    if model::ownership_path(p, clause.output).segments.count != 0 { return failed(10, clause.token.start); }
+    if sig.result_type == 0 || !reference(p, sig.result_type) { return failed(8, summary.ensures.start); }
+    let result = model::type_info(p, sig.result_type);
+    let input = model::ownership_path(p, clause.input);
+    let mut parameter = model::parameter_count(p); i = 0;
+    while i < sig.parameters.count {
+        let id = sig.parameters.start + i;
+        if same_token(p, input.root, model::parameter(p, id).name) { parameter = id; }
+        i = i + 1;
+    }
+    if parameter == model::parameter_count(p) { return failed(2, input.root.start); }
+    let source = model::type_info(p, model::parameter(p, parameter).type_id);
+    if source.kind != 4 && source.kind != 5 { return failed(8, input.root.start); }
+    if result.kind == 5 && source.kind != 5 { return failed(8, input.root.start); }
+    let mut ty = source.base; i = 0;
+    while i < input.segments.count {
+        let token = model::ownership_step(p, input.segments.start + i);
+        let projections = model::type_info(p, ty).projections;
+        let mut j = 0usize; let mut matched = false;
+        while j < projections.count && !matched {
+            let projection = model::projection(p, projections.start + j);
+            if same_token(p, token, projection.name) {
+                let mut k = 0usize;
+                while k < projection.path.count {
+                    if vec_len(steps) >= 128 { return failed(10, token.start); }
+                    let field = model::path_step(p, projection.path.start + k);
+                    ty = model::field(p, field).type_id;
+                    match vec_try_push(steps, field) { None => {}, Some(_) => { return failed(7, token.start); }, };
+                    k = k + 1;
+                }
+                matched = true;
+            }
+            j = j + 1;
+        }
+        if !matched { return failed(3, token.start); }
+        i = i + 1;
+    }
+    if ty != result.base { return failed(8, input.root.start); }
+    return Resolved { code: 0, at: 0, present: true, parameter: parameter, exclusive: result.kind == 5 };
+}
