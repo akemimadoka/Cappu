@@ -118,6 +118,14 @@ AGGREGATE_PROBES = (
      "pub fn peek(p: &mut P) -> &Q ensures borrows { return <- p.y; } { return &p.y; }\n"
      "pub fn twice(p: &mut P) { bump(p); set(&mut p.x, 3); }\n"
      "pub fn tick(c: &mut C) { c.n = c.n + 1; }\npub fn read(p: &P) -> i32 { return p.x; }\n"),
+    ("aggregate-leaf-borrows", 2,
+     "type Q = { a: u8, b: i32 };\npub type P = { x: i32, y: Q };\n"
+     "pub type View = { x: &i32, b: &mut i32 };\npub type Both = { v: View, s: &[u8] };\n"
+     "pub fn split(p: &mut P) -> View ensures borrows { return.b <- p.y.b; return.x <- p.x; }"
+     " { return View { x: &p.x, b: &mut p.y.b }; }\n"
+     "pub fn mix(p: &P, q: &mut Q, s: &[u8]) -> Both"
+     " ensures borrows { return.v.x <- p.x; return.v.b <- q.b; return.s <- s; }"
+     " { return Both { v: View { x: &p.x, b: &mut q.b }, s: s }; }\n"),
     ("aggregate-write-domains", 2,
      "type Q = { a: u8, b: i32 };\npub type P = { x: i32, y: Q };\n"
      "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live, n: i32 };\n"
@@ -244,6 +252,45 @@ REFERENCE_CONTROLS = (
     ("ref-exclusive-param", '"params":["&[u8]"]', '"params":["&mut [u8]"]', "unsupported_feature"),
     ("ref-missing-resource-feature", '"features":["aggregate-v1","resource-v1","scalar-v1"]',
      '"features":["aggregate-v1","scalar-v1"]', "semantic_mismatch"),
+)
+
+# Per-leaf borrow sources of record results (D077): `return_path` names the
+# reference leaf, present exactly for a record result; every leaf has one
+# source of its kind, and exclusive leaves of one parameter are disjoint.
+F0_ = '{"i":0,"k":"field"}'
+F1_ = '{"i":1,"k":"field"}'
+SPLIT_X = '{"kind":"shared","param":0,"return_path":[' + F0_ + '],"source_path":[' + F0_ + ']}'
+SPLIT_B = '{"kind":"exclusive","param":0,"return_path":[' + F1_ + '],"source_path":[' + F1_ + ',' + F1_ + ']}'
+MIX_S = '{"kind":"shared","param":2,"return_path":[' + F1_ + '],"source_path":[]}'
+MIX_VX = '{"kind":"shared","param":0,"return_path":[' + F0_ + ',' + F0_ + '],"source_path":[' + F0_ + ']}'
+LEAF_EXPECTED = ('"borrows":[' + SPLIT_X + ',' + SPLIT_B + ']', MIX_VX, MIX_S,
+                 '"ret":"{v:{x:&i32,b:&mut i32},s:&[u8]}"', '"ty":"{x:&i32,b:&mut i32}"')
+LEAF_CONTROLS = (
+    ("leaf-missing-return-path", SPLIT_X, SPLIT_X.replace('"return_path":[' + F0_ + '],', ''),
+     "semantic_mismatch"),
+    ("leaf-empty-return-path", SPLIT_X, SPLIT_X.replace('"return_path":[' + F0_ + ']', '"return_path":[]'),
+     "malformed_format"),
+    ("leaf-unsorted", SPLIT_X + ',' + SPLIT_B, SPLIT_B + ',' + SPLIT_X, "malformed_format"),
+    ("leaf-missing-source", SPLIT_X + ',' + SPLIT_B, SPLIT_B, "semantic_mismatch"),
+    ("leaf-wrong-kind", SPLIT_B, SPLIT_B.replace('"exclusive"', '"shared"'), "semantic_mismatch"),
+    ("leaf-not-a-leaf", MIX_VX, MIX_VX.replace('"return_path":[' + F0_ + ',' + F0_ + ']', '"return_path":[' + F0_ + ']'),
+     "semantic_mismatch"),
+    ("leaf-two-sources", MIX_VX, MIX_VX + ',' + MIX_VX.replace('"source_path":[' + F0_ + ']',
+                                                                '"source_path":[' + F1_ + ',' + F1_ + ']'),
+     "semantic_mismatch"),
+    ("leaf-overlapping-exclusive", SPLIT_X, SPLIT_X.replace('"source_path":[' + F0_ + ']',
+                                                            '"source_path":[' + F1_ + ',' + F1_ + ']'),
+     "semantic_mismatch"),
+    ("leaf-static", '"borrows":[' + SPLIT_X, '"borrows":[{"kind":"static"},' + SPLIT_X, "semantic_mismatch"),
+    ("leaf-variant-return-path", SPLIT_X, SPLIT_X.replace('"return_path":[' + F0_ + ']', '"return_path":[{"k":"some"}]'),
+     "unsupported_feature"),
+    ("leaf-reference-in-union", '"ty":"{x:&i32,b:&mut i32}"', '"ty":"union{x:&i32,b:&mut i32}"',
+     "unsupported_feature"),
+    ("leaf-reference-in-class", '"name":"View","shape":"record"', '"name":"View","shape":"class"',
+     "unsupported_feature"),
+    ("leaf-nested-reference", '"ty":"{x:&i32,b:&mut i32}"', '"ty":"&{x:&i32,b:&mut i32}"', "unsupported_feature"),
+    ("leaf-mut-slice-field", '"ty":"&[u8]","visibility":"pub"}],"kind":"type"',
+     '"ty":"&mut [u8]","visibility":"pub"}],"kind":"type"', "unsupported_feature"),
 )
 
 # Mutations of the exclusive-reference interface: borrow kinds follow the
@@ -510,6 +557,9 @@ EMIT_DEP = (
     "pub fn at(c: &C) -> &i32 ensures borrows { return <- c.v; } { return &c.v; }\n"
     "pub fn pick(a: &C, b: &mut C) -> &i32 ensures borrows { return <- b.v; } { return &b.v; }\n"
     "pub fn lit() -> &[u8] { return b\"hi\"; }\n"
+    "pub type View = { x: &u8, n: &mut i32 };\n"
+    "pub fn split(p: &mut P) -> View ensures borrows { return.x <- p.y; return.n <- p.x; }"
+    " { return View { x: &p.y, n: &mut p.x }; }\n"
     "pub fn keep(t: Ticket +Live) -> Ticket +Live { return t; }\n"
     "pub type Hold = { t: Ticket +Live, n: i32 };\n"
     "unsafe extern fn issue_raw() -> Ticket +Live;\nunsafe extern fn release_raw(t: Ticket ~Live);\n"
@@ -553,6 +603,18 @@ FOREIGN_EMITS = (
      "import root::dep as d;\npub fn f(c: &d::C) -> i32 { return *d::at(c); }\n"
      "pub fn g(a: &d::C, b: &mut d::C) -> &i32 ensures borrows { return <- b.v; } { return d::pick(a, b); }\n",
      ['"borrows":[{"kind":"shared","param":1,"source_path":[{"i":0,"k":"field"}]}]']),
+    ("emit-foreign-call-leaves", ROOT_DEP,
+     "import root::dep as d;\npub fn f(p: &mut d::P) -> u8 { let v = d::split(p); return *v.x; }\n"
+     "pub fn g(p: &mut d::P) -> d::View ensures borrows { return.x <- p.y; return.n <- p.x; }"
+     " { return d::split(p); }\n",
+     ['"borrows":[{"kind":"shared","param":0,"return_path":[{"i":0,"k":"field"}],"source_path":[{"i":1,"k":"field"}]},'
+      '{"kind":"exclusive","param":0,"return_path":[{"i":1,"k":"field"}],"source_path":[{"i":0,"k":"field"}]}]',
+      '"ret":"{x:&u8,n:&mut i32}"']),
+    ("emit-foreign-call-leaves-wrong-source", ROOT_DEP,
+     "import root::dep as d;\n"
+     "pub fn g(p: &mut d::P, q: &mut d::P) -> d::View ensures borrows { return.x <- q.y; return.n <- p.x; }"
+     " { return d::split(p); }\n",
+     "semantic_mismatch"),
     ("emit-foreign-call-wrong-source", ROOT_DEP,
      "import root::dep as d;\n"
      "pub fn g(a: &d::C, b: &mut d::C) -> &i32 ensures borrows { return <- a.v; } { return d::pick(a, b); }\n",
@@ -789,6 +851,9 @@ def accept(recorder, binary):
     written = aggregate["aggregate-write-domains"][0]["cappui"]
     if not all(written.count(part) == 1 for part in WRITE_EXPECTED):
         raise LexerFailure("outcome_mismatch", f"aggregate-write-domains: expected canonical write domains: {written}")
+    leaves = aggregate["aggregate-leaf-borrows"][0]["cappui"]
+    if not all(leaves.count(part) == 1 for part in LEAF_EXPECTED):
+        raise LexerFailure("outcome_mismatch", f"aggregate-leaf-borrows: expected per-leaf borrow sources: {leaves}")
     payload, context = aggregate["aggregate-records"]
     for name, old, new, category in V2_CONTROLS:
         if old is None:
@@ -817,6 +882,7 @@ def accept(recorder, binary):
         *((control, tagged) for control in TAG_CONTROLS),
         *((control, aggregate["aggregate-shared-references"]) for control in REFERENCE_CONTROLS),
         *((control, aggregate["aggregate-exclusive-references"]) for control in EXCLUSIVE_CONTROLS),
+        *((control, aggregate["aggregate-leaf-borrows"]) for control in LEAF_CONTROLS),
         *((control, aggregate["aggregate-write-domains"]) for control in WRITE_CONTROLS),
         *((control, aggregate["aggregate-ownership"]) for control in OWNERSHIP_CONTROLS),
         *((control, aggregate["aggregate-variant-routes"]) for control in VARIANT_CONTROLS),
@@ -955,6 +1021,7 @@ def accept(recorder, binary):
             "aggregate_probes": len(AGGREGATE_PROBES), "v2_controls": len(V2_CONTROLS),
             "class_controls": len(CLASS_CONTROLS), "tag_controls": len(TAG_CONTROLS),
             "reference_controls": len(REFERENCE_CONTROLS), "exclusive_controls": len(EXCLUSIVE_CONTROLS),
+            "leaf_controls": len(LEAF_CONTROLS),
             "write_controls": len(WRITE_CONTROLS),
             "capability_controls": len(CAPABILITY_CONTROLS), "ownership_controls": len(OWNERSHIP_CONTROLS),
             "variant_controls": len(VARIANT_CONTROLS), "trusted_probes": len(TRUSTED_PROBES),
