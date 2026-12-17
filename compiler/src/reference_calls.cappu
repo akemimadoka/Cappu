@@ -1,4 +1,5 @@
 import root::reference_paths as paths;
+import root::reference_loans as local_loans;
 import root::resource_typed as typed;
 import root::source as text;
 import std::result as result;
@@ -200,6 +201,11 @@ fn merge_bits(a: usize, b: usize) -> usize {
 fn moved_key(p: &paths::Paths, i: usize) -> Option<usize> {
     let n = paths::body_node(p, i);
     if n.kind != 2 && n.kind != 7 { return None; }
+    // A direct `&mut` local (A4c-R4) views owned storage (mode 0); its own
+    // type still makes it an exclusive reference that a `let` moves.
+    if n.kind == 7 && paths::exclusive_type(p, n.type_id) {
+        return Some(n.index * 2 + 1);
+    }
     match paths::value(p, i).view {
         Some(id) => {
             if paths::place(p, id).mode == 2 {
@@ -209,6 +215,18 @@ fn moved_key(p: &paths::Paths, i: usize) -> Option<usize> {
         }, None => {},
     };
     return None;
+}
+// An annotated `let r: &T = q` / `let r: &mut T = q` reborrows q instead of
+// moving it; the loan checker keeps q borrowed while r is live.
+fn weakening(p: &paths::Paths, link: usize) -> bool {
+    match paths::statement_at(p, link).type_name { Some(_) => {}, None => { return false; }, };
+    let id = paths::statement_id(p, link); let mut i = 0usize;
+    while i < paths::local_count(p) {
+        let local = paths::local(p, i);
+        if local.statement == id { return paths::reference_type(p, local.type_id); }
+        i = i + 1;
+    }
+    return false;
 }
 fn slot(keys: &Vec<usize>, key: usize) -> Option<usize> {
     let mut i = 0usize;
@@ -274,7 +292,12 @@ fn moves(p: &paths::Paths, truths: &Vec<u8>, skipped: &Vec<bool>, fault: &mut Fa
                                 match moved_key(p, at) {
                                     Some(key) => {
                                         match slot(&keys, key) {
-                                            Some(k) => { if has(moved, k) { fault.code = 13; fault.at = n.start; return false; } },
+                                            Some(k) => { if has(moved, k) {
+                                                // Report at the dereference that reads the moved reference.
+                                                let mut q = at;
+                                                while vec_get_copy(&parent, q) != q && paths::body_node(p, vec_get_copy(&parent, q)).kind == 16 { q = vec_get_copy(&parent, q); }
+                                                fault.code = 13; fault.at = paths::body_node(p, q).start; return false;
+                                            } },
                                             None => {},
                                         };
                                     }, None => {},
@@ -327,7 +350,7 @@ fn moves(p: &paths::Paths, truths: &Vec<u8>, skipped: &Vec<bool>, fault: &mut Fa
                             match s.item {
                                 Some(e) => {
                                     t.normal = paths::expression_normal(p, e);
-                                    if s.kind == 4 {
+                                    if s.kind == 4 && !weakening(p, t.a) {
                                         match moved_key(p, e) {
                                             Some(key) => {
                                                 let mut k = vec_len(&keys);
@@ -548,6 +571,11 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
     if vec_len(&frames) != 0 || vec_len(&active) != 0 { return error(p, 9, 0); }
     let mut fault = Fault { code: 0, at: 0 };
     if !moves(p, &truths, &skipped, &mut fault) { return error(p, fault.code, fault.at); }
+    // A4c-R4: borrows held by reference locals, until their last use.
+    let mut bases = vec_new::<bool>(); i = 0;
+    while i < vec_len(&sites) { if !push(&mut bases, vec_get_copy(&sites, i).base) { return error(p, 7, 0); } i = i + 1; }
+    let held = local_loans::check_loans(p, &truths, &live, &skipped, &bases);
+    if held.code != 0 { return error(p, held.code, held.at); }
     return result::ok(Accesses { counts: counts, loans: loans, writes: writes });
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Counts, paths::Diagnostic> {

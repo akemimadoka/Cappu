@@ -1,0 +1,1197 @@
+{
+ "schema": 1,
+ "scope": "f0-local-references",
+ "note": "A4c-R4a: local `let r = &x` / `&mut x` borrows, annotated reborrows `let v: &T = q` / `&mut T`, and accesses through reference parameters, checked with last-use liveness. Sources are the Stage 0 local_references programs plus F0 cases. Accepted programs compile with -std=c11 -O2 -Wall -Wextra -Werror and print exactly Stage 0's run output; rejections keep F0's emitter stage, code and position next to Stage 0's diagnostic.",
+ "cases": [
+  {
+   "id": "LR-01",
+   "source": "fn main() -> i32 {\n    let mut x = 3; let p = &x; let q = p;\n    let first = *p + *q; x = 9; return first + x;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 15,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-02",
+   "source": "fn main() -> i32 { let mut x = 3; let p = &x; let q = p; x = 9; return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 58
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 58
+    }
+   }
+  },
+  {
+   "id": "LR-03",
+   "source": "fn bump(p: &mut i32) { *p = *p + 1; }\nfn main() -> i32 {\n    let mut x = 3; let p = &mut x; let q = p;\n    bump(q); *q = *q + 1; x = x + 1; return x;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 6,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-04",
+   "source": "fn main() { let mut x = 1; let p = &mut x; let q = p; *p = 2; *q = 3; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3001",
+     "line": 1,
+     "column": 55
+    },
+    "f0": {
+     "stage": 4,
+     "code": 13,
+     "line": 1,
+     "column": 55
+    }
+   }
+  },
+  {
+   "id": "LR-05",
+   "source": "fn main() -> i32 { let mut x = 1; let p = &mut x; x = 2; return *p; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 51
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 51
+    }
+   }
+  },
+  {
+   "id": "LR-06",
+   "source": "fn main() -> i32 {\n    let mut x = 3; let parent = &mut x;\n    let child = &*parent; let copy = child;\n    let first = *copy; *parent = 8; return first + *parent;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 11,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-07",
+   "source": "fn main() -> i32 {\n    let mut x = 3; let parent = &mut x; let child = &*parent;\n    *parent = 8; return *child;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 5
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 5
+    }
+   }
+  },
+  {
+   "id": "LR-08",
+   "source": "type Pair = { a: i32, b: i32 };\nfn main() -> i32 {\n    let mut pair = Pair { a: 2, b: 3 }; let parent = &mut pair;\n    let left = &mut parent.a; let right = &mut parent.b;\n    *left = *left + 4; *right = *right + 5;\n    parent.a = parent.a + parent.b;\n    return pair.a;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 14,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-09",
+   "source": "type Pair = { a: i32, b: i32 };\nfn main() { let mut pair = Pair { a: 2, b: 3 }; let parent = &mut pair;\nlet left = &mut parent.a; parent.a = 4; *left = 5; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 27
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 27
+    }
+   }
+  },
+  {
+   "id": "LR-10",
+   "source": "fn change(p: &mut i32) -> i32 { *p = 5; return *p; }\nfn main() -> i32 { let mut x = 2; let p = &x; return *p + change(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 7,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-11",
+   "source": "fn f(p: &mut i32, n: i32) {}\nfn main() { let mut x = 1; let p = &mut x; f(p, x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 2,
+     "column": 49
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 2,
+     "column": 49
+    }
+   }
+  },
+  {
+   "id": "LR-12",
+   "source": "fn choose(flag: bool) -> i32 {{\n    let mut x = 2; let p = &x;\n    if flag {{ x = 7; return x; }} else {{ return *p; }}\n}}\nfn main() -> i32 {{ return choose({flag}); }}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E0001",
+     "line": 5,
+     "column": 35
+    },
+    "f0": {
+     "stage": 3,
+     "code": 1,
+     "line": 5,
+     "column": 35
+    }
+   }
+  },
+  {
+   "id": "LR-13",
+   "source": "fn main() -> i32 {\n    let mut x = 1; let p = &x; let unused = &x;\n    if false { let n = *p; } x = 5;\n    let stop = false && (*unused == 1); return x;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 5,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-14",
+   "source": "fn main() -> i32 {\n    let mut x = 2; let p = &x; let mut i: usize = 0; let mut total = 0;\n    while i < 3 { total = total + *p; i = i + 1; }\n    x = 7; return total + x;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 13,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-15",
+   "source": "fn main() {\nlet mut x = 2; let p = &x; let mut i: usize = 0;\nwhile i < 3 { let n = *p; x = 4; i = i + 1; }\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 27
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 27
+    }
+   }
+  },
+  {
+   "id": "LR-16",
+   "source": "fn main() { let mut x: usize = 0; let p = &x; while *p < 3 { x = x + 1; } }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 62
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 62
+    }
+   }
+  },
+  {
+   "id": "LR-17",
+   "source": "fn bump(p: &mut usize) { *p = *p + 1; }\nfn main() -> usize {\n    let mut x: usize = 0; let mut i: usize = 0;\n    while i < 3 { let p = &mut x; bump(p); i = i + 1; }\n    return x;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-18",
+   "source": "fn main() -> i32 { let mut x = 1; let unused = &mut x; x = 4; return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-19",
+   "source": "fn main() -> i32 {\n    let mut x = 1; let p = &x;\n    { let mut x = 3; let p = &mut x; *p = 5; }\n    let before = *p; x = 7; return before + x;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 8,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-20",
+   "source": "type Pair = { a: usize, b: usize };\nfn main() -> usize {\n    let mut pair = Pair { a: 1, b: 2 };\n    let p = &mut pair; let q = &mut p.a; *q = *q + 3;\n    let r = &p.b; let n = *r; p.b = 7; return pair.a + n;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 6,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-21",
+   "source": "fn main() -> i32 {\nlet mut x = 3; let parent = &mut x; let view: &i32 = parent;\nlet before = *view; *parent = 8; return before + x;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 11,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-22",
+   "source": "type Pair = { a: i32, b: i32 };\nfn main() {\nlet mut pair = Pair { a: 1, b: 2 }; let parent = &mut pair;\nlet child = &mut parent.a; pair.b = 3; *child = 4;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 4,
+     "column": 28
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 4,
+     "column": 28
+    }
+   }
+  },
+  {
+   "id": "LR-23",
+   "source": "type Pair = { a: i32, b: i32 };\nfn f(p: &mut i32, n: i32) {}\nfn main() {\nlet mut pair = Pair { a: 1, b: 2 }; let parent = &mut pair;\nf(&mut parent.a, pair.b);\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 5,
+     "column": 18
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 5,
+     "column": 18
+    }
+   }
+  },
+  {
+   "id": "LR-24",
+   "source": "fn choose(input: Option<void>) -> i32 {{\nlet mut x = 2; let p = &x;\nmatch input {{\n Some(_) => {{ x = 7; return x; }},\n None => {{ return *p; }},\n}};\n}}\nfn main() -> i32 {{ return choose({input}); }}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E0001",
+     "line": 3,
+     "column": 14
+    },
+    "f0": {
+     "stage": 3,
+     "code": 3,
+     "line": 3,
+     "column": 14
+    }
+   }
+  },
+  {
+   "id": "LR-25",
+   "source": "fn main() -> i32 { let x = 1; let p = &x; return *p; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-26",
+   "source": "fn main() -> i32 { let mut x = 1; let r = &x; x = 2; return *r; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 47
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 47
+    }
+   }
+  },
+  {
+   "id": "LR-27",
+   "source": "fn main() -> i32 { let mut x = 1; let r = &mut x; let y = x; *r = 3; return y; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 59
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 59
+    }
+   }
+  },
+  {
+   "id": "LR-28",
+   "source": "fn main() -> i32 { let mut x = 1; let r = &mut x; *r = 3; x = 4; return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-29",
+   "source": "fn main() -> i32 { let mut x = 1; let r = &x; let s = *r; x = 2; return s + x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-30",
+   "source": "fn bump(p: &mut i32) { *p = *p + 1; } fn main() -> i32 { let mut x = 1; let r = &x; bump(&mut x); return *r; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 90
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 90
+    }
+   }
+  },
+  {
+   "id": "LR-31",
+   "source": "type P = { a: i32, b: i32 }; fn main() -> i32 { let mut p = P { a: 1, b: 2 }; let r = &mut p.a; p.b = 5; *r = 3; return p.a + p.b; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 8,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-32",
+   "source": "fn main() -> i32 { let mut x = 1; let r = &mut x; let q = r; *r = 2; return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3001",
+     "line": 1,
+     "column": 62
+    },
+    "f0": {
+     "stage": 4,
+     "code": 13,
+     "line": 1,
+     "column": 62
+    }
+   }
+  },
+  {
+   "id": "LR-33",
+   "source": "linear concept Live {} class Ticket {} extern fn issue() -> Ticket +Live; extern fn release(value: Ticket ~Live); fn look(t: &Ticket +Live) -> i32 { return 1; } fn main() -> i32 { let t = issue(); let v = &t; release(t); return look(v); }\n",
+   "bindings": {
+    "issue": "issue",
+    "release": "consume"
+   },
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    }
+   ],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 218
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 218
+    }
+   }
+  },
+  {
+   "id": "LR-34",
+   "source": "fn main() -> i32 { let mut x = 1; let r = &x; if true { x = 2; } return *r; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 57
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 57
+    }
+   }
+  },
+  {
+   "id": "LR-35",
+   "source": "fn main() -> i32 { let mut x = 1; let r = &x; *r = 3; return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 1,
+     "column": 47
+    },
+    "f0": {
+     "stage": 4,
+     "code": 10,
+     "line": 1,
+     "column": 48
+    }
+   }
+  },
+  {
+   "id": "LR-36",
+   "source": "type C = { position: usize }; fn main() -> usize { let mut cursor = C { position: 1 }; let parser = &mut cursor; let position = &mut parser.position; *position = *position + 2; let view = &parser.position; let before = *view; parser.position = 5; return before + cursor.position; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 8,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-37",
+   "source": "type C = { position: usize }; fn main() -> usize { let mut cursor = C { position: 1 }; let parser = &mut cursor; let position = &mut parser.position; parser.position = 5; *position = 2; return cursor.position; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 151
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 151
+    }
+   }
+  },
+  {
+   "id": "LR-38",
+   "source": "fn main() -> i32 { let mut x = 1; let mut i = 0; let mut s = 0; while i < 3 { let r = &mut x; *r = *r + 1; s = s + x; i = i + 1; } return s; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-39",
+   "source": "fn main() -> i32 { let mut x = 1; let r = &x; let mut i = 0; while i < 3 { x = x + 1; i = i + *r; } return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 76
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 76
+    }
+   }
+  },
+  {
+   "id": "LR-40",
+   "source": "fn main() -> i32 { let mut x = 1; let r = &x; if x > 0 { return *r; } x = 2; return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-41",
+   "source": "fn main() -> i32 { let mut x = 3; let parent = &mut x; let view: &i32 = parent; *parent = 8; return *view; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 81
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 81
+    }
+   }
+  },
+  {
+   "id": "LR-42",
+   "source": "fn main() -> i32 { let mut x = 3; let parent = &mut x; let view: &i32 = parent; let y = *parent; return *view + y; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 6,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-43",
+   "source": "fn main() -> i32 { let mut x = 3; let parent = &mut x; let view: &i32 = parent; x = 5; return *view; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 81
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 81
+    }
+   }
+  },
+  {
+   "id": "LR-44",
+   "source": "fn main() -> i32 { let mut x = 3; let view: &i32 = &x; return *view; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-45",
+   "source": "fn main() -> i32 { let mut x = 3; let view: &mut i32 = &mut x; *view = 4; return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-46",
+   "source": "fn main() -> i32 { let mut x = 3; let view: &mut i32 = &x; return *view; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2001",
+     "line": 1,
+     "column": 56
+    },
+    "f0": {
+     "stage": 4,
+     "code": 1,
+     "line": 1,
+     "column": 56
+    }
+   }
+  },
+  {
+   "id": "LR-47",
+   "source": "fn main() -> i32 { let x = 3; let view: &i32 = x; return *view; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2001",
+     "line": 1,
+     "column": 48
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 42
+    }
+   }
+  },
+  {
+   "id": "LR-48",
+   "source": "fn main() -> i32 { let mut x = 3; let parent = &mut x; let view: &mut i32 = parent; *parent = 1; return *view; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 85
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 85
+    }
+   }
+  },
+  {
+   "id": "LR-49",
+   "source": "fn peek(p: &i32) -> i32 { return *p; } fn main() -> i32 { let mut x = 3; let parent = &mut x; let v = peek(parent); *parent = v + 1; return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-50",
+   "source": "type P = { a: i32, b: i32 }; fn f(p: &mut i32, n: i32) { *p = n; } fn main() -> i32 { let mut pair = P { a: 1, b: 2 }; let parent = &mut pair; f(&mut parent.a, 7); return pair.a + pair.b; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-51",
+   "source": "type P = { a: i32, b: i32 }; fn f(p: &mut i32, n: i32) { *p = n; } fn main() -> i32 { let mut pair = P { a: 1, b: 2 }; let parent = &mut pair; f(&mut parent.a, parent.b); return pair.a + pair.b; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-52",
+   "source": "fn main() -> i32 { let mut x = 3; let parent = &mut x; let view: &i32 = parent; let a = *view; *parent = 8; return a + x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 11,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-53",
+   "source": "fn f(p: &mut i32) -> i32 { let v: &i32 = p; *p = 1; return *v; } fn main() -> i32 { let mut x = 3; return f(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 45
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 45
+    }
+   }
+  },
+  {
+   "id": "LR-54",
+   "source": "fn f(p: &mut i32) -> i32 { let v: &i32 = p; let a = *v; *p = a + 1; return *p; } fn main() -> i32 { let mut x = 3; return f(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-55",
+   "source": "type P = { a: i32, b: i32 }; fn main() -> i32 { let mut pair = P { a: 1, b: 2 }; let parent = &mut pair; let view: &P = parent; parent.b = 4; return view.a; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 129
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 129
+    }
+   }
+  },
+  {
+   "id": "LR-56",
+   "source": "type P = { a: i32, b: i32 }; fn main() -> i32 { let mut pair = P { a: 1, b: 2 }; let parent = &mut pair; let view: &P = parent; let s = view.a + parent.b; parent.b = 4; return s + pair.b; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 7,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-57",
+   "source": "fn f(p: &mut i32) -> i32 { let r = &*p; *p = 1; return *r; } fn main() -> i32 { let mut x = 3; return f(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 41
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 41
+    }
+   }
+  },
+  {
+   "id": "LR-58",
+   "source": "fn f(p: &mut i32) -> i32 { let r = &mut *p; let a = *p; *r = 2; return a; } fn main() -> i32 { let mut x = 3; return f(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 53
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 53
+    }
+   }
+  },
+  {
+   "id": "LR-59",
+   "source": "fn f(p: &mut i32) -> i32 { let r = &mut *p; *r = 2; *p = *p + 1; return *p; } fn main() -> i32 { let mut x = 3; return f(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-60",
+   "source": "fn g(q: &i32) -> i32 { return *q; } fn f(p: &mut i32) -> i32 { let r = &*p; let a = g(p); return a + *r; } fn main() -> i32 { let mut x = 3; return f(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 6,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-61",
+   "source": "type P = { a: i32, b: i32 }; fn f(p: &mut P) -> i32 { let r = &mut p.a; p.b = 9; *r = 4; return p.a + p.b; } fn main() -> i32 { let mut x = P { a: 1, b: 2 }; return f(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 13,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-62",
+   "source": "type P = { a: i32, b: i32 }; fn f(p: &mut P) -> i32 { let r = &mut p.a; p.a = 9; *r = 4; return p.a; } fn main() -> i32 { let mut x = P { a: 1, b: 2 }; return f(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 1,
+     "column": 73
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 1,
+     "column": 73
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,57 @@
+"""Execute F0-generated C for local reference borrows (A4c-R4a) against frozen Stage 0 run output and diagnostics."""
+import argparse
+import json
+from pathlib import Path
+
+from compiler import verify_generic_native as native
+from compiler.verify_lexer import digest
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / 'compiler/fixtures/references/locals.json'
+VM = ('LR-01', 'LR-23')
+# Borrow-check diagnostics F0 must reproduce at Stage 0's exact position.
+EXACT = {'E3006': 11, 'E3001': 13}
+
+
+def validate(doc):
+    cases = native.validate(doc, scope='f0-local-references', prefix='LR')
+    for c in cases:
+        e = c['expected']
+        if e['status'] == 'rejected' and e['stage0']['code'] in EXACT:
+            s0, f0 = e['stage0'], e['f0']
+            native.require((f0['stage'], f0['code'], f0['line'], f0['column'])
+                           == (4, EXACT[s0['code']], s0['line'], s0['column']),
+                           f"{c['id']}: borrow diagnostic differs from Stage 0", 'local_references_mismatch')
+    native.require(all(c in {x['id'] for x in cases} for c in VM), 'VM cases missing', 'local_references_mismatch')
+    return cases
+
+
+def fixtures():
+    return validate(json.loads(FIXTURES.read_text(encoding='utf-8')))
+
+
+def accept(recorder, compiler, cc, result):
+    native.run_cases(recorder, compiler, cc, result, fixtures(), 'local-references', VM, 'local_references_verified')
+
+
+def main(argv=None):
+    import verify
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--cappu', type=Path, required=True)
+    p.add_argument('--output', type=Path, required=True)
+    args = p.parse_args(argv)
+
+    def run(ctx):
+        compiler = args.cappu.resolve()
+        if not compiler.is_file():
+            raise verify.Failure('tool_missing', 'Stage 0 missing', incomplete=True)
+        ctx.report.update(compiler_sha256=digest(compiler), local_references={})
+        accept(ctx.recorder, compiler, ctx.cc, ctx.report['local_references'])
+    report = verify.run_gates(args.output.resolve(), gates=(verify.Gate('local-references', run, tools=('cc',)),),
+                              complete_acceptance=False)
+    print('local-references ' + report['status'])
+    return {'passed': 0, 'failed': 1, 'incomplete': 2}[report['status']]
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

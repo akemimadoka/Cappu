@@ -231,8 +231,9 @@ fn dereference(source: &resource::Signatures, entry: parser::Expression) -> bool
 fn place_target(b: &mut Binder, source: &resource::Signatures, function: usize, index: usize) -> bool {
     let statement = resource::statement(source, index); let mut root = 0usize;
     match statement.then_block { Some(value) => { root = value; }, None => { return fail(b, 12, statement.byte_offset); }, };
-    let mut entry = raw(&b.program, root); let mut indirect = false; let mut indirect_at = 0usize;
+    let mut entry = raw(&b.program, root); let mut indirect = false; let mut indirect_at = 0usize; let mut projected = false;
     while entry.kind == 6 || dereference(source, entry) {
+        if entry.kind == 6 { projected = true; }
         if entry.kind == 7 && !indirect { indirect = true; indirect_at = entry.origin.start; }
         root = entry.left; entry = raw(&b.program, root);
     }
@@ -253,6 +254,9 @@ fn place_target(b: &mut Binder, source: &resource::Signatures, function: usize, 
                         };
                         return fail(b, 9, token.start);
                     }
+                    // A4c-R4: writing through a direct reference local writes its
+                    // referent; typing checks that the local is exclusive.
+                    if (indirect || projected) && found.kind == 4 && resource::statement(source, found.index).kind == 4 { return true; }
                     if indirect { return fail(b, 9, indirect_at); }
                     if found.kind != 4 { return fail(b, 9, token.start); }
                     if resource::statement(source, found.index).kind != 5 { return fail(b, 9, token.start); }

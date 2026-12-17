@@ -366,15 +366,30 @@ fn build(p: &bound::Bound, references: bool) -> result::Result<Data, Failure> {
         i = i + 1;
     }
     if !destructors(&mut b, p) { return result::err(b.error); }
-    if !generic_references(&mut b, p) { return result::err(b.error); }
+    if !generic_references(&mut b, p, references) { return result::err(b.error); }
     return result::ok(b.data);
 }
-// F04 G3d: a `&T` / `&mut T` formal views whatever type T is solved to, which
+// F04 G3d / A4c-R4: a `&T` / `&mut T` formal, or a local borrow, views a type
 // the source may never write as a reference. When a reference to a type
 // parameter exists, every non-reference type gets both reference types,
 // appended after all written types (existing IDs are unchanged).
-fn generic_references(b: &mut Builder, p: &bound::Bound) -> bool {
+fn generic_references(b: &mut Builder, p: &bound::Bound, references: bool) -> bool {
     let mut needed = false; let count = vec_len(&b.data.types); let mut i = 7usize;
+    // A4c-R4: a `let` initialized by a borrow views its operand's type.
+    let mut s = 0usize;
+    while references && s < bound::statement_count(p) {
+        let st = bound::statement(p, s);
+        if st.kind == 4 {
+            match st.item {
+                Some(item) => {
+                    let e = bound::expression_at(p, item);
+                    match e.token { Some(t) => { if e.kind == 7 && bound::source_byte(p, t.start) == 38 { needed = true; } }, None => {}, };
+                },
+                None => {},
+            };
+        }
+        s = s + 1;
+    }
     while i < count {
         let t = vec_get_copy(&b.data.types, i);
         if (t.kind == 4 || t.kind == 5) && vec_get_copy(&b.data.types, t.base).kind == 6 { needed = true; }

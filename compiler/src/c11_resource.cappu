@@ -780,12 +780,18 @@ fn instruction(w: &mut out::Buffer, q: &plan::Program, s: &Slots, st: nodes::Ste
     if st.op == 8 {
         if st.label >= checked::local_count(p) { return false; }
         let local = checked::local(p, st.label); let ty = local.type_id;
-        if local.function != st.function || checked::node(p, st.node).type_id != ty { return false; }
+        let from = checked::node(p, st.node).type_id;
+        if local.function != st.function { return false; }
+        if from != ty {
+            // `let r: &T = q` weakens an exclusive pointer to the same referent.
+            let target = checked::type_info(p, ty); let source = checked::type_info(p, from);
+            if !reference_type(p, ty) || !reference_type(p, from) || target.kind != 4 || source.kind != 5 || target.base != source.base { return false; }
+        }
         if !stored(ty) { c::unit_statement(w); return true; }
         copy_begin(&mut *w, ty);
         if !local_variable(&mut *w, s, st.label, ty) { return false; }
         copy_middle(&mut *w, ty);
-        if !variable(&mut *w, s, st.node, ty) { return false; }
+        if !variable(&mut *w, s, st.node, from) { return false; }
         return copy_end(w, ty);
     }
     if st.op == 9 {
