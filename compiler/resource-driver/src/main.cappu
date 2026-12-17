@@ -50,7 +50,7 @@ fn main() -> Outcome {
                     if generic::generic(&expanded) {
                         match generic::checked_source(&expanded) {
                             Err(at) => { return outcome(2, 1, Some(at)); },
-                            Ok(checked) => { match r::analyze_inflight(checked, 64, &grants) {
+                            Ok(checked) => { match r::analyze_references(checked, 64, &grants) {
                                 Err(error) => {
                                     let mut stage = 3u8;
                                     if error.phase >= 2 { stage = 4; }
@@ -72,7 +72,7 @@ fn main() -> Outcome {
                         Err(at) => { return outcome(2, 1, Some(at)); },
                         Ok(lowered) => {
                             // In-flight input lets an arm return clean pending operands.
-                            match clean::analyze_inflight(lowered, 64, &lowered_grants) {
+                            match clean::analyze_references(lowered, 64, &lowered_grants) {
                                 Err(error) => {
                                     let mut stage = 3u8;
                                     if error.phase >= 2 { stage = 4; }
