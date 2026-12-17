@@ -321,10 +321,16 @@
     "status": "ok"
    },
    "f0": {
-    "phase": 3,
-    "code": 10,
-    "line": 1,
-    "column": 66
+    "instances": [
+     {
+      "function": "relay",
+      "line": 1,
+      "column": 66,
+      "arguments": [
+       "U"
+      ]
+     }
+    ]
    }
   }
  ]

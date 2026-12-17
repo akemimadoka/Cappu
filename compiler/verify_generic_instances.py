@@ -17,8 +17,8 @@ IDS = [f'G3-{i:02d}' for i in range(1, 19)]
 PRIMITIVES = {0: '()', 1: 'i32', 2: 'bool', 3: 'u8', 4: 'u32', 5: 'usize'}
 # F0 typed (phase 5) codes: 20 = E2012 (cannot infer / conflicting type
 # argument), 21 = E2013 (bound not satisfied), 8 = E2001 (an unsuffixed literal
-# argument against the solved type). A generic body calling a generic function
-# stays at the bind boundary (phase 3, code 10) until G3c.
+# argument against the solved type). A generic call inside a generic body
+# (G3c) is an instance whose arguments may be the caller's type parameters.
 RULES = {(5, 20): 'E2012', (5, 21): 'E2013', (5, 8): 'E2001'}
 LIMIT = 4
 
@@ -43,10 +43,8 @@ def fixtures():
                         f"{c['id']}: wrong instance shape")
         else:
             require(set(f) == {'phase', 'code', 'line', 'column'}, f"{c['id']}: wrong F0 expectation shape")
-            if s['status'] == 'ok':
-                require((f['phase'], f['code']) == (3, 10), f"{c['id']}: an accepted program needs instances or the G3c boundary")
-            else:
-                require(RULES.get((f['phase'], f['code'])) == s['code'] and (s['line'], s['column']) == (f['line'], f['column']),
+            require(s['status'] != 'ok', f"{c['id']}: an accepted program needs instances")
+            require(RULES.get((f['phase'], f['code'])) == s['code'] and (s['line'], s['column']) == (f['line'], f['column']),
                         f"{c['id']}: F0 and Stage 0 disagree")
     return cases
 
@@ -59,6 +57,8 @@ def driver():
             'fn zero()->Arg{return Arg{id:0,kind:0,declaration:0,caps:0};}'
             'fn arg(p:&typed::BodyTypes,n:typed::Instance,j:usize)->Arg{if j>=n.arguments.count{return zero();}'
             'let id=typed::instance_argument(p,n.arguments.start+j);let t=typed::type_info(p,id);'
+            'if t.kind==6{let mut k=0usize;while k<typed::type_parameter_count(p){if typed::type_parameter_type(p,k)==id{'
+            'return Arg{id:id,kind:6,declaration:k,caps:0};}k=k+1;}}'
             'return Arg{id:id,kind:t.kind,declaration:typed::type_info(p,t.base).declaration,caps:t.capabilities.count};}'
             'fn inst(p:&typed::BodyTypes,i:usize)->Inst{if i>=typed::instance_count(p){return Inst{function:0,at:0,n:0,a0:zero(),a1:zero()};}'
             'let n=typed::instance(p,i);return Inst{function:n.function,at:n.at,n:n.arguments.count,a0:arg(p,n,0),a1:arg(p,n,1)};}'
@@ -73,6 +73,11 @@ def spelling(source, arg):
     """Name a solved argument from source declarations; capabilities are counted."""
     if arg['kind'] == 0:
         return PRIMITIVES[arg['id']]
+    if arg['kind'] == 6:
+        params = [n for group in re.findall(r'\bfn\s+[A-Za-z_]\w*\s*<([^>]*)>', source)
+                  for n in re.findall(r'(?:^|,)\s*([A-Za-z_]\w*)', group)]
+        require(arg['declaration'] < len(params), 'instance argument names no type parameter')
+        return params[arg['declaration']]
     names = re.findall(r'\b(?:type|class)\s+([A-Za-z_]\w*)', source)
     require(arg['declaration'] < len(names), 'instance argument names no declaration')
     return names[arg['declaration']] + ('' if arg['caps'] == 0 else f"+{arg['caps']}")

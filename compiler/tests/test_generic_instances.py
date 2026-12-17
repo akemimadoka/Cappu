@@ -18,6 +18,10 @@ def encode(source, name):
     for id_, spelled in v.PRIMITIVES.items():
         if spelled == name:
             return dict(id=id_, kind=0, declaration=0, caps=0)
+    params = [n for group in re.findall(r'\bfn\s+[A-Za-z_]\w*\s*<([^>]*)>', source)
+              for n in re.findall(r'(?:^|,)\s*([A-Za-z_]\w*)', group)]
+    if name in params:
+        return dict(id=7, kind=6, declaration=params.index(name), caps=0)
     base, _, caps = name.partition('+')
     names = re.findall(r'\b(?:type|class)\s+([A-Za-z_]\w*)', source)
     return dict(id=7, kind=2, declaration=names.index(base), caps=int(caps or 0))

@@ -656,12 +656,57 @@ fn complete_argument_presence(c:&mut Context,p:&input::Contracts,slot:usize) {
         if any&&all{vec_set_copy(&mut c.live,slot,2);return;}i=i+1;
     }
 }
+// F04 G3c: a callee leaf of an opaque type parameter stands for the whole
+// value. At a generic call inside a generic body the actual argument and result
+// types are the caller's (another parameter, or a concrete type), so the leaf
+// applies slot by slot to whatever leaves that actual type has, possibly none.
+fn opaque_leaf(p:&input::Contracts,leaf:usize) -> bool {
+    let l=input::leaf(p,leaf);return l.path.count==0 && input::type_info(p,l.type_id).kind==6;
+}
+fn same_slot_path(c:&Context,root_id:usize,slot:usize) -> Option<usize> {
+    let want=vec_get_copy(&c.data.slots,slot).path;let slots=vec_get_copy(&c.data.roots,root_id).slots;let mut i=0usize;
+    while i<slots.count{let id=slots.start+i;let item=vec_get_copy(&c.data.slots,id).path;
+        if item.count==want.count{let mut same=true;let mut j=0usize;
+            while j<want.count{if path_step(c,item,j)!=path_step(c,want,j){same=false;}j=j+1;}
+            if same{return Some(id);}
+        }i=i+1;
+    }return None;
+}
+fn invoke_opaque_input(c:&mut Context,p:&input::Contracts,leaf_id:usize,argument:usize,result_root:usize,at:usize,start:usize) -> bool {
+    let leaf=input::leaf(p,leaf_id);if leaf.consumed.count!=0{return fail(c,9,start);}
+    let conditional=input::conditional_input(p,leaf_id);let slots=vec_get_copy(&c.data.roots,value_root(p,argument)).slots;let mut i=0usize;
+    while i<slots.count{let source=slots.start+i;
+        complete_argument_presence(c,p,source);
+        if vec_get_copy(&c.live,source)!=2 && !conditional{return fail(c,1,input::value(p,argument).origin);}
+        let mut j=0usize;while j<input::route_count(p){let r=input::route_info(p,j);if r.input==leaf_id{
+            if !opaque_leaf(p,r.output){return fail(c,9,start);}
+            match same_slot_path(&*c,result_root,source){Some(target)=>{
+                if !combine_route(c,p,source,target,conditional,start){return false;}
+            },None=>{return fail(c,9,start);},};
+        }j=j+1;}
+        if vec_get_copy(&c.live,source)==2&&!required_output_members(c,p,leaf_id,result_root,at){return false;}
+        clear_slot(c,source);i=i+1;
+    }return true;
+}
+fn invoke_opaque_output(c:&mut Context,p:&input::Contracts,leaf:usize,result_root:usize,start:usize) -> bool {
+    if input::output_may_be_fresh(p,leaf){return fail(c,9,start);}
+    let slots=vec_get_copy(&c.data.roots,result_root).slots;let mut i=0usize;
+    while i<slots.count{let target=slots.start+i;
+        if !input::conditional_output(p,leaf) && input::control_ready(p){
+            if vec_get_copy(&c.live,target)==0{return fail(c,1,start);}vec_set_copy(&mut c.live,target,2);
+        }
+        if input::conditional_output(p,leaf)&&vec_get_copy(&c.live,target)!=0{vec_set_copy(&mut c.live,target,1);}i=i+1;
+    }return true;
+}
 fn invoke(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
     let n=input::node(p,node);let at=input::value(p,node).origin;let sig=input::signature(p,n.index);let contract=input::function(p,n.index);let result_root=value_root(p,node);let mut i=0usize;
     let call=vec_get_copy(&c.calls,node);if call==0{return fail(c,9,n.start);}let mut item=vec_get_copy(&c.data.calls,call-1);item.reachable=true;vec_set_copy(&mut c.data.calls,call-1,item);
     unknown_members(c,p,result_root);
     while i<contract.inputs.count{let leaf=input::leaf(p,contract.inputs.start+i);let ordinal=leaf.parameter-sig.parameters.start;
         let argument=input::link(p,n.arguments.start+ordinal);let mut source=0usize;
+        if opaque_leaf(p,contract.inputs.start+i){
+            if !invoke_opaque_input(c,p,contract.inputs.start+i,argument,result_root,at,n.start){return false;}
+        }else{
         match contract_slot(&*c,p,value_root(p,argument),leaf.path){Some(id)=>{source=id;},None=>{return fail(c,9,n.start);},};
         complete_argument_presence(c,p,source);
         let conditional=input::conditional_input(p,contract.inputs.start+i);
@@ -676,10 +721,11 @@ fn invoke(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
             },None=>{return fail(c,9,n.start);},};
         }j=j+1;}
         if vec_get_copy(&c.live,source)==2&&!required_output_members(c,p,contract.inputs.start+i,result_root,at){return false;}
-        clear_slot(c,source);i=i+1;
+        clear_slot(c,source);}i=i+1;
     }
     i=0;
     while i<contract.outputs.count{let leaf=contract.outputs.start+i;let output=input::leaf(p,leaf);let mut target=0usize;
+        if opaque_leaf(p,leaf){if !invoke_opaque_output(c,p,leaf,result_root,n.start){return false;}}else{
         match contract_slot(&*c,p,result_root,output.path){Some(id)=>{target=id;},None=>{return fail(c,9,n.start);},};
         let mut routed=false;let mut route=0usize;
         while route<input::route_count(p){if input::route_info(p,route).output==leaf{routed=true;}route=route+1;}
@@ -696,7 +742,7 @@ fn invoke(c:&mut Context,p:&input::Contracts,node:usize) -> bool {
             // conditional member contributes. The original identities stay distinct.
             if vec_get_copy(&c.live,target)==0{return fail(c,1,n.start);}vec_set_copy(&mut c.live,target,2);
         }
-        if input::conditional_output(p,leaf)&&vec_get_copy(&c.live,target)!=0{vec_set_copy(&mut c.live,target,1);}i=i+1;
+        if input::conditional_output(p,leaf)&&vec_get_copy(&c.live,target)!=0{vec_set_copy(&mut c.live,target,1);}}i=i+1;
     }
     // Caller facts come from the signature, never from a private callee body.
     i=0;while i<n.arguments.count{clear_members(c,p,value_root(p,input::link(p,n.arguments.start+i)),None,None);i=i+1;}

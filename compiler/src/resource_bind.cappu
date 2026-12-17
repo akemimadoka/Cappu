@@ -99,10 +99,6 @@ fn name(b: &mut Binder, source: &resource::Signatures, function: usize, index: u
     match lookup(&*b, source, function, index, token) {
         Some(binding) => {
             if callable && binding.kind != 2 { return fail(b, 5, token.start); }
-            // A generic body calling a generic function needs instances keyed
-            // by the caller's own parameters (F04 G3c).
-            if callable && resource::function_type_parameters(source, binding.index).count != 0
-                && resource::function_type_parameters(source, function).count != 0 { return fail(b, 10, token.start); }
             if !push(&mut b.program.bindings, binding) { return fail(b, 7, token.start); }
             if callable {
                 if !push(&mut b.edges, Edge { caller: function, callee: binding.index }) {
