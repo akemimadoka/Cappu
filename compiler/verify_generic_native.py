@@ -19,9 +19,9 @@ VM = ('GN-01', 'GN-09')
 DIAGNOSTIC = re.compile(r':(\d+):(\d+): error\[(E\d+)\]')
 
 
-def require(ok, message):
+def require(ok, message, kind='generic_native_mismatch'):
     if not ok:
-        raise protocol.ReferenceFailure('generic_native_mismatch', message)
+        raise protocol.ReferenceFailure(kind, message)
 
 
 def function_names(source):
@@ -29,10 +29,10 @@ def function_names(source):
     return re.findall(r'\bfn\s+([A-Za-z_]\w*)', source)
 
 
-def validate(doc):
-    require(doc.get('schema') == 1 and doc.get('scope') == 'f0-generic-native', 'unknown generic native fixture')
+def validate(doc, scope='f0-generic-native', prefix='GN'):
+    require(doc.get('schema') == 1 and doc.get('scope') == scope, f'unknown {scope} fixture')
     cases = doc['cases']
-    require([c['id'] for c in cases] == [f'GN-{i:02d}' for i in range(1, len(cases) + 1)], 'case IDs out of order')
+    require([c['id'] for c in cases] == [f'{prefix}-{i:02d}' for i in range(1, len(cases) + 1)], 'case IDs out of order')
     for c in cases:
         names = function_names(c['source'])
         grants = [dict(function=names.index(n), operation=OPERATIONS[o]) for n, o in c['bindings'].items()]
@@ -78,9 +78,14 @@ def refusal(case):
 
 
 def accept(recorder, compiler, cc, result):
-    result.update(status='incomplete', generic_native_verified=False, cases=[])
-    cases = fixtures()
-    root = recorder.directory / 'generic-native'
+    run_cases(recorder, compiler, cc, result, fixtures(), 'generic-native', VM, 'generic_native_verified')
+
+
+def run_cases(recorder, compiler, cc, result, cases, name, vm, verified):
+    """Compare Stage 0 and the F0 emitter on each case; accepted cases run natively against Stage 0's output."""
+    result.update(status='incomplete', cases=[])
+    result[verified] = False
+    root = recorder.directory / name
     root.mkdir()
     standalone = root / 'standalone'
     standalone.mkdir()
@@ -108,7 +113,7 @@ def accept(recorder, compiler, cc, result):
             s0 = expected['stage0']
             require(found is not None and (int(found.group(1)), int(found.group(2)), found.group(3))
                     == (s0['line'], s0['column'], s0['code']), f'{cid}: Stage 0 diagnostic changed: {text}')
-        modes = ('vm', 'native') if cid in VM else ('native',)
+        modes = ('vm', 'native') if cid in vm else ('native',)
         outcomes, targets = [], []
         for mode in modes:
             target = work / (mode + '.c')
@@ -134,7 +139,8 @@ def accept(recorder, compiler, cc, result):
                               separate_stderr=True, kind='generated_execution_failure')
         require(protocol.exact(protocol.decode(stdout), expected['output']), f'{cid}: native output differs: {stdout}')
         row.update(status='passed', c_sha256=digest(targets[-1]), binary_sha256=digest(program))
-    result.update(status='passed', generic_native_verified=True)
+    result[verified] = True
+    result['status'] = 'passed'
 
 
 def main(argv=None):

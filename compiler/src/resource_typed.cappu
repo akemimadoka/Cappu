@@ -58,7 +58,7 @@ class Context {
     result_heads: Vec<usize>, result_links: Vec<ResultLink>, domain_work: Vec<usize>, normal_dirty: bool,
     pending_projections: Vec<PendingProjection>, projection_heads: Vec<usize>,
     ready_roots: Vec<usize>, queued_roots: Vec<bool>, ready_at: usize, references: bool,
-    generic_calls: Vec<GenericCall>, generic_literals: Vec<Edge>, generic_borrows: Vec<GenericBorrow>, error: Failure
+    generic_calls: Vec<GenericCall>, generic_literals: Vec<Edge>, generic_borrows: Vec<GenericBorrow>, weakened: Vec<Edge>, error: Failure
 }
 // Ordinary body types only: moves, obligations, layout and cleanup are pending.
 pub class BodyTypes { priv model: bind::Types, priv data: Data, priv bits: u8 }
@@ -436,6 +436,11 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
             // A direct call supplies the expected reference descriptor.
             node.kind = 17; if raw.right != 0 { node.kind = 18; }
             candidates = domain::any();
+            // A local borrow (A4c-R4) takes the view of its operand's solved
+            // type; a call argument or generic borrow already has its view.
+            if !push(&mut c.pending_projections, PendingProjection { kind: 3, node: index, base: raw.left, member: start, end: end, next: 0 }) {
+                return fail(c, 7, start);
+            }
         } else if c.references && bind::source_byte(program, start) == 42 {
             node.kind = 16; candidates = domain::any();
             if !push(&mut c.pending_projections, PendingProjection { kind: 2, node: index, base: raw.left, member: start, end: end, next: 0 }) {
@@ -592,7 +597,11 @@ fn constraints(c: &mut Context, program: &bind::Types, function: usize) -> bool 
                                     Some(ty) => {
                                         let mut at = s.byte_offset;
                                         match s.type_name { Some(token) => { at = token.start; }, None => {}, };
-                                        if !anchor(&mut *c, value, domain::exact(ty), 11, at) { return false; }
+                                        // `let r: &T = q` keeps q's own descriptor; a `&mut T`
+                                        // name weakens to the annotated shared view after solving.
+                                        if c.references && bind::type_info(program, ty).kind == 4 && bind::expression_at(program, value).kind == 2 {
+                                            if !push(&mut c.weakened, Edge { left: value, right: ty, code: 11, at: at }) { return fail(c, 7, at); }
+                                        } else if !anchor(&mut *c, value, domain::exact(ty), 11, at) { return false; }
                                     }, None => {},
                                 } }, None => { return fail(c, 9, s.byte_offset); },
                             };
@@ -1008,6 +1017,25 @@ fn drain_projections(c: &mut Context, program: &bind::Types) -> bool {
             if item.kind == 1 {
                 if !match_member(&mut *c, program, item.node, receiver) { return false; }
                 next = item.next;
+            } else if item.kind == 3 {
+                let mut node = vec_get_copy(&c.data.nodes, item.node);
+                if node.index == 0 {
+                    let mut mode = 4u8; if node.kind == 18 { mode = 5; }
+                    let mut view = 0usize; let mut t = 7usize;
+                    while t < bind::type_count(program) {
+                        let info = bind::type_info(program, t);
+                        if info.kind == mode && info.base == receiver { view = t; }
+                        t = t + 1;
+                    }
+                    if view == 0 { return fail(c, 10, item.member); }
+                    let target = representative(&mut *c, item.node);
+                    let candidates = domain::intersect(vec_get_copy(&c.domains, target), domain::exact(view));
+                    if domain::empty(candidates) { return fail(c, 1, item.member); }
+                    vec_set_copy(&mut c.domains, target, candidates);
+                    node.index = view; vec_set_copy(&mut c.data.nodes, item.node, node);
+                    if !queue_root(&mut *c, target) { return false; }
+                }
+                next = item.next;
             } else if item.kind == 2 {
                 let ty = bind::type_info(program, receiver);
                 if ty.kind != 4 && ty.kind != 5 { return fail(c, 1, item.member); }
@@ -1081,6 +1109,9 @@ fn solve(c: &mut Context, program: &bind::Types) -> bool {
         match s.item { Some(index) => { value = index; }, None => { return fail(c, 9, s.byte_offset); }, };
         let root = representative(&mut *c, value); let mut candidates = vec_get_copy(&c.domains, root);
         if candidates.kind == 0 && vec_get_copy(&c.unvalued_roots, root) { return fail(c, 9, s.byte_offset); }
+        // An annotation fixes the local's type even when the initializer is a
+        // weakened reference name.
+        match bind::statement_type(program, local.statement) { Some(ty) => { candidates = domain::exact(ty); }, None => {}, };
         if !domain::singleton(candidates) { if domain::empty(domain::intersect(candidates, domain::exact(1))) { return fail(c, 9, s.byte_offset); } candidates = domain::exact(1); vec_set_copy(&mut c.domains, root, candidates); }
         match domain::resolved(candidates) { Some(id) => { local.type_id = id; }, None => { return fail(c, 9, s.byte_offset); }, };
         vec_set_copy(&mut c.data.locals, identity, local);
@@ -1111,7 +1142,8 @@ fn solve(c: &mut Context, program: &bind::Types) -> bool {
     if !result_saturation(&mut *c, program) { return false; }
     let mut dereferences = 0usize; i = 0;
     while i < vec_len(&c.pending_projections) {
-        if vec_get_copy(&c.pending_projections, i).kind == 2 { dereferences = dereferences + 1; }
+        let kind = vec_get_copy(&c.pending_projections, i).kind;
+        if kind == 2 || kind == 3 { dereferences = dereferences + 1; }
         i = i + 1;
     }
     if vec_len(&c.data.projections) + vec_len(&c.data.matches) + dereferences != vec_len(&c.pending_projections) { return fail(c, 9, 0); }
@@ -1207,6 +1239,16 @@ fn finish(c: &mut Context, program: &bind::Types, bits: u8) -> bool {
         vec_set_copy(&mut c.data.nodes, i, node);
         i = i + 1;
     }
+    i = 0;
+    while i < vec_len(&c.weakened) {
+        let edge = vec_get_copy(&c.weakened, i);
+        let actual = vec_get_copy(&c.data.nodes, edge.left).type_id;
+        if actual != edge.right {
+            let source = bind::type_info(program, actual);
+            if source.kind != 5 || source.base != bind::type_info(program, edge.right).base { return fail(c, edge.code, edge.at); }
+        }
+        i = i + 1;
+    }
     return true;
 }
 // A destructor receiver is a borrowed view (19): it may only be the root of a
@@ -1256,7 +1298,6 @@ fn receivers(c: &mut Context, program: &bind::Types) -> bool {
 // Binding mutability does not grant write permission through an inferred
 // reference descriptor. Only direct exclusive parameters are open for now.
 fn reference_write_boundary(c: &mut Context, program: &bind::Types) -> bool {
-    if !c.references { return true; }
     let mut i = 0usize;
     while i < bind::statement_count(program) {
         let s = bind::statement(program, i);
@@ -1265,7 +1306,17 @@ fn reference_write_boundary(c: &mut Context, program: &bind::Types) -> bool {
                 let mut root = vec_get_copy(&c.data.nodes, target);
                 while root.kind == 9 || root.kind == 16 { root = vec_get_copy(&c.data.nodes, root.left); }
                 let ty = bind::type_info(program, root.type_id);
-                if root.kind == 7 && (ty.kind == 4 || ty.kind == 5) { return fail(c, 10, root.start); }
+                if root.kind == 7 {
+                    // Binding accepts a place write rooted at an immutable `let`
+                    // only as a write through a reference local (A4c-R4): an
+                    // owned immutable local stays read-only (code 9, as before),
+                    // and a shared reference local is not a write permission.
+                    let local = vec_get_copy(&c.data.locals, root.index);
+                    let mutable = bind::statement(program, local.statement).kind == 5;
+                    if ty.kind != 4 && ty.kind != 5 && !mutable { return fail(c, 9, root.start); }
+                    if (ty.kind == 4 || ty.kind == 5) && !c.references { return fail(c, 10, root.start); }
+                    if ty.kind == 4 { return fail(c, 10, root.start); }
+                }
             },
             None => { return fail(c, 9, s.byte_offset); },
         }; }
@@ -1298,7 +1349,7 @@ fn check_data(program: &bind::Types, bits: u8, references: bool, instances: bool
         payload_heads: vec_new(), payload_uses: vec_new(),
         pending_projections: vec_new(), projection_heads: vec_new(),
         ready_roots: vec_new(), queued_roots: vec_new(), ready_at: 0, references: references,
-        generic_calls: vec_new(), generic_literals: vec_new(), generic_borrows: vec_new(), error: Failure { code: 0, at: 0 }
+        generic_calls: vec_new(), generic_literals: vec_new(), generic_borrows: vec_new(), weakened: vec_new(), error: Failure { code: 0, at: 0 }
     };
     if bits != 64 { return result::err(Failure { code: 9, at: 0 }); }
     if !prepare_locals(&mut c, program) || !prepare_matches(&mut c, program) || !index_names(&mut c, program) { return result::err(c.error); }
@@ -1308,9 +1359,19 @@ fn check_data(program: &bind::Types, bits: u8, references: bool, instances: bool
         i = i + 1;
     }
     i = 0;
+    // A borrow is a call argument, or initializes a direct `let` (A4c-R4).
+    let mut initializers = vec_new::<bool>();
+    while references && i < vec_len(&c.data.nodes) { if !push(&mut initializers, false) { return result::err(Failure { code: 7, at: 0 }); } i = i + 1; }
+    i = 0;
+    while references && i < bind::statement_count(program) {
+        let s = bind::statement(program, i);
+        if s.kind == 4 { match s.item { Some(item) => { if item < vec_len(&initializers) { vec_set_copy(&mut initializers, item, true); } }, None => {}, }; }
+        i = i + 1;
+    }
+    i = 0;
     while references && i < vec_len(&c.data.nodes) {
         let arg = vec_get_copy(&c.data.nodes, i);
-        if (arg.kind == 17 || arg.kind == 18) && arg.index == 0 { return result::err(Failure { code: 10, at: arg.start }); }
+        if (arg.kind == 17 || arg.kind == 18) && arg.index == 0 && !vec_get_copy(&initializers, i) { return result::err(Failure { code: 10, at: arg.start }); }
         i = i + 1;
     }
     // Ordinary entries check generic definitions, including the generic calls

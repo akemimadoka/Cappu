@@ -275,3 +275,19 @@ pub fn table_place_count(t: &Table) -> usize { return vec_len(&t.data.places); }
 pub fn table_place(t: &Table, i: usize) -> Place { return vec_get_copy(&t.data.places, i); }
 pub fn table_path_step(t: &Table, i: usize) -> usize { return vec_get_copy(&t.data.paths, i); }
 pub fn table_value(t: &Table, i: usize) -> Value { return vec_get_copy(&t.data.values, i); }
+// Read-only body facts for the local loan check (A4c-R4).
+pub fn local_count(p: &Paths) -> usize { return typed::local_count(&p.body); }
+pub fn local(p: &Paths, i: usize) -> typed::Local { return typed::local(&p.body, i); }
+pub fn statement_id(p: &Paths, link: usize) -> usize { return typed::link(&p.body, link); }
+pub fn target_count(p: &Paths) -> usize { return typed::target_count(&p.body); }
+pub fn target_statement(p: &Paths, i: usize) -> usize { return typed::target(&p.body, i).statement; }
+pub fn target_local(p: &Paths, i: usize) -> Option<usize> {
+    let t = typed::target(&p.body, i); if t.kind == 4 { return Some(t.index); } return None;
+}
+pub fn reference_type(p: &Paths, ty: usize) -> bool { let k = typed::type_info(&p.body, ty).kind; return k == 4 || k == 5; }
+pub fn copyable(p: &Paths, ty: usize) -> bool { return typed::type_info(&p.body, ty).copyable; }
+pub fn projection_path(p: &Paths, i: usize) -> parser::Range { return typed::projection(&p.body, i).path; }
+pub fn projection_step(p: &Paths, i: usize) -> usize { return typed::path_step(&p.body, i); }
+pub fn parameter_base(p: &Paths, f: usize) -> usize { return typed::function(&p.body, f).parameters.start; }
+pub fn statement_by_id(p: &Paths, id: usize) -> parser::Statement { return typed::statement(&p.body, id); }
+pub fn exclusive_type(p: &Paths, ty: usize) -> bool { return typed::type_info(&p.body, ty).kind == 5; }
