@@ -205,9 +205,52 @@ fn merge_bits(a: usize, b: usize) -> usize {
     while i < 32 { if has(b, i) { out = with(out, i); } i = i + 1; }
     return out;
 }
+// A4c-R4c: an exclusive reference leaf `h.a` of a record local. Its key is
+// above every parameter/local key; a let, call argument or constructor field
+// moves it (Stage 0), and reading h whole afterwards is a use after move.
+fn leaf_base() -> usize { return 4294967296usize; }
+fn leaf_key(p: &paths::Paths, i: usize) -> Option<usize> {
+    let n = paths::body_node(p, i);
+    if n.kind != 9 || !paths::exclusive_type(p, n.type_id) { return None; }
+    let base = paths::body_node(p, n.left);
+    let range = paths::projection_path(p, n.index);
+    if base.kind != 7 || range.count != 1 { return None; }
+    return Some(leaf_base() + base.index * 65536 + paths::projection_step(p, range.start));
+}
+fn moved_leaf_of(keys: &Vec<usize>, moved: usize, local: usize) -> bool {
+    let mut k = 0usize;
+    while k < vec_len(keys) {
+        let key = vec_get_copy(keys, k);
+        if has(moved, k) && key >= leaf_base() && (key - leaf_base()) / 65536 == local { return true; }
+        k = k + 1;
+    }
+    return false;
+}
+fn unmoved(keys: &Vec<usize>, moved: usize, local: usize) -> usize {
+    let mut out = moved; let mut k = 0usize;
+    while k < vec_len(keys) {
+        let key = vec_get_copy(keys, k);
+        let mine = key == local * 2 + 1 || (key >= leaf_base() && (key - leaf_base()) / 65536 == local);
+        if mine && has(out, k) { out = out - bit(k); }
+        k = k + 1;
+    }
+    return out;
+}
+fn mark(keys: &mut Vec<usize>, moved: usize, key: usize, fault: &mut Fault, at: usize) -> Option<usize> {
+    let mut k = vec_len(keys);
+    match slot(keys, key) {
+        Some(found) => { k = found; },
+        None => {
+            if k >= 32 { fault.code = 10; fault.at = at; return None; }
+            match vec_try_push(keys, key) { None => {}, Some(_) => { fault.code = 7; return None; }, };
+        },
+    };
+    return Some(with(moved, k));
+}
 // An exclusive reference parameter or local read; locals and parameters
 // of one function get distinct keys.
 fn moved_key(p: &paths::Paths, i: usize) -> Option<usize> {
+    match leaf_key(p, i) { Some(key) => { return Some(key); }, None => {}, };
     let n = paths::body_node(p, i);
     if n.kind != 2 && n.kind != 7 { return None; }
     // A direct `&mut` local (A4c-R4) views owned storage (mode 0); its own
@@ -304,6 +347,7 @@ fn moves(p: &paths::Paths, truths: &Vec<u8>, skipped: &Vec<bool>, fault: &mut Fa
                                             Some(k) => { if has(moved, k) {
                                                 // Report at the dereference that reads the moved reference.
                                                 let mut q = at;
+                                                if n.kind == 9 { q = n.left; }
                                                 while vec_get_copy(&parent, q) != q && paths::body_node(p, vec_get_copy(&parent, q)).kind == 16 { q = vec_get_copy(&parent, q); }
                                                 fault.code = 13; fault.at = paths::body_node(p, q).start; return false;
                                             } },
@@ -311,6 +355,19 @@ fn moves(p: &paths::Paths, truths: &Vec<u8>, skipped: &Vec<bool>, fault: &mut Fa
                                         };
                                     }, None => {},
                                 };
+                                // A whole record read after one of its leaves moved.
+                                if n.kind == 7 && paths::holds_references(p, n.type_id) && !paths::reference_type(p, n.type_id)
+                                    && paths::body_node(p, vec_get_copy(&parent, at)).kind != 9 && moved_leaf_of(&keys, moved, n.index) {
+                                    fault.code = 13; fault.at = n.start; return false;
+                                }
+                                // Passing or storing an exclusive leaf moves it as soon as it is evaluated.
+                                let up = vec_get_copy(&parent, at);
+                                if up != at && (paths::body_node(p, up).kind == 8 || (paths::body_node(p, up).kind == 4 && paths::body_node(p, up).left != at)) {
+                                    match leaf_key(p, at) {
+                                        Some(key) => { match mark(&mut keys, moved, key, fault, n.start) { Some(m) => { moved = m; }, None => { return false; }, }; },
+                                        None => {},
+                                    };
+                                }
                                 if n.kind == 14 && paths::expression_normal(p, n.left) {
                                     // Arms run after the scrutinee and before later siblings.
                                     vec_set_copy(&mut stack, top, t);
@@ -359,19 +416,18 @@ fn moves(p: &paths::Paths, truths: &Vec<u8>, skipped: &Vec<bool>, fault: &mut Fa
                             match s.item {
                                 Some(e) => {
                                     t.normal = paths::expression_normal(p, e);
+                                    // A (re)declared local starts unmoved, e.g. in each loop iteration.
+                                    if s.kind == 4 || s.kind == 5 {
+                                        let id = paths::statement_id(p, t.a); let mut l = 0usize;
+                                        while l < paths::local_count(p) {
+                                            if paths::local(p, l).statement == id { moved = unmoved(&keys, moved, l); }
+                                            l = l + 1;
+                                        }
+                                    }
                                     if s.kind == 4 && !weakening(p, t.a) {
                                         match moved_key(p, e) {
-                                            Some(key) => {
-                                                let mut k = vec_len(&keys);
-                                                match slot(&keys, key) {
-                                                    Some(found) => { k = found; },
-                                                    None => {
-                                                        if k >= 32 { fault.code = 10; fault.at = s.byte_offset; return false; }
-                                                        if !push(&mut keys, key) { fault.code = 7; return false; }
-                                                    },
-                                                };
-                                                moved = with(moved, k);
-                                            }, None => {},
+                                            Some(key) => { match mark(&mut keys, moved, key, fault, s.byte_offset) { Some(m) => { moved = m; }, None => { return false; }, }; },
+                                            None => {},
                                         };
                                     }
                                 }, None => {},
@@ -588,12 +644,15 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
     }
     if vec_len(&frames) != 0 || vec_len(&active) != 0 { return error(p, 9, 0); }
     let mut fault = Fault { code: 0, at: 0 };
-    if !moves(p, &truths, &skipped, &mut fault) { return error(p, fault.code, fault.at); }
+    // A use after move (13) and a local loan conflict (11) report the earlier.
+    if !moves(p, &truths, &skipped, &mut fault) && fault.code != 13 { return error(p, fault.code, fault.at); }
     // A4c-R4: borrows held by reference locals, until their last use.
     let mut bases = vec_new::<bool>(); i = 0;
     while i < vec_len(&sites) { if !push(&mut bases, vec_get_copy(&sites, i).base) { return error(p, 7, 0); } i = i + 1; }
     let held = local_loans::check_loans(p, &truths, &live, &skipped, &bases);
-    if held.code != 0 { return error(p, held.code, held.at); }
+    // A return is checked after its value is evaluated, so a move fault wins over 15.
+    if held.code != 0 && (fault.code == 0 || (held.code != 11 && held.code != 15) || (held.code == 11 && held.at < fault.at)) { return error(p, held.code, held.at); }
+    if fault.code != 0 { return error(p, fault.code, fault.at); }
     return result::ok(Accesses { counts: counts, loans: loans, writes: writes });
 }
 pub fn analyze(source: text::Source, bits: u8) -> result::Result<Counts, paths::Diagnostic> {

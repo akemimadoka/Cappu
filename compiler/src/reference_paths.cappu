@@ -1,6 +1,7 @@
 import root::resource_typed as typed;
 import root::reference_returns as returns;
 import root::parser as parser;
+import root::bind as common;
 import root::source as text;
 import std::result as result;
 
@@ -16,7 +17,10 @@ pub type Place = { root: usize, local: bool, function: usize, mode: u8, type_id:
 pub type Value = { view: Option<usize>, place: Option<usize> };
 pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 type Failure = { code: u8, at: usize };
-class Data { places: Vec<Place>, paths: Vec<usize>, values: Vec<Value> }
+// A4c-R4c (D077): the view of each reference leaf of a record value that
+// holds references; leaf_ranges parallels values.
+pub type Leaf = { field: usize, view: usize };
+class Data { places: Vec<Place>, paths: Vec<usize>, values: Vec<Value>, leaves: Vec<Leaf>, leaf_ranges: Vec<parser::Range> }
 pub class Paths { priv body: typed::BodyTypes, priv data: Data }
 // The path tables of a Paths split from its BodyTypes. Read-only queries; no
 // factory rebuilds a Paths from parts, so a Table cannot be paired with a
@@ -100,6 +104,11 @@ fn returned(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::Node) 
     let mut steps = vec_new::<usize>();
     let source = typed::borrows_source(body, n.index, &mut steps);
     if source.code != 0 || !source.present { let _ = fail(b, 10, n.start); return None; }
+    return sourced(b, body, i, n, source, &steps, typed::type_info(body, n.type_id).base);
+}
+// The view of one summarized result (leaf): the declared argument's view
+// extended by the clause's input path.
+fn sourced(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::Node, source: returns::Resolved, steps: &Vec<usize>, base: usize) -> Option<usize> {
     let index = source.parameter - typed::function(body, n.index).parameters.start;
     if index >= n.arguments.count { let _ = fail(b, 9, n.start); return None; }
     let argument = typed::link(body, n.arguments.start + index);
@@ -107,17 +116,74 @@ fn returned(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::Node) 
     match vec_get_copy(&b.data.values, argument).view {
         Some(id) => {
             let old = vec_get_copy(&b.data.places, id); let mut path = vec_new::<usize>(); let mut k = 0usize;
-            if old.path.count > 128 || vec_len(&steps) > 128 - old.path.count { let _ = fail(b, 10, n.start); return None; }
+            if old.path.count > 128 || vec_len(steps) > 128 - old.path.count { let _ = fail(b, 10, n.start); return None; }
             while k < old.path.count { if !push(&mut path, vec_get_copy(&b.data.paths, old.path.start + k)) { let _ = fail(b, 7, n.start); return None; } k = k + 1; }
             k = 0;
-            while k < vec_len(&steps) { if !push(&mut path, vec_get_copy(&steps, k)) { let _ = fail(b, 7, n.start); return None; } k = k + 1; }
-            return intern(b, old.root, old.local, old.function, old.mode, typed::type_info(body, n.type_id).base, &path, n.start);
+            while k < vec_len(steps) { if !push(&mut path, vec_get_copy(steps, k)) { let _ = fail(b, 7, n.start); return None; } k = k + 1; }
+            return intern(b, old.root, old.local, old.function, old.mode, base, &path, n.start);
         },
         None => { let _ = fail(b, 10, n.start); return None; },
     };
 }
+fn find_leaf(b: &Builder, value: usize, field: usize) -> Option<usize> {
+    if value >= vec_len(&b.data.leaf_ranges) { return None; }
+    let r = vec_get_copy(&b.data.leaf_ranges, value); let mut k = 0usize;
+    while k < r.count {
+        let leaf = vec_get_copy(&b.data.leaves, r.start + k);
+        if leaf.field == field { return Some(leaf.view); }
+        k = k + 1;
+    }
+    return None;
+}
+// Leaves of record value i: a constructor's reference fields, a summarized
+// call's clauses or the initializer of a (single-assignment) local. Other
+// holders (parameters, dereferences) have none; reading a leaf then fails 10.
+fn record_leaves(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::Node) -> bool {
+    if n.kind == 8 {
+        let mut j = 0usize;
+        while j < n.arguments.count {
+            let init = typed::initializer(body, n.arguments.start + j);
+            if typed::reference_type(body, typed::field_type(body, init.field)) {
+                if init.value >= i { return fail(b, 9, n.start); }
+                match vec_get_copy(&b.data.values, init.value).view {
+                    Some(view) => { if !push(&mut b.data.leaves, Leaf { field: init.field, view: view }) { return fail(b, 7, n.start); } },
+                    None => { return fail(b, 10, n.start); },
+                };
+            }
+            j = j + 1;
+        }
+    } else if n.kind == 4 {
+        let mut k = 0usize; let count = typed::borrows_clause_count(body, n.index);
+        if count == 0 { return fail(b, 10, n.start); }
+        while k < count {
+            let mut steps = vec_new::<usize>();
+            let source = typed::borrows_clause(body, n.index, k, &mut steps);
+            if source.code != 0 || !source.present || source.field == returns::none() { return fail(b, 10, n.start); }
+            let base = typed::type_info(body, typed::field_type(body, source.field)).base;
+            match sourced(b, body, i, n, source, &steps, base) {
+                Some(view) => { if !push(&mut b.data.leaves, Leaf { field: source.field, view: view }) { return fail(b, 7, n.start); } },
+                None => { return false; },
+            };
+            k = k + 1;
+        }
+    } else if n.kind == 7 {
+        let s = typed::statement(body, typed::local(body, n.index).statement);
+        match s.item {
+            Some(source) => {
+                if source >= i { return fail(b, 9, n.start); }
+                let r = vec_get_copy(&b.data.leaf_ranges, source); let mut k = 0usize;
+                while k < r.count {
+                    let copy = vec_get_copy(&b.data.leaves, r.start + k);
+                    if !push(&mut b.data.leaves, copy) { return fail(b, 7, n.start); }
+                    k = k + 1;
+                }
+            }, None => { return fail(b, 9, n.start); },
+        };
+    }
+    return true;
+}
 fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
-    let mut b = Builder { data: Data { places: vec_new(), paths: vec_new(), values: vec_new() },
+    let mut b = Builder { data: Data { places: vec_new(), paths: vec_new(), values: vec_new(), leaves: vec_new(), leaf_ranges: vec_new() },
         error: Failure { code: 0, at: 0 } };
     let mut i = 0usize;
     let mut tracked = vec_new::<bool>();
@@ -128,7 +194,7 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
         let local = typed::local(body, i);
         let s = typed::statement(body, local.statement);
         let ty = typed::type_info(body, local.type_id);
-        if s.kind == 5 && (ty.kind == 4 || ty.kind == 5) {
+        if s.kind == 5 && typed::holds_references(body, local.type_id) {
             return result::err(Failure { code: 10, at: s.byte_offset });
         }
         i = i + 1;
@@ -151,6 +217,8 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
         let n = typed::node(body, i); let ty = typed::type_info(body, n.type_id);
         let reference = ty.kind == 4 || ty.kind == 5;
         let mut value = Value { view: None, place: None };
+        let first_leaf = vec_len(&b.data.leaves);
+        if ty.kind == 1 && typed::holds_references(body, n.type_id) && !record_leaves(&mut b, body, i, n) { return result::err(b.error); }
         if n.kind == 2 && reference {
             let f = typed::function(body, n.scope); let parameter = f.parameters.start + n.index;
             let mut mode = 1u8; if ty.kind == 5 { mode = 2; }
@@ -194,6 +262,10 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
             let projection = typed::projection(body, n.index);
             if projection.base >= i { return result::err(Failure { code: 9, at: n.start }); }
             let origin = vec_get_copy(&b.data.values, projection.base); let mut parent = origin.view;
+            // A4c-R4c: a reference leaf read from a record value takes the leaf's view.
+            if reference && projection.path.count == 1 {
+                value.view = find_leaf(&b, projection.base, typed::path_step(body, projection.path.start));
+            }
             match parent { None => { parent = origin.place; }, Some(_) => {}, };
             match parent {
                 Some(id) => {
@@ -205,7 +277,9 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
         if reference {
             match value.view { None => { return result::err(Failure { code: 10, at: n.start }); }, Some(_) => {}, };
         }
-        if !push(&mut b.data.values, value) { return result::err(Failure { code: 7, at: n.start }); }
+        if !push(&mut b.data.values, value) || !push(&mut b.data.leaf_ranges, parser::Range { start: first_leaf, count: vec_len(&b.data.leaves) - first_leaf }) {
+            return result::err(Failure { code: 7, at: n.start });
+        }
         i = i + 1;
     }
     return result::ok(b.data);
@@ -289,6 +363,9 @@ pub fn child(p: &Paths, i: usize, index: usize) -> usize {
 pub fn function_count(p: &Paths) -> usize { return typed::function_count(&p.body); }
 pub fn parameter_start(p: &Paths, f: usize) -> usize { return typed::function(&p.body, f).parameters.start; }
 pub fn borrows_source(p: &Paths, f: usize, steps: &mut Vec<usize>) -> returns::Resolved { return typed::borrows_source(&p.body, f, steps); }
+pub fn borrows_clause_count(p: &Paths, f: usize) -> usize { return typed::borrows_clause_count(&p.body, f); }
+pub fn borrows_clause(p: &Paths, f: usize, k: usize, steps: &mut Vec<usize>) -> returns::Resolved { return typed::borrows_clause(&p.body, f, k, steps); }
+pub fn holds_references(p: &Paths, ty: usize) -> bool { return typed::holds_references(&p.body, ty); }
 pub fn function_body(p: &Paths, i: usize) -> Option<usize> {
     if typed::external(&p.body, i) { return None; }
     return Some(typed::function(&p.body, i).body);
@@ -302,6 +379,9 @@ pub fn table_place_count(t: &Table) -> usize { return vec_len(&t.data.places); }
 pub fn table_place(t: &Table, i: usize) -> Place { return vec_get_copy(&t.data.places, i); }
 pub fn table_path_step(t: &Table, i: usize) -> usize { return vec_get_copy(&t.data.paths, i); }
 pub fn table_value(t: &Table, i: usize) -> Value { return vec_get_copy(&t.data.values, i); }
+pub fn leaf_range(p: &Paths, i: usize) -> parser::Range { return vec_get_copy(&p.data.leaf_ranges, i); }
+pub fn leaf(p: &Paths, i: usize) -> Leaf { return vec_get_copy(&p.data.leaves, i); }
+pub fn field_type(p: &Paths, field: usize) -> usize { return typed::field_type(&p.body, field); }
 // Read-only body facts for the local loan check (A4c-R4).
 pub fn local_count(p: &Paths) -> usize { return typed::local_count(&p.body); }
 pub fn local(p: &Paths, i: usize) -> typed::Local { return typed::local(&p.body, i); }
@@ -318,3 +398,5 @@ pub fn projection_step(p: &Paths, i: usize) -> usize { return typed::path_step(&
 pub fn parameter_base(p: &Paths, f: usize) -> usize { return typed::function(&p.body, f).parameters.start; }
 pub fn statement_by_id(p: &Paths, id: usize) -> parser::Statement { return typed::statement(&p.body, id); }
 pub fn exclusive_type(p: &Paths, ty: usize) -> bool { return typed::type_info(&p.body, ty).kind == 5; }
+pub fn initializer(p: &Paths, i: usize) -> common::Initializer { return typed::initializer(&p.body, i); }
+pub fn record_fields(p: &Paths, ty: usize) -> parser::Range { return typed::type_info(&p.body, ty).fields; }

@@ -1,5 +1,6 @@
 import root::reference_paths as paths;
 import root::parser as parser;
+import root::reference_returns as returns;
 
 // A4c-R4: borrows held by direct reference locals live until the last use of
 // the local or anything derived from it (Stage 0 §局部引用与最后使用). One
@@ -23,8 +24,12 @@ import root::parser as parser;
 // The earliest conflicting access in source order is reported. At most 32
 // reference locals per function (more report 6/10).
 pub type Fault = { code: u8, at: usize };
-type Loan = { holder: usize, place: usize, exclusive: bool, group: usize };
+// family: the summarized call whose disjoint leaves share this argument loan
+// (NONE otherwise); an access through one leaf is not checked against its
+// siblings' loans.
+type Loan = { holder: usize, place: usize, exclusive: bool, group: usize, family: usize };
 type Access = { local: bool, root: usize, path: parser::Range, view: Option<usize>, exclusive: bool, via: usize, at: usize };
+// via is a mask of the slots the access goes through (0: none).
 // Frame kinds: block=1 (a: block, b: statements left), statement=2 (a: link),
 // expression=3 (a: root, b: next index + 1, c: short-circuit mark),
 // match=4 (a: match node, b: next arm). Phases are per kind.
@@ -52,22 +57,54 @@ fn meets(a: usize, b: usize) -> bool {
     return false;
 }
 
+// A slot is a direct reference local (field NONE) or one reference leaf of a
+// record local (A4c-R4c); slot_of maps a local to its first slot.
 class Checker {
-    slots: Vec<usize>, slot_of: Vec<usize>,
+    slots: Vec<usize>, slot_of: Vec<usize>, slot_field: Vec<usize>, creation: Vec<usize>,
     loans: Vec<Loan>, steps: Vec<usize>,
     parent: Vec<usize>, owner: Vec<usize>, first: Vec<usize>,
     function: usize, fault: Fault,
     // A4c-R4b: the current function's public return source, if any.
-    returns: bool, source: usize, source_steps: Vec<usize>
+    returns: bool, source: usize, source_steps: Vec<usize>,
+    // A4c-R4c: the result is a record whose leaves have clauses.
+    record: bool
 }
 fn record(c: &mut Checker, code: u8, at: usize) {
     if c.fault.code == 0 || at < c.fault.at { c.fault = Fault { code: code, at: at }; }
 }
-// The reference-local slot read by node i, or 32 when it is not one.
+// The slots of local l, as a mask (0 when it holds no reference).
+fn local_mask(c: &Checker, l: usize) -> usize {
+    let first = vec_get_copy(&c.slot_of, l); if first == 32 { return 0; }
+    let mut mask = 0usize; let mut k = first;
+    while k < vec_len(&c.slots) && vec_get_copy(&c.slots, k) == l { mask = with(mask, k); k = k + 1; }
+    return mask;
+}
+fn leaf_slot(c: &Checker, l: usize, field: usize) -> usize {
+    let first = vec_get_copy(&c.slot_of, l); if first == 32 { return 32; }
+    let mut k = first;
+    while k < vec_len(&c.slots) && vec_get_copy(&c.slots, k) == l {
+        if vec_get_copy(&c.slot_field, k) == field { return k; }
+        k = k + 1;
+    }
+    return 32;
+}
+// The slots read by node i: a direct reference local, the one leaf a
+// projection of a record local selects, or every leaf of a whole record read.
 fn read_slot(c: &Checker, p: &paths::Paths, i: usize) -> usize {
     let n = paths::body_node(p, i);
-    if n.kind == 7 && n.index < vec_len(&c.slot_of) { return vec_get_copy(&c.slot_of, n.index); }
-    return 32;
+    if n.kind != 7 || n.index >= vec_len(&c.slot_of) { return 0; }
+    let up = vec_get_copy(&c.parent, i);
+    if up != i {
+        let parent = paths::body_node(p, up);
+        if parent.kind == 9 && parent.left == i {
+            let range = paths::projection_path(p, parent.index);
+            if range.count == 1 {
+                let s = leaf_slot(c, n.index, paths::projection_step(p, range.start));
+                if s != 32 { return bit(s); }
+            }
+        }
+    }
+    return local_mask(c, n.index);
 }
 // Follow projections and dereferences to the root read of an access.
 fn root_of(p: &paths::Paths, i: usize) -> usize {
@@ -84,11 +121,21 @@ fn indirect(p: &paths::Paths, root: usize) -> bool {
     let r = paths::body_node(p, root);
     return r.kind == 16 || (r.kind == 2 && paths::reference_type(p, r.type_id));
 }
-fn holders_of(c: &Checker, slot: usize) -> usize {
-    // Every loan whose group holds the slot, as a mask over loan indices.
+fn holders_of(c: &Checker, slots: usize) -> usize {
+    // Every loan whose group holds one of the slots, and the loans of the
+    // same summarized call, as a mask over loan indices.
     let mut mask = 0usize; let mut l = 0usize;
     while l < vec_len(&c.loans) && l < 32 {
-        if has(vec_get_copy(&c.loans, l).group, slot) { mask = with(mask, l); }
+        if meets(vec_get_copy(&c.loans, l).group, slots) { mask = with(mask, l); }
+        l = l + 1;
+    }
+    l = 0;
+    while l < vec_len(&c.loans) && l < 32 {
+        let family = vec_get_copy(&c.loans, l).family; let mut m = 0usize;
+        while family != returns::none() && m < vec_len(&c.loans) && !has(mask, l) {
+            if has(mask, m) && vec_get_copy(&c.loans, m).family == family { mask = with(mask, l); }
+            m = m + 1;
+        }
         l = l + 1;
     }
     return mask;
@@ -107,7 +154,7 @@ fn owned_access(c: &mut Checker, p: &paths::Paths, i: usize, exclusive: bool) ->
     if root.kind == 7 { id = root.index; }
     else if root.kind == 2 { local = false; id = paths::parameter_base(p, root.scope) + root.index; }
     else { return None; }
-    if local && read_slot(&*c, p, at) != 32 { return None; }
+    if local && read_slot(&*c, p, at) != 0 { return None; }
     if !local && paths::reference_type(p, root.type_id) { return None; }
     let start = vec_len(&c.steps); let mut k = vec_len(&chain);
     while k > 0 {
@@ -117,7 +164,7 @@ fn owned_access(c: &mut Checker, p: &paths::Paths, i: usize, exclusive: bool) ->
         while s < range.count { if !push(&mut c.steps, paths::projection_step(p, range.start + s)) { return None; } s = s + 1; }
     }
     return Some(Access { local: local, root: id, path: parser::Range { start: start, count: vec_len(&c.steps) - start },
-        view: None, exclusive: exclusive, via: 32, at: leftmost(p, i) });
+        view: None, exclusive: exclusive, via: 0, at: leftmost(p, i) });
 }
 // Diagnostics point at the start of the whole place path, not at its last member.
 fn leftmost(p: &paths::Paths, i: usize) -> usize {
@@ -144,7 +191,7 @@ fn overlaps(c: &Checker, p: &paths::Paths, a: Access, place: usize) -> bool {
     };
 }
 fn check(c: &mut Checker, p: &paths::Paths, a: Access, needed: usize) {
-    let mut via = 0usize; if a.via != 32 { via = holders_of(&*c, a.via); }
+    let mut via = 0usize; if a.via != 0 { via = holders_of(&*c, a.via); }
     let mut l = 0usize;
     while l < vec_len(&c.loans) {
         let loan = vec_get_copy(&c.loans, l);
@@ -169,10 +216,10 @@ fn node_accesses(c: &mut Checker, p: &paths::Paths, i: usize, base: bool, needed
         return;
     }
     if n.kind != 7 && n.kind != 2 && n.kind != 9 && n.kind != 16 { return; }
-    if read_slot(&*c, p, i) != 32 { return; }
+    if read_slot(&*c, p, i) != 0 { return; }
     let moved = !paths::copyable(p, n.type_id);
     let root = root_of(p, i); let via = read_slot(&*c, p, root);
-    if via != 32 || indirect(p, root) {
+    if via != 0 || indirect(p, root) {
         match v.place {
             Some(id) => {
                 check(c, p, Access { local: true, root: 0, path: parser::Range { start: 0, count: 0 }, view: Some(id),
@@ -184,8 +231,7 @@ fn node_accesses(c: &mut Checker, p: &paths::Paths, i: usize, base: bool, needed
     match owned_access(c, p, i, moved) { Some(a) => { check(c, p, a, needed); }, None => {}, };
 }
 fn uses(c: &Checker, p: &paths::Paths, i: usize, needed: usize) -> usize {
-    let mut out = needed; let slot = read_slot(c, p, i);
-    if slot != 32 { out = with(out, slot); }
+    let mut out = join_bits(needed, read_slot(c, p, i));
     let n = paths::body_node(p, i);
     if n.kind == 4 {
         let mut j = 0usize;
@@ -195,7 +241,7 @@ fn uses(c: &Checker, p: &paths::Paths, i: usize, needed: usize) -> usize {
         while j < n.arguments.count {
             let mut arg = paths::argument(p, i, j); let node = paths::body_node(p, arg);
             if node.kind == 17 || node.kind == 18 { arg = node.left; }
-            let s = read_slot(c, p, root_of(p, arg)); if s != 32 { out = with(out, s); }
+            out = join_bits(out, read_slot(c, p, root_of(p, arg)));
             j = j + 1;
         }
     }
@@ -213,7 +259,7 @@ fn statement_write(c: &mut Checker, p: &paths::Paths, id: usize, s: parser::Stat
                         while l < paths::local_count(p) {
                             if paths::local(p, l).statement == statement {
                                 check(c, p, Access { local: true, root: l, path: parser::Range { start: 0, count: 0 }, view: None,
-                                    exclusive: true, via: 32, at: s.byte_offset }, needed);
+                                    exclusive: true, via: 0, at: s.byte_offset }, needed);
                             }
                             l = l + 1;
                         }
@@ -226,7 +272,7 @@ fn statement_write(c: &mut Checker, p: &paths::Paths, id: usize, s: parser::Stat
         match s.then_block {
             Some(target) => {
                 let root = root_of(p, target); let via = read_slot(&*c, p, root);
-                if via != 32 || indirect(p, root) {
+                if via != 0 || indirect(p, root) {
                     match paths::value(p, target).place {
                         Some(id) => { check(c, p, Access { local: true, root: 0, path: parser::Range { start: 0, count: 0 }, view: Some(id),
                             exclusive: true, via: via, at: s.byte_offset }, needed); },
@@ -247,17 +293,30 @@ fn borrowed(p: &paths::Paths, i: usize) -> Option<usize> {
     let v = paths::value(p, i);
     match v.view { Some(id) => { return Some(id); }, None => { return v.place; }, };
 }
-// Collect reference locals and their loans for function f.
+// Collect reference slots and their loans for function f.
 fn prepare(c: &mut Checker, p: &paths::Paths, f: usize) -> bool {
-    c.function = f; c.slots = vec_new(); c.loans = vec_new();
+    c.function = f; c.slots = vec_new(); c.loans = vec_new(); c.slot_field = vec_new(); c.creation = vec_new();
     let mut l = 0usize;
     while l < paths::local_count(p) {
         vec_set_copy(&mut c.slot_of, l, 32);
         let local = paths::local(p, l);
-        if local.function == f && paths::reference_type(p, local.type_id) {
-            if vec_len(&c.slots) >= 32 { record(c, 10, 0); return false; }
+        if local.function == f && paths::holds_references(p, local.type_id) {
+            let mut fields = vec_new::<usize>();
+            if paths::reference_type(p, local.type_id) { if !push(&mut fields, returns::none()) { return false; } }
+            else {
+                let range = paths::record_fields(p, local.type_id); let mut j = 0usize;
+                while j < range.count {
+                    if paths::reference_type(p, paths::field_type(p, range.start + j)) && !push(&mut fields, range.start + j) { return false; }
+                    j = j + 1;
+                }
+            }
+            if vec_len(&c.slots) + vec_len(&fields) > 32 { record(c, 10, 0); return false; }
             vec_set_copy(&mut c.slot_of, l, vec_len(&c.slots));
-            if !push(&mut c.slots, l) { return false; }
+            let mut j = 0usize;
+            while j < vec_len(&fields) {
+                if !push(&mut c.slots, l) || !push(&mut c.slot_field, vec_get_copy(&fields, j)) || !push(&mut c.creation, returns::none()) { return false; }
+                j = j + 1;
+            }
         }
         l = l + 1;
     }
@@ -266,52 +325,42 @@ fn prepare(c: &mut Checker, p: &paths::Paths, f: usize) -> bool {
     while k < vec_len(&c.slots) {
         let local = paths::local(p, vec_get_copy(&c.slots, k));
         let s = paths::statement_by_id(p, local.statement);
+        let field = vec_get_copy(&c.slot_field, k);
         match s.item {
             Some(e) => {
                 let n = paths::body_node(p, e);
-                if n.kind == 17 || n.kind == 18 {
-                    match borrowed(p, e) {
-                        Some(place) => {
-                            let through = read_slot(&*c, p, root_of(p, n.left));
-                            if through != 32 { join(c, through, k); }
-                            if vec_len(&c.loans) >= 32 { record(c, 10, n.start); return false; }
-                            if !push(&mut c.loans, Loan { holder: k, place: place, exclusive: n.kind == 18, group: bit(k) }) { return false; }
-                        }, None => {},
-                    };
-                } else if n.kind == 4 {
-                    // A4c-R4b: the result keeps the actual source argument
-                    // borrowed (and its holder live) until its own last use.
-                    let mut steps = vec_new::<usize>(); let source = paths::borrows_source(p, n.index, &mut steps);
-                    if source.code == 0 && source.present {
-                        let argument = paths::argument(p, e, source.parameter - paths::parameter_start(p, n.index));
-                        let a = paths::body_node(p, argument); let mut root = argument;
-                        if a.kind == 17 || a.kind == 18 { root = a.left; }
-                        let through = read_slot(&*c, p, root_of(p, root));
-                        if through != 32 { join(c, through, k); }
-                        match paths::value(p, argument).view {
-                            Some(place) => {
-                                if vec_len(&c.loans) >= 32 { record(c, 10, n.start); return false; }
-                                if !push(&mut c.loans, Loan { holder: k, place: place,
-                                    exclusive: paths::exclusive_type(p, local.type_id), group: bit(k) }) { return false; }
-                            }, None => {},
-                        };
-                    }
-                } else {
-                    let from = read_slot(&*c, p, e);
-                    if from != 32 { join(c, from, k); }
-                    // An annotated `let r: &T = q` / `&mut T` with an exclusive q
-                    // reborrows q's referent: q may not touch it while r lives.
+                if field == returns::none() {
                     let mut annotated = false;
                     match s.type_name { Some(_) => { annotated = true; }, None => {}, };
-                    if annotated && (n.kind == 2 || n.kind == 7) && paths::exclusive_type(p, n.type_id) {
-                        match borrowed(p, e) {
-                            Some(place) => {
-                                if vec_len(&c.loans) >= 32 { record(c, 10, n.start); return false; }
-                                if !push(&mut c.loans, Loan { holder: k, place: place,
-                                    exclusive: paths::exclusive_type(p, local.type_id), group: bit(k) }) { return false; }
-                            }, None => {},
-                        };
+                    if !initialize(c, p, k, e, annotated, paths::exclusive_type(p, local.type_id)) { return false; }
+                } else if n.kind == 8 {
+                    // A constructor field: the leaf exists from its initializer on.
+                    let args = n.arguments; let mut j = 0usize;
+                    while j < args.count {
+                        let init = paths::initializer(p, args.start + j);
+                        if init.field == field {
+                            vec_set_copy(&mut c.creation, k, init.value);
+                            if !initialize(c, p, k, init.value, false, paths::exclusive_type(p, paths::field_type(p, field))) { return false; }
+                        }
+                        j = j + 1;
                     }
+                } else if n.kind == 4 {
+                    // A summarized call: each leaf keeps its whole source
+                    // argument borrowed; sibling leaves are disjoint.
+                    vec_set_copy(&mut c.creation, k, e);
+                    let count = paths::borrows_clause_count(p, n.index); let mut j = 0usize;
+                    while j < count {
+                        let mut steps = vec_new::<usize>(); let source = paths::borrows_clause(p, n.index, j, &mut steps);
+                        if source.code == 0 && source.present && source.field == field {
+                            if !argument_loan(c, p, k, e, source.parameter - paths::parameter_start(p, n.index), source.exclusive, e) { return false; }
+                        }
+                        j = j + 1;
+                    }
+                } else if n.kind == 7 {
+                    // A copy or move of a whole record joins leaf by leaf.
+                    vec_set_copy(&mut c.creation, k, e);
+                    let from = leaf_slot(&*c, n.index, field);
+                    if from != 32 { join(c, bit(from), k); }
                 }
             }, None => {},
         };
@@ -319,35 +368,105 @@ fn prepare(c: &mut Checker, p: &paths::Paths, f: usize) -> bool {
     }
     return true;
 }
+// Slot k takes the reference produced by node e.
+fn initialize(c: &mut Checker, p: &paths::Paths, k: usize, e: usize, annotated: bool, exclusive: bool) -> bool {
+    let n = paths::body_node(p, e);
+    if n.kind == 17 || n.kind == 18 {
+        match borrowed(p, e) {
+            Some(place) => {
+                let through = read_slot(&*c, p, root_of(p, n.left));
+                if through != 0 { join(c, through, k); }
+                if vec_len(&c.loans) >= 32 { record(c, 10, n.start); return false; }
+                if !push(&mut c.loans, Loan { holder: k, place: place, exclusive: n.kind == 18, group: bit(k), family: returns::none() }) { return false; }
+            }, None => {},
+        };
+    } else if n.kind == 4 {
+        // A4c-R4b: the result keeps the actual source argument borrowed (and
+        // its holder live) until its own last use.
+        let mut steps = vec_new::<usize>(); let source = paths::borrows_source(p, n.index, &mut steps);
+        if source.code == 0 && source.present && source.field == returns::none() {
+            return argument_loan(c, p, k, e, source.parameter - paths::parameter_start(p, n.index), exclusive, returns::none());
+        }
+    } else {
+        let from = read_slot(&*c, p, root_of(p, e));
+        if from != 0 { join(c, from, k); }
+        // An annotated `let r: &T = q` / `&mut T` with an exclusive q
+        // reborrows q's referent: q may not touch it while r lives.
+        if annotated && (n.kind == 2 || n.kind == 7) && paths::exclusive_type(p, n.type_id) {
+            match borrowed(p, e) {
+                Some(place) => {
+                    if vec_len(&c.loans) >= 32 { record(c, 10, n.start); return false; }
+                    if !push(&mut c.loans, Loan { holder: k, place: place, exclusive: exclusive, group: bit(k), family: returns::none() }) { return false; }
+                }, None => {},
+            };
+        }
+    }
+    return true;
+}
+// Slot k keeps argument index of call e borrowed.
+fn argument_loan(c: &mut Checker, p: &paths::Paths, k: usize, e: usize, index: usize, exclusive: bool, family: usize) -> bool {
+    let argument = paths::argument(p, e, index);
+    let a = paths::body_node(p, argument); let mut root = argument;
+    if a.kind == 17 || a.kind == 18 { root = a.left; }
+    let through = read_slot(&*c, p, root_of(p, root));
+    if through != 0 { join(c, through, k); }
+    match paths::value(p, argument).view {
+        Some(place) => {
+            if vec_len(&c.loans) >= 32 { record(c, 10, a.start); return false; }
+            if !push(&mut c.loans, Loan { holder: k, place: place, exclusive: exclusive, group: bit(k), family: family }) { return false; }
+        }, None => {},
+    };
+    return true;
+}
 // A4c-R4b: a normal return must view exactly the declared parameter path
 // (6/15, Stage 0 E3010).
+// A4c-R4c: for a record result each reference leaf is checked against its clause.
 fn returned(c: &mut Checker, p: &paths::Paths, e: usize, at: usize) {
     if !c.returns { return; }
-    match paths::value(p, e).view {
+    if c.record {
+        let count = paths::borrows_clause_count(p, c.function); let leaves = paths::leaf_range(p, e); let mut k = 0usize;
+        while k < count {
+            let mut steps = vec_new::<usize>(); let source = paths::borrows_clause(p, c.function, k, &mut steps);
+            let mut view: Option<usize> = None; let mut j = 0usize;
+            while j < leaves.count {
+                let leaf = paths::leaf(p, leaves.start + j);
+                if leaf.field == source.field { view = Some(leaf.view); }
+                j = j + 1;
+            }
+            if !same_view(&*c, p, view, source.parameter, &steps) { record(c, 15, at); }
+            k = k + 1;
+        }
+        return;
+    }
+    if !same_view(&*c, p, paths::value(p, e).view, c.source, &c.source_steps) { record(c, 15, at); }
+}
+fn same_view(c: &Checker, p: &paths::Paths, view: Option<usize>, parameter: usize, steps: &Vec<usize>) -> bool {
+    match view {
         Some(id) => {
             let x = paths::place(p, id);
-            if !x.local && x.root == c.source && x.function == c.function && x.path.count == vec_len(&c.source_steps) {
-                let mut k = 0usize; let mut equal = true;
-                while k < x.path.count { if paths::path_step(p, x.path.start + k) != vec_get_copy(&c.source_steps, k) { equal = false; } k = k + 1; }
-                if equal { return; }
+            if !x.local && x.root == parameter && x.function == c.function && x.path.count == vec_len(steps) {
+                let mut k = 0usize;
+                while k < x.path.count { if paths::path_step(p, x.path.start + k) != vec_get_copy(steps, k) { return false; } k = k + 1; }
+                return true;
             }
         }, None => {},
     };
-    record(c, 15, at);
+    return false;
 }
+// Slot to joins every loan held by one of the slots in from.
 fn join(c: &mut Checker, from: usize, to: usize) {
     let mut l = 0usize;
     while l < vec_len(&c.loans) {
         let mut loan = vec_get_copy(&c.loans, l);
-        if has(loan.group, from) { loan.group = with(loan.group, to); vec_set_copy(&mut c.loans, l, loan); }
+        if meets(loan.group, from) { loan.group = with(loan.group, to); vec_set_copy(&mut c.loans, l, loan); }
         l = l + 1;
     }
 }
 
 pub fn check_loans(p: &paths::Paths, truths: &Vec<u8>, live: &Vec<bool>, skipped: &Vec<bool>, bases: &Vec<bool>) -> Fault {
-    let mut c = Checker { slots: vec_new(), slot_of: vec_new(), loans: vec_new(), steps: vec_new(),
+    let mut c = Checker { slots: vec_new(), slot_of: vec_new(), slot_field: vec_new(), creation: vec_new(), loans: vec_new(), steps: vec_new(),
         parent: vec_new(), owner: vec_new(), first: vec_new(), function: 0, fault: Fault { code: 0, at: 0 },
-        returns: false, source: 0, source_steps: vec_new() };
+        returns: false, source: 0, source_steps: vec_new(), record: false };
     let mut i = 0usize;
     while i < paths::local_count(p) { if !push(&mut c.slot_of, 32) { return Fault { code: 7, at: 0 }; } i = i + 1; }
     i = 0;
@@ -380,6 +499,7 @@ pub fn check_loans(p: &paths::Paths, truths: &Vec<u8>, live: &Vec<bool>, skipped
                 if !prepare(&mut c, p, f) { if c.fault.code == 0 { c.fault.code = 7; } return c.fault; }
                 let mut steps = vec_new::<usize>(); let source = paths::borrows_source(p, f, &mut steps);
                 c.returns = source.code == 0 && source.present; c.source = source.parameter; c.source_steps = steps;
+                c.record = c.returns && source.field != returns::none();
                 if (vec_len(&c.loans) != 0 || c.returns) && !walk(&mut c, p, body, truths, live, skipped, bases) {
                     if c.fault.code == 0 { c.fault.code = 7; } return c.fault;
                 }
@@ -417,6 +537,8 @@ fn walk(c: &mut Checker, p: &paths::Paths, body: usize, truths: &Vec<u8>, live: 
                 }
                 if vec_get_copy(&c.owner, at) == t.a && vec_get_copy(live, at) && !vec_get_copy(skipped, at) {
                     let n = paths::body_node(p, at);
+                    let mut k = 0usize;
+                    while k < vec_len(&c.creation) { if vec_get_copy(&c.creation, k) == at { needed = without(needed, k); } k = k + 1; }
                     node_accesses(c, p, at, vec_get_copy(bases, at), needed);
                     needed = uses(&*c, p, at, needed);
                     if n.kind == 3 && n.operator >= 12 {
@@ -465,7 +587,16 @@ fn walk(c: &mut Checker, p: &paths::Paths, body: usize, truths: &Vec<u8>, live: 
                     let mut l = 0usize;
                     while l < paths::local_count(p) {
                         if paths::local(p, l).statement == id {
-                            let slot = vec_get_copy(&c.slot_of, l); if slot != 32 { needed = without(needed, slot); }
+                            // A record's leaves exist (and conflict with later
+                            // parts of the initializer) from their creating node on.
+                            let mask = local_mask(&*c, l); let mut k = 0usize;
+                            while k < vec_len(&c.slots) {
+                                if has(mask, k) {
+                                    needed = without(needed, k);
+                                    if vec_get_copy(&c.creation, k) != returns::none() { needed = with(needed, k); }
+                                }
+                                k = k + 1;
+                            }
                         }
                         l = l + 1;
                     }

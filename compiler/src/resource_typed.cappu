@@ -1373,14 +1373,29 @@ fn check_data(program: &bind::Types, bits: u8, references: bool, instances: bool
         i = i + 1;
     }
     i = 0;
-    // A borrow is a call argument, initializes a direct `let` (A4c-R4), or is
-    // a returned reference under a borrows summary (A4c-R4b).
+    // A borrow is a call argument, initializes a direct `let` (A4c-R4) or a
+    // record field (A4c-R4c), or is a returned reference under a borrows
+    // summary (A4c-R4b).
     let mut initializers = vec_new::<bool>();
     while references && i < vec_len(&c.data.nodes) { if !push(&mut initializers, false) { return result::err(Failure { code: 7, at: 0 }); } i = i + 1; }
     i = 0;
     while references && i < bind::statement_count(program) {
         let s = bind::statement(program, i);
         if s.kind == 4 || s.kind == 1 { match s.item { Some(item) => { if item < vec_len(&initializers) { vec_set_copy(&mut initializers, item, true); } }, None => {}, }; }
+        i = i + 1;
+    }
+    // A4c-R4c (D077): a borrow may initialize a reference field of a record.
+    i = 0;
+    while references && i < vec_len(&c.data.nodes) {
+        let n = vec_get_copy(&c.data.nodes, i);
+        if n.kind == 8 {
+            let mut j = 0usize;
+            while j < n.arguments.count {
+                let value = bind::initializer(program, n.arguments.start + j).value;
+                if value < vec_len(&initializers) { vec_set_copy(&mut initializers, value, true); }
+                j = j + 1;
+            }
+        }
         i = i + 1;
     }
     i = 0;
@@ -1501,6 +1516,9 @@ pub fn type_count(p: &BodyTypes) -> usize { return bind::type_count(&p.model); }
 pub fn type_info(p: &BodyTypes, i: usize) -> bind::Type { return bind::type_info(&p.model, i); }
 // The public fixed source of f's reference result (A4c-R4b); steps receives its field path.
 pub fn borrows_source(p: &BodyTypes, f: usize, steps: &mut Vec<usize>) -> returns::Resolved { return returns::resolve(&p.model, f, steps); }
+pub fn borrows_clause_count(p: &BodyTypes, f: usize) -> usize { return returns::clause_count(&p.model, f); }
+pub fn borrows_clause(p: &BodyTypes, f: usize, k: usize, steps: &mut Vec<usize>) -> returns::Resolved { return returns::resolve_clause(&p.model, f, k, steps); }
+pub fn holds_references(p: &BodyTypes, ty: usize) -> bool { return bind::holds_references(&p.model, ty); }
 pub fn tagged_count(p: &BodyTypes) -> usize { return bind::tagged_count(&p.model); }
 pub fn tagged(p: &BodyTypes, i: usize) -> bind::Tagged { return bind::tagged(&p.model, i); }
 pub fn tag_case_count(p: &BodyTypes) -> usize { return bind::tag_case_count(&p.model); }
@@ -1536,6 +1554,8 @@ pub fn target_count(p: &BodyTypes) -> usize { return bind::target_count(&p.model
 pub fn target(p: &BodyTypes, i: usize) -> common::Target { return bind::target(&p.model, i); }
 pub fn field_count(p: &BodyTypes) -> usize { return bind::field_count(&p.model); }
 pub fn field(p: &BodyTypes, i: usize) -> bind::Field { return bind::field(&p.model, i); }
+pub fn field_type(p: &BodyTypes, i: usize) -> usize { return bind::field(&p.model, i).type_id; }
+pub fn reference_type(p: &BodyTypes, ty: usize) -> bool { let k = bind::type_info(&p.model, ty).kind; return k == 4 || k == 5; }
 pub fn position(p: &BodyTypes, at: usize) -> text::Position { return bind::position(&p.model, at); }
 pub fn capability(p: &BodyTypes, i: usize) -> usize { return bind::capability(&p.model, i); }
 pub fn concept_count(p: &BodyTypes) -> usize { return bind::concept_count(&p.model); }

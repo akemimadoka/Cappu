@@ -558,6 +558,20 @@ fn reference_boundary(ast: &parser::Ast) -> Option<usize> {
             };
             j = j + 1;
         }
+        // A4c-R4c (D077): a field of a `type` record (kind 1) may hold a
+        // reference; it is borrowed storage only through a summarized result.
+        j = 0;
+        while j < parser::aggregate_count(ast) && !direct {
+            let aggregate = parser::aggregate(ast, j);
+            if aggregate.kind == 1 {
+                let mut k = 0usize;
+                while k < aggregate.fields.count {
+                    if parser::field(ast, aggregate.fields.start + k).type_name.start == reference.type_name.start { direct = true; }
+                    k = k + 1;
+                }
+            }
+            j = j + 1;
+        }
         // A result reference is direct only under a public borrows summary.
         j = 0;
         while j < parser::borrows_count(ast) && !direct {

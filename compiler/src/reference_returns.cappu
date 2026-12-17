@@ -1,6 +1,6 @@
-// A4c-R4b: the public fixed source of a direct reference result,
-// `ensures borrows { return <- p.path; }` (language design: direct reference
-// returns). This owner only resolves and validates the signature summary; the
+// A4c-R4b/R4c: the public fixed sources of a reference result,
+// `ensures borrows { return <- p.path; }`, or of each reference leaf of a
+// record result, `return.leaf <- p.path` (D077). This owner only resolves and validates the signature summary; the
 // definition-site and caller-side checks use the resolved source.
 import root::resource_model as model;
 import root::lexer as lex;
@@ -8,13 +8,16 @@ import root::parser as parser;
 
 // code 0: valid (present says whether the function declares a summary).
 // Failures: 1 repeated summary or clause, 2 unknown source root, 3 unknown
-// field, 8 result / source shape or mode mismatch, 10 per-leaf result paths
-// (D077, not yet open). parameter is the global parameter ID; steps holds the
-// real field path below the parameter's referent.
-pub type Resolved = { code: u8, at: usize, present: bool, parameter: usize, exclusive: bool };
+// field, 8 result / source shape or mode mismatch, a missing or non-reference
+// leaf, or two overlapping exclusive leaves of one source; 10 nested leaf
+// paths (outside this slice). parameter is the global parameter ID; steps
+// holds the real field path below the parameter's referent. field is the
+// result record's leaf field ID, or NONE for a direct reference result.
+pub type Resolved = { code: u8, at: usize, present: bool, parameter: usize, exclusive: bool, field: usize };
+pub fn none() -> usize { return 18446744073709551615usize; }
 
 fn failed(code: u8, at: usize) -> Resolved {
-    return Resolved { code: code, at: at, present: false, parameter: 0, exclusive: false };
+    return Resolved { code: code, at: at, present: false, parameter: 0, exclusive: false, field: none() };
 }
 fn same_token(p: &model::Types, a: lex::Token, c: lex::Token) -> bool {
     if a.end - a.start != c.end - c.start { return false; }
@@ -23,8 +26,7 @@ fn same_token(p: &model::Types, a: lex::Token, c: lex::Token) -> bool {
     return true;
 }
 fn reference(p: &model::Types, ty: usize) -> bool { let k = model::type_info(p, ty).kind; return k == 4 || k == 5; }
-
-pub fn resolve(p: &model::Types, f: usize, steps: &mut Vec<usize>) -> Resolved {
+fn summary_of(p: &model::Types, f: usize) -> Resolved {
     let mut found = 0usize; let mut present = false; let mut i = 0usize;
     while i < model::borrows_count(p) {
         let b = model::borrows(p, i);
@@ -34,16 +36,44 @@ pub fn resolve(p: &model::Types, f: usize, steps: &mut Vec<usize>) -> Resolved {
         }
         i = i + 1;
     }
-    if !present { return Resolved { code: 0, at: 0, present: false, parameter: 0, exclusive: false }; }
-    let summary = model::borrows(p, found); let sig = model::function(p, f);
-    if summary.clauses.count == 0 { return failed(8, summary.ensures.start); }
-    if summary.clauses.count > 1 { return failed(1, model::borrow_clause(p, summary.clauses.start + 1).token.start); }
-    let clause = model::borrow_clause(p, summary.clauses.start);
-    if model::ownership_path(p, clause.output).segments.count != 0 { return failed(10, clause.token.start); }
-    if sig.result_type == 0 || !reference(p, sig.result_type) { return failed(8, summary.ensures.start); }
-    let result = model::type_info(p, sig.result_type);
+    return Resolved { code: 0, at: 0, present: present, parameter: found, exclusive: false, field: none() };
+}
+// The number of clauses of f's summary (0 without one).
+pub fn clause_count(p: &model::Types, f: usize) -> usize {
+    let s = summary_of(p, f);
+    if s.code != 0 || !s.present { return 0; }
+    return model::borrows(p, s.parameter).clauses.count;
+}
+// Resolve clause k of f's summary on its own; steps receives its input path.
+pub fn resolve_clause(p: &model::Types, f: usize, k: usize, steps: &mut Vec<usize>) -> Resolved {
+    let s = summary_of(p, f);
+    if s.code != 0 || !s.present { return s; }
+    let summary = model::borrows(p, s.parameter); let sig = model::function(p, f);
+    let clause = model::borrow_clause(p, summary.clauses.start + k);
+    if sig.result_type == 0 { return failed(8, summary.ensures.start); }
+    let output = model::ownership_path(p, clause.output);
+    let mut leaf = sig.result_type; let mut field = none();
+    if output.segments.count != 0 {
+        if model::type_info(p, sig.result_type).kind != 1 { return failed(8, clause.token.start); }
+        if output.segments.count > 1 { return failed(10, clause.token.start); }
+        let token = model::ownership_step(p, output.segments.start);
+        let projections = model::type_info(p, sig.result_type).projections;
+        let mut j = 0usize; let mut matched = false;
+        while j < projections.count && !matched {
+            let projection = model::projection(p, projections.start + j);
+            if same_token(p, token, projection.name) {
+                if projection.path.count != 1 { return failed(10, token.start); }
+                field = model::path_step(p, projection.path.start);
+                leaf = model::field(p, field).type_id; matched = true;
+            }
+            j = j + 1;
+        }
+        if !matched { return failed(3, token.start); }
+    }
+    if !reference(p, leaf) { return failed(8, clause.token.start); }
+    let result = model::type_info(p, leaf);
     let input = model::ownership_path(p, clause.input);
-    let mut parameter = model::parameter_count(p); i = 0;
+    let mut parameter = model::parameter_count(p); let mut i = 0usize;
     while i < sig.parameters.count {
         let id = sig.parameters.start + i;
         if same_token(p, input.root, model::parameter(p, id).name) { parameter = id; }
@@ -61,13 +91,13 @@ pub fn resolve(p: &model::Types, f: usize, steps: &mut Vec<usize>) -> Resolved {
         while j < projections.count && !matched {
             let projection = model::projection(p, projections.start + j);
             if same_token(p, token, projection.name) {
-                let mut k = 0usize;
-                while k < projection.path.count {
+                let mut k2 = 0usize;
+                while k2 < projection.path.count {
                     if vec_len(steps) >= 128 { return failed(10, token.start); }
-                    let field = model::path_step(p, projection.path.start + k);
-                    ty = model::field(p, field).type_id;
-                    match vec_try_push(steps, field) { None => {}, Some(_) => { return failed(7, token.start); }, };
-                    k = k + 1;
+                    let step = model::path_step(p, projection.path.start + k2);
+                    ty = model::field(p, step).type_id;
+                    match vec_try_push(steps, step) { None => {}, Some(_) => { return failed(7, token.start); }, };
+                    k2 = k2 + 1;
                 }
                 matched = true;
             }
@@ -77,5 +107,62 @@ pub fn resolve(p: &model::Types, f: usize, steps: &mut Vec<usize>) -> Resolved {
         i = i + 1;
     }
     if ty != result.base { return failed(8, input.root.start); }
-    return Resolved { code: 0, at: 0, present: true, parameter: parameter, exclusive: result.kind == 5 };
+    return Resolved { code: 0, at: clause.token.start, present: true, parameter: parameter, exclusive: result.kind == 5, field: field };
+}
+fn prefix(a: &Vec<usize>, b: &Vec<usize>) -> bool {
+    let mut k = 0usize;
+    while k < vec_len(a) && k < vec_len(b) && vec_get_copy(a, k) == vec_get_copy(b, k) { k = k + 1; }
+    return k == vec_len(a) || k == vec_len(b);
+}
+// Validate the whole summary of f. A direct reference result takes exactly
+// one clause with an empty result path; a record result takes one clause per
+// reference leaf. A record result holding references needs a summary. On
+// success the result is the first clause (field NONE for a direct result).
+pub fn resolve(p: &model::Types, f: usize, steps: &mut Vec<usize>) -> Resolved {
+    let s = summary_of(p, f);
+    if s.code != 0 { return s; }
+    let sig = model::function(p, f);
+    if !s.present {
+        if sig.result_type != 0 && model::type_info(p, sig.result_type).kind == 1 && model::holds_references(p, sig.result_type) {
+            return failed(10, sig.name.start);
+        }
+        return Resolved { code: 0, at: 0, present: false, parameter: 0, exclusive: false, field: none() };
+    }
+    let summary = model::borrows(p, s.parameter);
+    if summary.clauses.count == 0 { return failed(8, summary.ensures.start); }
+    if sig.result_type == 0 { return failed(8, summary.ensures.start); }
+    let record = model::type_info(p, sig.result_type).kind == 1;
+    if !record && !reference(p, sig.result_type) { return failed(8, summary.ensures.start); }
+    if !record && summary.clauses.count > 1 { return failed(1, model::borrow_clause(p, summary.clauses.start + 1).token.start); }
+    let mut first = failed(8, summary.ensures.start);
+    let mut k = 0usize;
+    while k < summary.clauses.count {
+        let mut mine = vec_new::<usize>();
+        let r = resolve_clause(p, f, k, &mut mine);
+        if r.code != 0 { return r; }
+        if record && r.field == none() { return failed(8, r.at); }
+        let mut j = 0usize;
+        while j < k {
+            let mut theirs = vec_new::<usize>();
+            let other = resolve_clause(p, f, j, &mut theirs);
+            if other.field == r.field { return failed(1, r.at); }
+            if other.parameter == r.parameter && (other.exclusive || r.exclusive) && prefix(&mine, &theirs) { return failed(8, r.at); }
+            j = j + 1;
+        }
+        if k == 0 {
+            first = r; let mut i = 0usize;
+            while i < vec_len(&mine) {
+                match vec_try_push(steps, vec_get_copy(&mine, i)) { None => {}, Some(_) => { return failed(7, r.at); }, };
+                i = i + 1;
+            }
+        }
+        k = k + 1;
+    }
+    if record {
+        // Every reference leaf has a clause (clauses are distinct leaves).
+        let t = model::type_info(p, sig.result_type); let mut leaves = 0usize; let mut j = 0usize;
+        while j < t.fields.count { if reference(p, model::field(p, t.fields.start + j).type_id) { leaves = leaves + 1; } j = j + 1; }
+        if leaves != summary.clauses.count { return failed(8, summary.ensures.start); }
+    }
+    return first;
 }

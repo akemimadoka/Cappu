@@ -201,6 +201,7 @@ SUB_SUITES = (
     ('generic-native', 'verify_generic_native', 'generic_native'),
     ('local-references', 'verify_local_references', 'local_references'),
     ('reference-returns', 'verify_reference_returns', 'reference_returns'),
+    ('reference-leaves', 'verify_reference_leaves', 'reference_leaves'),
     ('inflight-storage', 'verify_inflight_storage', 'inflight_storage'),
     ('inflight-state', 'verify_inflight_state', 'inflight_state'),
     ('inflight-checked', 'verify_inflight_checked', 'inflight_checked'),
