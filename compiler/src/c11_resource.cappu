@@ -433,10 +433,13 @@ fn evaluate(w: &mut out::Buffer, p: &checked::Checked, s: &Slots, function: usiz
     if node.kind == 4 { return call(w, p, s, function, index, node); }
     if !stored(node.type_id) { c::unit_statement(w); return true; }
     if node.kind == 8 { return construct(w, p, s, index, node); }
-    // A borrow argument stores the address of its operand's storage.
+    // A borrow argument stores the address of its operand's storage. The cast
+    // drops the const of a borrowed parameter slot (only shared borrows reach
+    // parameters, and a shared view is never written through).
     if node.kind == 17 || node.kind == 18 {
         if !variable(&mut *w, s, index, node.type_id) { return false; }
-        out::bytes(&mut *w, b"=&(");
+        out::bytes(&mut *w, b"=("); if !c_type(&mut *w, node.type_id) { return false; }
+        out::bytes(&mut *w, b")&(");
         match checked::value(p, node.left).place { Some(b) => { if !checked_place(&mut *w, p, s, b) { return false; } }, None => { return false; }, };
         out::byte(&mut *w, 41); end_statement(w); return true;
     }

@@ -366,7 +366,44 @@ fn build(p: &bound::Bound, references: bool) -> result::Result<Data, Failure> {
         i = i + 1;
     }
     if !destructors(&mut b, p) { return result::err(b.error); }
+    if !generic_references(&mut b, p) { return result::err(b.error); }
     return result::ok(b.data);
+}
+// F04 G3d: a `&T` / `&mut T` formal views whatever type T is solved to, which
+// the source may never write as a reference. When a reference to a type
+// parameter exists, every non-reference type gets both reference types,
+// appended after all written types (existing IDs are unchanged).
+fn generic_references(b: &mut Builder, p: &bound::Bound) -> bool {
+    let mut needed = false; let count = vec_len(&b.data.types); let mut i = 7usize;
+    while i < count {
+        let t = vec_get_copy(&b.data.types, i);
+        if (t.kind == 4 || t.kind == 5) && vec_get_copy(&b.data.types, t.base).kind == 6 { needed = true; }
+        i = i + 1;
+    }
+    if !needed { return true; }
+    i = 1;
+    while i < count {
+        let t = vec_get_copy(&b.data.types, i);
+        if i != 6 && t.kind != 4 && t.kind != 5 {
+            let mut kind = 4u8;
+            while kind <= 5 {
+                let mut found = false; let mut j = 7usize;
+                while j < vec_len(&b.data.types) {
+                    let r = vec_get_copy(&b.data.types, j);
+                    if r.kind == kind && r.base == i { found = true; }
+                    j = j + 1;
+                }
+                if !found && !push(&mut b.data.types, Type {
+                    kind: kind, declaration: bound::declaration_count(p), base: i,
+                    fields: blank(), projections: blank(), capabilities: blank(),
+                    copyable: kind == 4, discardable: true, opaque: false
+                }) { return fail(b, 7, 0); }
+                kind = kind + 1;
+            }
+        }
+        i = i + 1;
+    }
+    return true;
 }
 
 fn resolve_mode(p: bound::Bound, references: bool) -> result::Result<Types, Diagnostic> {
