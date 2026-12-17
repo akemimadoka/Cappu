@@ -87,7 +87,7 @@ C5171 为局部描述符的所指位置，C5172 核对 `p.x` 与 `(*p).x` 驻留
 R1 的 Prepared 只是存储；R2 的 [夹具](../../compiler/fixtures/references/checked.json) 新增
 经共享 / 独占引用移出线性字段（C5173 / C5175）及整体移动后借用（C5174）。R2 的 Checked 尚未进入计划、清理与 C11。
 
-每片都保持资源路径现有夹具不变。Stage 0 参考专项仍标记 `f0_references_verified=false`，F0 引用执行的结论以执行专项为准。
+每片都保持资源路径现有夹具不变。资源发射器的默认入口已改为 `resource_cleanup::analyze_references`，切换后资源路径全部专项不变。Stage 0 参考专项仍标记 `f0_references_verified=false`，F0 引用执行的结论以执行专项为准。
 视图（C5114–C5127）、局部引用存活、返回引用及非 Copy 所指写入仍未接通。
 
 ## 待 Codex 复审的问题
