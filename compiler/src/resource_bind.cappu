@@ -224,7 +224,7 @@ fn reference_initializer(b: &Binder, source: &resource::Signatures, statement: u
     match resource::statement(source, statement).item {
         Some(value) => {
             let e = raw(&b.program, value);
-            if e.kind == 2 { return true; }
+            if e.kind == 2 || e.kind == 4 { return true; }
             if e.kind != 7 { return false; }
             match e.token { Some(token) => { return resource::source_byte(source, token.start) == 38; }, None => { return false; }, };
         },
@@ -267,7 +267,7 @@ fn place_target(b: &mut Binder, source: &resource::Signatures, function: usize, 
                     }
                     // A4c-R4: writing through a direct reference local writes its
                     // referent; typing checks that the local is exclusive. Only a
-                    // borrow or name initializer can make the local a reference.
+                    // borrow, name or call initializer can make the local a reference.
                     if (indirect || projected) && found.kind == 4 && resource::statement(source, found.index).kind == 4
                         && reference_initializer(&*b, source, found.index) { return true; }
                     if indirect { return fail(b, 9, indirect_at); }
@@ -522,6 +522,9 @@ pub fn result_feature_at(p:&Bound)->Option<usize>{return resource::result_featur
 pub fn link_count(p:&Bound)->usize{return resource::link_count(&p.signatures);}
 pub fn link(p:&Bound,i:usize)->usize{return resource::link(&p.signatures,i);}
 pub fn ownership_count(p:&Bound)->usize{return resource::ownership_count(&p.signatures);}
+pub fn borrows_count(p:&Bound)->usize{return resource::borrows_count(&p.signatures);}
+pub fn borrows(p:&Bound,i:usize)->parser::Borrows{return resource::borrows(&p.signatures,i);}
+pub fn borrow_clause(p:&Bound,i:usize)->parser::BorrowClause{return resource::borrow_clause(&p.signatures,i);}
 pub fn ownership(p:&Bound,i:usize)->parser::Ownership{return resource::ownership(&p.signatures,i);}
 pub fn ownership_clause(p:&Bound,i:usize)->parser::OwnershipClause{return resource::ownership_clause(&p.signatures,i);}
 pub fn ownership_path(p:&Bound,i:usize)->parser::OwnershipPath{return resource::ownership_path(&p.signatures,i);}

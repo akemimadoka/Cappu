@@ -482,6 +482,9 @@ pub fn source_byte(p: &Types, i: usize) -> u8 { return bound::source_byte(&p.bou
 pub fn byte_literal(p: &Types, i: usize) -> u8 { return bound::byte_literal(&p.bound, i); }
 // Public ownership clauses remain attached to the same syntax/source owner.
 pub fn ownership_count(p: &Types) -> usize { return bound::ownership_count(&p.bound); }
+pub fn borrows_count(p: &Types) -> usize { return bound::borrows_count(&p.bound); }
+pub fn borrows(p: &Types, i: usize) -> parser::Borrows { return bound::borrows(&p.bound, i); }
+pub fn borrow_clause(p: &Types, i: usize) -> parser::BorrowClause { return bound::borrow_clause(&p.bound, i); }
 pub fn ownership(p: &Types, i: usize) -> parser::Ownership { return bound::ownership(&p.bound, i); }
 pub fn ownership_clause(p: &Types, i: usize) -> parser::OwnershipClause { return bound::ownership_clause(&p.bound, i); }
 pub fn ownership_path(p: &Types, i: usize) -> parser::OwnershipPath { return bound::ownership_path(&p.bound, i); }

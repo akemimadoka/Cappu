@@ -5,6 +5,7 @@ import root::resource_typed as typed;
 import root::resource_storage as storage;
 import root::reference_paths as refpaths;
 import root::reference_calls as refcalls;
+import root::reference_returns as returns;
 import root::resource_path_state as states;
 import root::parser as parser;
 import root::lexer as lex;
@@ -417,6 +418,11 @@ fn build(p: &model::Types) -> result::Result<Data,Failure> {
             },None=>{},
         };
         if !finish_function(&mut b,p,f) { return result::err(b.error); }
+        // A4c-R4b: a borrows summary must name one borrowed parameter path
+        // compatible with the reference result (11, Stage 0 E2010).
+        let mut steps=vec_new::<usize>();let source=returns::resolve(p,f,&mut steps);
+        if source.code==10 { return result::err(Failure { code:10,at:source.at }); }
+        if source.code!=0 { return result::err(Failure { code:11,at:source.at }); }
         f=f+1;
     }
     if !index_routes(&mut b){return result::err(b.error);}

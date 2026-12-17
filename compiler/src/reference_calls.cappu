@@ -58,6 +58,15 @@ fn conflict(p: &paths::Paths, active: &Vec<Active>, access: Active) -> u8 {
     return pending;
 }
 
+fn moved_under_loan(p: &paths::Paths, active: &Vec<Active>, local: bool, root: usize) -> bool {
+    let mut i = 0usize;
+    while i < vec_len(active) {
+        let b = paths::place(p, vec_get_copy(active, i).place);
+        if b.local == local && b.root == root && b.mode == 0 { return true; }
+        i = i + 1;
+    }
+    return false;
+}
 // Visit statement blocks with the same known boolean conditions as typing.
 // All functions are roots, including functions never called by main.
 fn record_write(p: &paths::Paths, writes: &mut Vec<Write>, target: usize, value: Option<usize>) -> bool {
@@ -537,11 +546,20 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
             };
         }
         if !s.base && vec_len(&active) != 0 {
+            // Moving a non-Copy local or by-value parameter is an exclusive
+            // access to its whole storage, even when it has no tracked place.
+            let moving = (n.kind == 7 || n.kind == 2) && !paths::copyable(p, n.type_id) && !paths::reference_type(p, n.type_id);
             match v.place {
                 Some(id) => {
-                    let code = conflict(p, &active, Active { place: id, exclusive: false });
+                    let code = conflict(p, &active, Active { place: id, exclusive: moving });
                     if code != 0 { return error(p, code, n.start); }
-                }, None => {},
+                }, None => {
+                    if moving {
+                        let mut root = n.index;
+                        if n.kind == 2 { root = paths::parameter_start(p, n.scope) + n.index; }
+                        if moved_under_loan(p, &active, n.kind == 7, root) { return error(p, 11, n.start); }
+                    }
+                },
             };
         }
         if s.call != 0 {

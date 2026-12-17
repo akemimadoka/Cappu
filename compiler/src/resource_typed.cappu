@@ -1,4 +1,5 @@
 import root::resource_model as bind;
+import root::reference_returns as returns;
 import root::lexer as lex;
 import root::bind as common;
 import root::type_domain as domain;
@@ -581,7 +582,16 @@ fn constraints(c: &mut Context, program: &bind::Types, function: usize) -> bool 
                     } else {
                         if s.kind == 1 {
                             match s.item {
-                                Some(value) => { if !anchor(&mut *c, value, domain::exact(f.result_type), 4, s.byte_offset) { return false; } },
+                                Some(value) => {
+                                    // A `&mut` name or borrow returned as a shared result
+                                    // weakens after solving, as for annotated lets.
+                                    let raw = bind::expression_at(program, value);
+                                    let mut borrow = false;
+                                    if raw.kind == 7 { match raw.token { Some(t) => { borrow = bind::source_byte(program, t.start) == 38; }, None => {}, }; }
+                                    if c.references && f.result_type != 0 && bind::type_info(program, f.result_type).kind == 4 && (raw.kind == 2 || borrow) {
+                                        if !push(&mut c.weakened, Edge { left: value, right: f.result_type, code: 4, at: s.byte_offset }) { return fail(c, 7, s.byte_offset); }
+                                    } else if !anchor(&mut *c, value, domain::exact(f.result_type), 4, s.byte_offset) { return false; }
+                                },
                                 None => { if f.result_type != 0 { return fail(c, 4, s.byte_offset); } },
                             };
                         } else if s.kind == 4 || s.kind == 5 {
@@ -1234,6 +1244,9 @@ fn finish(c: &mut Context, program: &bind::Types, bits: u8) -> bool {
             }
             while base.kind == 9 { base = vec_get_copy(&c.data.nodes, base.left); }
             if base.kind != 2 && base.kind != 7 && base.kind != 16 { return fail(c, 10, node.start); }
+            // Reborrowing a returned temporary's referent needs a temporary
+            // lifetime the subset does not have (Stage 0 E0002).
+            if base.kind == 16 && vec_get_copy(&c.data.nodes, base.left).kind == 4 { return fail(c, 10, node.start); }
         }
         if (node.kind == 1 || node.kind == 13) && !in_range(program, node, bits) { return fail(c, 5, node.start); }
         vec_set_copy(&mut c.data.nodes, i, node);
@@ -1360,13 +1373,14 @@ fn check_data(program: &bind::Types, bits: u8, references: bool, instances: bool
         i = i + 1;
     }
     i = 0;
-    // A borrow is a call argument, or initializes a direct `let` (A4c-R4).
+    // A borrow is a call argument, initializes a direct `let` (A4c-R4), or is
+    // a returned reference under a borrows summary (A4c-R4b).
     let mut initializers = vec_new::<bool>();
     while references && i < vec_len(&c.data.nodes) { if !push(&mut initializers, false) { return result::err(Failure { code: 7, at: 0 }); } i = i + 1; }
     i = 0;
     while references && i < bind::statement_count(program) {
         let s = bind::statement(program, i);
-        if s.kind == 4 { match s.item { Some(item) => { if item < vec_len(&initializers) { vec_set_copy(&mut initializers, item, true); } }, None => {}, }; }
+        if s.kind == 4 || s.kind == 1 { match s.item { Some(item) => { if item < vec_len(&initializers) { vec_set_copy(&mut initializers, item, true); } }, None => {}, }; }
         i = i + 1;
     }
     i = 0;
@@ -1485,6 +1499,8 @@ pub fn payload_count(p: &BodyTypes) -> usize { return vec_len(&p.data.payloads);
 pub fn payload(p: &BodyTypes, i: usize) -> Payload { return vec_get_copy(&p.data.payloads, i); }
 pub fn type_count(p: &BodyTypes) -> usize { return bind::type_count(&p.model); }
 pub fn type_info(p: &BodyTypes, i: usize) -> bind::Type { return bind::type_info(&p.model, i); }
+// The public fixed source of f's reference result (A4c-R4b); steps receives its field path.
+pub fn borrows_source(p: &BodyTypes, f: usize, steps: &mut Vec<usize>) -> returns::Resolved { return returns::resolve(&p.model, f, steps); }
 pub fn tagged_count(p: &BodyTypes) -> usize { return bind::tagged_count(&p.model); }
 pub fn tagged(p: &BodyTypes, i: usize) -> bind::Tagged { return bind::tagged(&p.model, i); }
 pub fn tag_case_count(p: &BodyTypes) -> usize { return bind::tag_case_count(&p.model); }

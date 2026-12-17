@@ -13,17 +13,26 @@ VM = ('LR-01', 'LR-23')
 EXACT = {'E3006': 11, 'E3001': 13}
 
 
-def validate(doc):
-    cases = native.validate(doc, scope='f0-local-references', prefix='LR')
+def parity(cases, exact, coded, vm, kind):
+    """Stage 0 diagnostics in `exact` must match F0's checker code and position; `coded` ones the code only."""
     for c in cases:
         e = c['expected']
-        if e['status'] == 'rejected' and e['stage0']['code'] in EXACT:
-            s0, f0 = e['stage0'], e['f0']
+        if e['status'] != 'rejected':
+            continue
+        s0, f0 = e['stage0'], e['f0']
+        if s0['code'] in exact:
             native.require((f0['stage'], f0['code'], f0['line'], f0['column'])
-                           == (4, EXACT[s0['code']], s0['line'], s0['column']),
-                           f"{c['id']}: borrow diagnostic differs from Stage 0", 'local_references_mismatch')
-    native.require(all(c in {x['id'] for x in cases} for c in VM), 'VM cases missing', 'local_references_mismatch')
+                           == (4, exact[s0['code']], s0['line'], s0['column']),
+                           f"{c['id']}: diagnostic differs from Stage 0", kind)
+        elif s0['code'] in coded:
+            native.require((f0['stage'], f0['code']) == (4, coded[s0['code']]), f"{c['id']}: diagnostic code differs", kind)
+    native.require(all(c in {x['id'] for x in cases} for c in vm), 'VM cases missing', kind)
     return cases
+
+
+def validate(doc):
+    cases = native.validate(doc, scope='f0-local-references', prefix='LR')
+    return parity(cases, EXACT, {}, VM, 'local_references_mismatch')
 
 
 def fixtures():

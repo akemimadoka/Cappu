@@ -1,4 +1,5 @@
 import root::resource_typed as typed;
+import root::reference_returns as returns;
 import root::parser as parser;
 import root::source as text;
 import std::result as result;
@@ -95,6 +96,26 @@ fn borrowed(b: &mut Builder, body: &typed::BodyTypes, child: usize, at: usize) -
     }
     return place;
 }
+fn returned(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::Node) -> Option<usize> {
+    let mut steps = vec_new::<usize>();
+    let source = typed::borrows_source(body, n.index, &mut steps);
+    if source.code != 0 || !source.present { let _ = fail(b, 10, n.start); return None; }
+    let index = source.parameter - typed::function(body, n.index).parameters.start;
+    if index >= n.arguments.count { let _ = fail(b, 9, n.start); return None; }
+    let argument = typed::link(body, n.arguments.start + index);
+    if argument >= i { let _ = fail(b, 9, n.start); return None; }
+    match vec_get_copy(&b.data.values, argument).view {
+        Some(id) => {
+            let old = vec_get_copy(&b.data.places, id); let mut path = vec_new::<usize>(); let mut k = 0usize;
+            if old.path.count > 128 || vec_len(&steps) > 128 - old.path.count { let _ = fail(b, 10, n.start); return None; }
+            while k < old.path.count { if !push(&mut path, vec_get_copy(&b.data.paths, old.path.start + k)) { let _ = fail(b, 7, n.start); return None; } k = k + 1; }
+            k = 0;
+            while k < vec_len(&steps) { if !push(&mut path, vec_get_copy(&steps, k)) { let _ = fail(b, 7, n.start); return None; } k = k + 1; }
+            return intern(b, old.root, old.local, old.function, old.mode, typed::type_info(body, n.type_id).base, &path, n.start);
+        },
+        None => { let _ = fail(b, 10, n.start); return None; },
+    };
+}
 fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data { places: vec_new(), paths: vec_new(), values: vec_new() },
         error: Failure { code: 0, at: 0 } };
@@ -161,6 +182,10 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
                     }
                 },
             };
+        } else if n.kind == 4 && reference {
+            // A4c-R4b: the result views the declared argument's referent
+            // extended by the summary path; the caller never reads the body.
+            match returned(&mut b, body, i, n) { Some(id) => { value.view = Some(id); }, None => { return result::err(b.error); }, };
         } else if n.kind == 16 {
             if n.left >= i { return result::err(Failure { code: 9, at: n.start }); }
             value.place = vec_get_copy(&b.data.values, n.left).view;
@@ -262,6 +287,8 @@ pub fn child(p: &Paths, i: usize, index: usize) -> usize {
 }
 
 pub fn function_count(p: &Paths) -> usize { return typed::function_count(&p.body); }
+pub fn parameter_start(p: &Paths, f: usize) -> usize { return typed::function(&p.body, f).parameters.start; }
+pub fn borrows_source(p: &Paths, f: usize, steps: &mut Vec<usize>) -> returns::Resolved { return typed::borrows_source(&p.body, f, steps); }
 pub fn function_body(p: &Paths, i: usize) -> Option<usize> {
     if typed::external(&p.body, i) { return None; }
     return Some(typed::function(&p.body, i).body);
