@@ -1093,6 +1093,11 @@ pub fn analyze_inflight(source:text::Source,bits:u8,grants:&Vec<Grant>) -> resul
     match input::analyze(source,bits){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
         Ok(p)=>{return check_inflight(p,grants);},};
 }
+// The sealed reference Contracts (A4c-R), checked with in-flight positions.
+pub fn analyze_references(source:text::Source,bits:u8,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
+    match input::analyze_references(source,bits){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+        Ok(p)=>{return check_inflight(p,grants);},};
+}
 pub fn inflight_mode(p:&Checked) -> bool{return moves::inflight_mode(&p.moved);}
 pub fn inflight_count(p:&Checked) -> usize{return moves::inflight_count(&p.moved);}
 pub fn inflight(p:&Checked,i:usize) -> storage::Inflight{return moves::inflight(&p.moved,i);}

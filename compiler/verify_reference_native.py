@@ -27,11 +27,11 @@ def require(ok, message):
 
 
 def driver():
-    """The resource emitter with the sealed reference entry instead of the default one."""
+    """The resource emitter; its default entry is the sealed reference entry."""
     text = DRIVER.read_text(encoding='utf-8')
-    old = 'clean::analyze_inflight(lowered, 64, &lowered_grants)'
-    require(text.count(old) == 1, 'resource emitter entry changed')
-    return text.replace(old, 'clean::analyze_references(lowered, 64, &lowered_grants)')
+    require(text.count('clean::analyze_references(lowered, 64, &lowered_grants)') == 1
+            and 'clean::analyze_inflight' not in text, 'resource emitter entry changed')
+    return text
 
 
 def encode(case):
