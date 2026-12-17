@@ -427,11 +427,33 @@
       "source": "fn read(p:&usize)->usize{return *p;} fn f(x:usize)->usize{let q=&x;return *q;}",
       "source_sha256": "6b00ec2587720a01f4a28c58449d51132dd1a5606b40a7ee9951d3617d11c0b3",
       "expected": {
-        "diagnostic": {
-          "phase": 5,
-          "code": 10,
-          "byte_offset": 64
-        }
+        "nodes": [
+          [
+            2,
+            7
+          ],
+          [
+            16,
+            5
+          ],
+          [
+            2,
+            5
+          ],
+          [
+            17,
+            7
+          ],
+          [
+            7,
+            7
+          ],
+          [
+            16,
+            5
+          ]
+        ],
+        "paths": []
       }
     },
     {
