@@ -247,14 +247,14 @@
       "source": "fn f(p:&mut usize){let q=p;*q=1;}",
       "source_sha256": "802820e188fc25312c6e7aa20422e024d4290ac2a051fe85c8d5dd07c7f463f9",
       "expected": {
-        "phase": 3,
-        "code": 9,
-        "at": 27,
-        "writes": 0,
+        "phase": 0,
+        "code": 0,
+        "at": 0,
+        "writes": 1,
         "targets": 0,
-        "target_kind": 0,
-        "target_type": 0,
-        "value_type": 0
+        "target_kind": 16,
+        "target_type": 5,
+        "value_type": 5
       },
       "stage0_error": null
     },

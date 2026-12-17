@@ -1310,11 +1310,12 @@ fn reference_write_boundary(c: &mut Context, program: &bind::Types) -> bool {
                     // Binding accepts a place write rooted at an immutable `let`
                     // only as a write through a reference local (A4c-R4): an
                     // owned immutable local stays read-only (code 9, as before),
-                    // and a shared reference local is not a write permission.
+                    // and a shared or reassignable (`let mut`) reference local is
+                    // outside the subset.
                     let local = vec_get_copy(&c.data.locals, root.index);
                     let mutable = bind::statement(program, local.statement).kind == 5;
                     if ty.kind != 4 && ty.kind != 5 && !mutable { return fail(c, 9, root.start); }
-                    if (ty.kind == 4 || ty.kind == 5) && !c.references { return fail(c, 10, root.start); }
+                    if (ty.kind == 4 || ty.kind == 5) && (!c.references || mutable) { return fail(c, 10, root.start); }
                     if ty.kind == 4 { return fail(c, 10, root.start); }
                 }
             },
