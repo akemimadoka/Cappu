@@ -110,7 +110,7 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
 
 规范类型字符串（用于 `fields[].ty`、`params[]`、`ret`）不包含多余空白，按以下规则规范化：
 - **标量与空返回**：`"bool"`、`"i32"`、`"u8"`、`"u32"`、`"usize"`、`"void"`（仅 `ret` 允许 `"void"`）；
-- **字节切片与引用**：`"&[u8]"`、共享引用 `"&<T>"`、独占引用 `"&mut <T>"`；
+- **字节切片与引用**：`"&[u8]"`、共享引用 `"&<T>"`、独占引用 `"&mut <T>"`。引用只能是 `params[]` / `ret` 的整个类型，或透明 `{...}` 记录形状的直接字段（D077 逐叶记录结果，如 `"{x:&i32,b:&mut i32,s:&[u8]}"`，可经嵌套透明记录到达）；被引用类型自身不得含引用，`union{...}` 成员与 `class` 字段含引用均报 `unsupported_feature` / `E0002`。含引用字段的记录 `copy` 当且仅当没有 `&mut` 字段，`allow_drop` 为真，引用字段按指针、`&[u8]` 字段按切片描述符布局；
 - **已知单态容器构造**：`"Option<<T>>"`、`"Owned<<T>>"`、`"Vec<<T>>"`；
 - **名义 `class` 与使用点能力集合**：名义类与概念一律写成完整规范身份 `"<canon_package>::<module_path>::<Name>"`（禁止裸名、导入别名或 `$p{序号}::`）。若该使用点带有能力修饰，在规范类名后以单个空格连接按规范概念名 ASCII 升序排列的修饰项，如 `"root::net::Ticket +root::net::Extra +root::net::Live"` 或 `"root::net::Ticket ~root::net::Live"`；其中 `~<CanonConcept>` 仅允许出现在按值 `fn` 形参上；读端核对本模块概念须有对应 `concept` 记录（未声明报 `semantic_mismatch` / `E1012`；他模块 `class` 与概念的解析及缺失裁决见下文第 6 节）；
 - **透明形状结构展开（D065）**：透明 `type A = { ... };` 与 `type U = union { ... };` 在类型表达式中一律递归展开为规范结构，使跨模块同字段、同类型、同顺序的透明别名产生相同字节：
@@ -142,9 +142,10 @@ SHA-256 用于完整性核对和失效判断，本身不证明任意手写文件
 v2 `fn` 记录在 v1 的 9 个字段基础上增加 `borrows`（共 10 个必填字段，按 ASCII 键序为 `borrows`、`effects`、`kind`、`name`、`ownership`、`params`、`reads`、`ret`、`visibility`、`writes`）：
 
 - **`borrows`**（返回引用的借用来源列表）：每项为以下两种对象之一：
-  - 形参来源：`{"kind": "exclusive"|"shared", "param": int, "source_path": [Step...]}`，其中 `kind` 取**返回引用**的种类，`source_path` 为来源形参上的投影路径（返回同一参数的两个同型字段会产生不同字节）。返回 `&mut T` 时 `kind` 必须为 `"exclusive"` 且来源 `param` 必须为 `&mut` 独占形参；返回 `&T` 时 `kind` 必须为 `"shared"`，允许借用 `&` 共享形参或从 `&mut` 独占形参弱化借出；违反上述任一规则一律报 `semantic_mismatch` / `E1012`；
+  - 形参来源：`{"kind": "exclusive"|"shared", "param": int, "source_path": [Step...]}`，结果为含引用记录时另有 `"return_path": [Step...]`（键序 `kind`、`param`、`return_path`、`source_path`），其中 `kind` 取**返回引用**（记录结果取 `return_path` 所指的引用叶）的种类，`source_path` 为来源形参上的投影路径（返回同一参数的两个同型字段会产生不同字节）。返回 `&mut T` 时 `kind` 必须为 `"exclusive"` 且来源 `param` 必须为 `&mut` 独占形参；返回 `&T` 时 `kind` 必须为 `"shared"`，允许借用 `&` 共享形参或从 `&mut` 独占形参弱化借出；违反上述任一规则一律报 `semantic_mismatch` / `E1012`；
   - 静态来源（如 §3.3 / D058 无摘要 `&[u8]` 返回或与形参来源混用的分支）：`{"kind": "static"}`。
-  - **排序与核对规则**：若存在 `{"kind": "static"}`，固定排在首位；其余形参来源按 `(param, kind, source_path)` 严格升序排列（乱序或重复报 `malformed_format` / `E0001`）。返回类型为引用或 `&[u8]` 时 `borrows` 不可为空（缺失摘要一律报 `E1012`，不得与 `@static` 混淆）。读端须对多项 `borrows` 逐项核对形参范围、借用权限兼容、路径可达性与返回目标类型一致，不得仅核对排序。
+  - **排序与核对规则**：若存在 `{"kind": "static"}`，固定排在首位；其余形参来源按 `(return_path, param, kind, source_path)` 严格升序排列（无 `return_path` 视为空路径；乱序或重复报 `malformed_format` / `E0001`）。返回类型为引用或 `&[u8]` 时 `borrows` 不可为空（缺失摘要一律报 `E1012`，不得与 `@static` 混淆）。读端须对多项 `borrows` 逐项核对形参范围、借用权限兼容、路径可达性与返回目标类型一致，不得仅核对排序。
+  - **逐叶记录结果（D077）**：`return_path` 只由字段步组成，指向结果记录的一个引用叶；直接返回引用时省略该键，因此原有字节不变，显式写出空 `[]` 报 `E0001`。结果记录的每个引用叶恰有一项来源（缺叶、一叶多项、指向非引用叶或非记录结果带 `return_path` 报 `E1012`）；`static` 只用于直接返回字节，用于记录结果报 `E1012`；同一形参的两项中只要有一项为 `exclusive`，其 `source_path` 不得互为前缀（报 `E1012`）。`return_path` 含非字段步，以及 `&mut [T]` 两半拆分对（`slice_split_at_mut`）的叶，在阶段 1 报 `E0002`。
 - **`writes` / `reads` / `effects`**（§4.2 调用摘要，保持为带 `"kind"` 标签的对象数组，零破坏性兼容 v1）：
   - **`writes`**：严格区分“无写”、“§4.2 默认保守写域”与“显式参数路径写域”三种形态：
     - `[]`：严格表示**无写**（§4.2 显式 `writes()`，或无可变实参且无可写全局时的精确空写域）。含 `&mut` 形参的函数显式声明 `writes()` 时合法写出 `[]`；
