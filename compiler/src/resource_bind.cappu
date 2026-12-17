@@ -220,6 +220,17 @@ fn assignment_target(b: &mut Binder, source: &resource::Signatures, function: us
     };
 }
 
+fn reference_initializer(b: &Binder, source: &resource::Signatures, statement: usize) -> bool {
+    match resource::statement(source, statement).item {
+        Some(value) => {
+            let e = raw(&b.program, value);
+            if e.kind == 2 { return true; }
+            if e.kind != 7 { return false; }
+            match e.token { Some(token) => { return resource::source_byte(source, token.start) == 38; }, None => { return false; }, };
+        },
+        None => { return false; },
+    };
+}
 fn dereference(source: &resource::Signatures, entry: parser::Expression) -> bool {
     if entry.kind != 7 { return false; }
     match entry.token {
@@ -255,8 +266,10 @@ fn place_target(b: &mut Binder, source: &resource::Signatures, function: usize, 
                         return fail(b, 9, token.start);
                     }
                     // A4c-R4: writing through a direct reference local writes its
-                    // referent; typing checks that the local is exclusive.
-                    if (indirect || projected) && found.kind == 4 && resource::statement(source, found.index).kind == 4 { return true; }
+                    // referent; typing checks that the local is exclusive. Only a
+                    // borrow or name initializer can make the local a reference.
+                    if (indirect || projected) && found.kind == 4 && resource::statement(source, found.index).kind == 4
+                        && reference_initializer(&*b, source, found.index) { return true; }
                     if indirect { return fail(b, 9, indirect_at); }
                     if found.kind != 4 { return fail(b, 9, token.start); }
                     if resource::statement(source, found.index).kind != 5 { return fail(b, 9, token.start); }
