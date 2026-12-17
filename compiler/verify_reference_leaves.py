@@ -1,0 +1,52 @@
+"""Execute F0-generated C for per-leaf record reference results (A4c-R4c, D077) against frozen Stage 0 run output and diagnostics."""
+import argparse
+import json
+from pathlib import Path
+
+from compiler import verify_generic_native as native
+from compiler import verify_local_references as local
+from compiler.verify_lexer import digest
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / 'compiler/fixtures/references/leaves.json'
+VM = ('RL-01', 'RL-40')
+# Checker diagnostics F0 reproduces at Stage 0's exact position. Signature
+# summary errors (E2010) match by code: Stage 0 reports them at the function.
+EXACT = {'E3006': 11, 'E3001': 13, 'E3010': 15}
+CODED = {'E2010': 11}
+
+
+def validate(doc):
+    cases = native.validate(doc, scope='f0-reference-leaves', prefix='RL')
+    return local.parity(cases, EXACT, CODED, VM, 'reference_leaves_mismatch')
+
+
+def fixtures():
+    return validate(json.loads(FIXTURES.read_text(encoding='utf-8')))
+
+
+def accept(recorder, compiler, cc, result):
+    native.run_cases(recorder, compiler, cc, result, fixtures(), 'reference-leaves', VM, 'reference_leaves_verified')
+
+
+def main(argv=None):
+    import verify
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--cappu', type=Path, required=True)
+    p.add_argument('--output', type=Path, required=True)
+    args = p.parse_args(argv)
+
+    def run(ctx):
+        compiler = args.cappu.resolve()
+        if not compiler.is_file():
+            raise verify.Failure('tool_missing', 'Stage 0 missing', incomplete=True)
+        ctx.report.update(compiler_sha256=digest(compiler), reference_leaves={})
+        accept(ctx.recorder, compiler, ctx.cc, ctx.report['reference_leaves'])
+    report = verify.run_gates(args.output.resolve(), gates=(verify.Gate('reference-leaves', run, tools=('cc',)),),
+                              complete_acceptance=False)
+    print('reference-leaves ' + report['status'])
+    return {'passed': 0, 'failed': 1, 'incomplete': 2}[report['status']]
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

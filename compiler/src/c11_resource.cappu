@@ -499,6 +499,19 @@ fn place_value(w: &mut out::Buffer, q: &plan::Program, s: &Slots, identity: usiz
         out::bytes(&mut *w, b"(*");
         if !variable(&mut *w, s, place.root, checked::node(&q.checked, place.root).type_id) { return false; }
         out::byte(&mut *w, 41);
+    } else if place.kind == 7 {
+        // A4c-R4c: dereference the leaf stored at an owned place (kind 1/2).
+        let leaf = plan::place(q, place.root);
+        out::bytes(&mut *w, b"(*");
+        if leaf.kind == 1 {
+            if !parameter_variable(&mut *w, s, leaf.root, checked::parameter(&q.checked, leaf.root).type_id) { return false; }
+        } else if leaf.kind == 2 {
+            if !local_variable(&mut *w, s, leaf.root, checked::local(&q.checked, leaf.root).type_id) { return false; }
+        } else { return false; }
+        let mut k = vec_get_copy(&s.path_starts, place.root);
+        let last = vec_get_copy(&s.path_ends, place.root);
+        while k < last { out::byte(&mut *w, 46); field_name(&mut *w, vec_get_copy(&s.paths, k)); k = k + 1; }
+        out::byte(&mut *w, 41);
     } else { return false; }
     let mut i = vec_get_copy(&s.path_starts, identity);
     let end = vec_get_copy(&s.path_ends, identity);
@@ -1041,8 +1054,19 @@ fn wrapper(w: &mut out::Buffer, p: &checked::Checked, entry: usize) -> bool {
 fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     let mut done = vec_new::<bool>(); let mut i = 0usize;
     let mut left = checked::type_count(p) - 7;
+    // A4c-R4c: a descriptor stored in a record field is declared before the
+    // record, once its referent is; other descriptors follow all aggregates.
+    let mut field_reference = vec_new::<bool>();
+    while i < checked::type_count(p) { if !push(&mut field_reference, false) { return false; } i = i + 1; }
+    i = 0;
+    while i < checked::field_count(p) {
+        let ty = checked::field(p, i).type_id;
+        if ty < vec_len(&field_reference) && reference_type(p, ty) { vec_set_copy(&mut field_reference, ty, true); }
+        i = i + 1;
+    }
+    i = 0;
     while i < checked::type_count(p) {
-        let skip = i < 7 || reference_type(p, i); if i >= 7 && skip { left = left - 1; }
+        let skip = i < 7 || (reference_type(p, i) && !vec_get_copy(&field_reference, i)); if i >= 7 && skip { left = left - 1; }
         if !push(&mut done, skip) { return false; } i = i + 1;
     }
     let mut progress = true;
@@ -1050,7 +1074,13 @@ fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
         progress = false; i = 7;
         while i < checked::type_count(p) {
             let t = checked::type_info(p, i);
-            if !vec_get_copy(&done, i) {
+            if !vec_get_copy(&done, i) && reference_type(p, i) {
+                if t.base < vec_len(&done) && vec_get_copy(&done, t.base) {
+                    out::bytes(&mut *w, b"typedef "); if !c_type(&mut *w, t.base) { return false; }
+                    out::bytes(&mut *w, b" *"); if !c_type(&mut *w, i) { return false; } end_statement(&mut *w);
+                    vec_set_copy(&mut done, i, true); progress = true; left = left - 1;
+                }
+            } else if !vec_get_copy(&done, i) {
                 let mut ready = true; let mut j = 0usize;
                 while j < t.fields.count {
                     let ty = checked::field(p, t.fields.start + j).type_id;
@@ -1084,7 +1114,7 @@ fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     if left != 0 { return false; }
     i = 7;
     while i < checked::type_count(p) {
-        if reference_type(p, i) {
+        if reference_type(p, i) && !vec_get_copy(&field_reference, i) {
             out::bytes(&mut *w, b"typedef "); if !c_type(&mut *w, checked::type_info(p, i).base) { return false; }
             out::bytes(&mut *w, b" *"); if !c_type(&mut *w, i) { return false; } end_statement(&mut *w);
         }
@@ -1097,10 +1127,17 @@ fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     }
     c::aggregate_value_union_end(&mut *w); return true;
 }
+fn holds_reference_field(p: &checked::Checked, ty: usize) -> bool {
+    let t = checked::type_info(p, ty); let mut j = 0usize;
+    if ty < 7 || t.kind != 1 { return false; }
+    while j < t.fields.count { if reference_type(p, checked::field(p, t.fields.start + j).type_id) { return true; } j = j + 1; }
+    return false;
+}
 fn json_functions(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     let mut i = 0usize;
     while i < checked::type_count(p) {
-        if i != 6 && !reference_type(p, i) {
+        // A record holding references is never a main result (A4c-R4c).
+        if i != 6 && !reference_type(p, i) && !holds_reference_field(p, i) {
             c::aggregate_json_function(&mut *w); json_name(&mut *w, i); out::byte(&mut *w, 40);
             if stored(i) {
                 if i >= 7 { c::aggregate_const_type(&mut *w); }

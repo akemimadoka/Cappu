@@ -7,7 +7,9 @@ import std::result as result;
 // 1 Actions gives exactly the legacy Step stream; labels target Core label Steps.
 // Place kinds: parameter=1, local=2, temporary=3 (root is its Value), and the
 // referent of a parameter (4) or local (5) descriptor, reached through it, or
-// of a returned descriptor temporary (6, root is the call's Value).
+// of a returned descriptor temporary (6, root is the call's Value), or of a
+// reference leaf stored at an owned parameter/local place (7, root is that
+// place's index; A4c-R4c).
 pub type Place = { kind: u8, root: usize, parent: usize, path: parser::Range, type_id: usize };
 // Actions: core step=1 (index is Step ID), reserve return value=2 (Value ID),
 // boundary=3 (original Checked Boundary ID). Reserve executes before return
@@ -147,6 +149,15 @@ fn prepare(c: &mut Context, p: &input::Input) -> bool {
                 else if base.kind == 7 { place.kind = 5; place.root = base.index; }
                 // A4c-R4b: the referent of a returned descriptor temporary (6).
                 else if base.kind == 4 { place.kind = 6; place.root = n.left; }
+                // A4c-R4c: the referent of a reference leaf stored in a
+                // parameter or local record (7, root = the leaf's place index).
+                else if base.kind == 9 {
+                    let parent = vec_get_copy(&c.place_map, n.left);
+                    if parent == 0 { return fail(c, 9, n.start); }
+                    let previous = vec_get_copy(&c.data.places, parent - 1);
+                    if previous.kind != 1 && previous.kind != 2 { return fail(c, 10, n.start); }
+                    place.kind = 7; place.root = parent - 1;
+                }
                 else { return fail(c, 10, n.start); }
             } else if base.kind == 9 {
                 let parent = vec_get_copy(&c.place_map, n.left);

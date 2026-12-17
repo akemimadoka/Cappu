@@ -164,7 +164,9 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
     i = 0;
     while i < checked::value_count(p) {
         let n = vec_get_copy(&data.nodes, i);
-        if n.kind == 9 {
+        // A dereference (synthetic projection) has an empty path; its base may
+        // be any descriptor value, including a reference leaf of a record.
+        if n.kind == 9 && n.index < checked::value_count(p) {
             let mut place = 0usize; let mut base = 0usize;
             match checked::value(p, i).place { Some(x) => { place = x; }, None => { return result::err(Failure { code: 9, at: n.start }); }, };
             match checked::value(p, n.left).place { Some(x) => { base = x; }, None => { return result::err(Failure { code: 9, at: n.start }); }, };
@@ -178,6 +180,8 @@ pub fn from_checked(p: &checked::Checked) -> result::Result<Input, Failure> {
                 }; j = j + 1;
             }
             vec_set_copy(&mut data.projections, n.index, typed::Projection { node: i, base: n.left, type_id: n.type_id, path: path });
+        } else if n.kind == 9 {
+            vec_set_copy(&mut data.projections, n.index, typed::Projection { node: i, base: n.left, type_id: n.type_id, path: parser::Range { start: 0, count: 0 } });
         } i = i + 1;
     }
     i = 0;
