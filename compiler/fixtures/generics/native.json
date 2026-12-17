@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "scope": "f0-generic-native",
- "note": "G3b/G3c: the resource emitter expands generic programs (instances appended, calls renamed, nested generic calls closed over each instance), checks the expanded text with the definitions, then plans and emits the lowered text without them. Accepted programs compile with -std=c11 -O2 -Wall -Wextra -Werror and print exactly Stage 0's run output; rejections keep F0's emitter stage, code and original-source position next to Stage 0's diagnostic. Grants name original function IDs.",
+ "note": "G3b/G3c/G3d: the resource emitter expands generic programs (instances appended, calls renamed, nested generic calls closed over each instance, &T / &mut T formals viewing the solved referent), checks the expanded text with the definitions, then plans and emits the lowered text without them. Accepted programs compile with -std=c11 -O2 -Wall -Wextra -Werror and print exactly Stage 0's run output; rejections keep F0's emitter stage, code and original-source position next to Stage 0's diagnostic. Grants name original function IDs.",
  "cases": [
   {
    "id": "GN-01",
@@ -625,6 +625,239 @@
      "code": 21,
      "line": 1,
      "column": 72
+    }
+   }
+  },
+  {
+   "id": "GN-26",
+   "source": "fn peek<T: Copy>(r: &T) -> T { return *r; } fn main() -> i32 { let x = 4; return peek(&x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-27",
+   "source": "fn peek<T: Copy>(r: &T) -> T { return *r; } fn main() -> u8 { let x: u8 = 4; let b = true; if peek(&b) { return peek::<u8>(&x); } return 0; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-28",
+   "source": "type P = { a: i32, b: bool }; fn peek<T: Copy>(r: &T) -> T { return *r; } fn main() -> i32 { let p = P { a: 3, b: true }; let q = peek(&p); return q.a + peek(&p.a); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 6,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-29",
+   "source": "fn peek<T: Copy>(r: &T) -> T { return *r; } fn via<U: Copy>(r: &U) -> U { return peek(r); } fn twice<V: Copy>(v: V) -> V { return peek(&v); } fn main() -> i32 { let x = 5; return via(&x) + twice(2); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 7,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-30",
+   "source": "fn put<T: Copy>(r: &mut T, v: T) { *r = v; } fn main() -> i32 { let mut x = 4; put(&mut x, 9); return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-31",
+   "source": "linear concept Live {} class Ticket {} extern fn issue() -> Ticket +Live; extern fn release(value: Ticket ~Live); fn look<T>(r: &T) -> i32 { return 1; } fn main() -> i32 { let t = issue(); let n = look(&t); release(t); return n; }\n",
+   "bindings": {
+    "issue": "issue",
+    "release": "consume"
+   },
+   "grants": [
+    {
+     "function": 0,
+     "operation": 1
+    },
+    {
+     "function": 1,
+     "operation": 2
+    }
+   ],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [
+      {
+       "id": 0,
+       "type": "Ticket",
+       "capabilities": [
+        "Live"
+       ]
+      }
+     ],
+     "consumed": [
+      0
+     ],
+     "capabilities_consumed": [
+      {
+       "resource": 0,
+       "capability": "Live"
+      }
+     ],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-32",
+   "source": "fn peek(r: &i32) -> i32 { return *r; } fn twice(v: i32) -> i32 { return peek(&v); } fn bump(r: &mut i32) { *r = *r + 1; } fn main() -> i32 { let mut x = 4; bump(&mut x); return x + twice(2); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 7,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-33",
+   "source": "fn peek<T: Copy>(r: &T) -> T { return *r; } fn main() -> i32 { let x = 4; return peek(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 1,
+     "column": 87
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 1,
+     "column": 87
+    }
+   }
+  },
+  {
+   "id": "GN-34",
+   "source": "fn put<T: Copy>(r: &mut T, v: T) { *r = v; } fn main() -> i32 { let mut x = 4; put(&x, 9); return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2001",
+     "line": 1,
+     "column": 84
+    },
+    "f0": {
+     "stage": 4,
+     "code": 10,
+     "line": 1,
+     "column": 84
+    }
+   }
+  },
+  {
+   "id": "GN-35",
+   "source": "fn peek<T: Copy>(r: &T) -> T { return *r; } fn main() -> i32 { let x = true; return peek(&x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2012",
+     "line": 1,
+     "column": 85
+    },
+    "f0": {
+     "stage": 4,
+     "code": 20,
+     "line": 1,
+     "column": 85
+    }
+   }
+  },
+  {
+   "id": "GN-36",
+   "source": "fn put<T: Copy>(r: &mut T, v: T) { *r = v; } fn main() -> i32 { let mut x = 4; put(&mut x, true); return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2012",
+     "line": 1,
+     "column": 80
+    },
+    "f0": {
+     "stage": 4,
+     "code": 20,
+     "line": 1,
+     "column": 80
     }
    }
   }

@@ -34,6 +34,9 @@ pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 // caller: the function whose body holds the call (a generic caller's arguments
 // may be its own parameter types).
 pub type Instance = { node: usize, function: usize, caller: usize, arguments: parser::Range, at: usize };
+// A borrow argument of a `&T` / `&mut T` formal: its type is the reference
+// (kind 4 / 5) to the variable's solution, fixed after locals resolve.
+type GenericBorrow = { node: usize, variable: usize, kind: u8, at: usize };
 type GenericCall = { node: usize, function: usize, caller: usize, callee: usize, base: usize };
 type Failure = { code: u8, at: usize };
 type Anchor = { node: usize, candidates: domain::Domain, code: u8, at: usize };
@@ -55,7 +58,7 @@ class Context {
     result_heads: Vec<usize>, result_links: Vec<ResultLink>, domain_work: Vec<usize>, normal_dirty: bool,
     pending_projections: Vec<PendingProjection>, projection_heads: Vec<usize>,
     ready_roots: Vec<usize>, queued_roots: Vec<bool>, ready_at: usize, references: bool,
-    generic_calls: Vec<GenericCall>, generic_literals: Vec<Edge>, error: Failure
+    generic_calls: Vec<GenericCall>, generic_literals: Vec<Edge>, generic_borrows: Vec<GenericBorrow>, error: Failure
 }
 // Ordinary body types only: moves, obligations, layout and cleanup are pending.
 pub class BodyTypes { priv model: bind::Types, priv data: Data, priv bits: u8 }
@@ -159,7 +162,32 @@ fn generic_variables(c: &mut Context, program: &bind::Types) -> bool {
         while i < f.parameters.count {
             let formal = bind::parameter(program, f.parameters.start + i).type_id;
             let info = bind::type_info(program, formal);
-            if (info.kind == 4 || info.kind == 5) && is_generic(program, info.base) { return fail(c, 10, call.callee); }
+            if (info.kind == 4 || info.kind == 5) && is_generic(program, info.base) {
+                j = 0;
+                while j < range.count {
+                    if bind::type_parameter_type(program, range.start + j) == info.base {
+                        vec_set_copy(&mut used, j, true);
+                        let argument = bind::link(program, node.arguments.start + i);
+                        let arg = vec_get_copy(&c.data.nodes, argument);
+                        if arg.kind == 17 || arg.kind == 18 {
+                            if !push(&mut c.edges, Edge { left: arg.left, right: call.base + j, code: 20, at: call.callee })
+                                || !push(&mut c.generic_borrows, GenericBorrow { node: argument, variable: call.base + j, kind: info.kind, at: arg.start }) { return fail(c, 7, call.callee); }
+                        } else {
+                            // A reference parameter forwarded as is: its referent
+                            // type binds the variable.
+                            match domain::resolved(vec_get_copy(&c.domains, argument)) {
+                                Some(id) => {
+                                    let given = bind::type_info(program, id);
+                                    if (given.kind != 4 && given.kind != 5) || (info.kind == 5 && given.kind != 5) { return fail(c, 20, call.callee); }
+                                    if !anchor(&mut *c, call.base + j, domain::exact(given.base), 20, call.callee) { return false; }
+                                },
+                                None => { return fail(c, 10, call.callee); },
+                            };
+                        }
+                    }
+                    j = j + 1;
+                }
+            }
             if is_generic(program, formal) {
                 j = 0;
                 while j < range.count {
@@ -201,6 +229,34 @@ fn generic_variables(c: &mut Context, program: &bind::Types) -> bool {
             if !explicit && !vec_get_copy(&used, j) { return fail(c, 20, call.callee); }
             j = j + 1;
         }
+        k = k + 1;
+    }
+    return true;
+}
+// Each generic borrow views the solved referent: its node gets the reference
+// type of the variable's solution (the model interns every such reference).
+fn generic_borrows(c: &mut Context, program: &bind::Types) -> bool {
+    let mut k = 0usize;
+    while k < vec_len(&c.generic_borrows) {
+        let g = vec_get_copy(&c.generic_borrows, k);
+        let root = representative(&mut *c, g.variable);
+        match domain::resolved(vec_get_copy(&c.domains, root)) {
+            Some(base) => {
+                let mut view = 0usize; let mut t = 7usize;
+                while t < bind::type_count(program) {
+                    let info = bind::type_info(program, t);
+                    if info.kind == g.kind && info.base == base { view = t; }
+                    t = t + 1;
+                }
+                if view == 0 { return fail(c, 10, g.at); }
+                let node_root = representative(&mut *c, g.node);
+                let constrained = domain::intersect(vec_get_copy(&c.domains, node_root), domain::exact(view));
+                if domain::empty(constrained) { return fail(c, 20, g.at); }
+                vec_set_copy(&mut c.domains, node_root, constrained);
+                let mut node = vec_get_copy(&c.data.nodes, g.node); node.index = view; vec_set_copy(&mut c.data.nodes, g.node, node);
+            },
+            None => { return fail(c, 20, g.at); },
+        };
         k = k + 1;
     }
     return true;
@@ -320,7 +376,17 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
                     let formal_info = bind::type_info(program, parameter.type_id);
                     if generic && (is_generic(program, parameter.type_id)
                         || ((formal_info.kind == 4 || formal_info.kind == 5) && is_generic(program, formal_info.base))) {
-                        // Generic formals are bound through inference variables.
+                        // Generic formals are bound through inference variables; a
+                        // borrow keeps a provisional view, fixed after solving.
+                        let argument = bind::link(program, raw.arguments.start + i);
+                        let mut arg = vec_get_copy(&c.data.nodes, argument);
+                        if c.references && (arg.kind == 17 || arg.kind == 18) {
+                            let mode = formal_info.kind;
+                            if mode != 4 && mode != 5 { return fail(c, 10, arg.start); }
+                            if mode == 5 && arg.kind != 18 { return fail(c, 10, arg.start); }
+                            arg.index = parameter.type_id;
+                            vec_set_copy(&mut c.data.nodes, argument, arg);
+                        }
                     } else {
                     let argument = bind::link(program, raw.arguments.start + i);
                     let item = bind::expression_at(program, argument);
@@ -1029,6 +1095,7 @@ fn solve(c: &mut Context, program: &bind::Types) -> bool {
         if !result_saturation(&mut *c, program) { return false; }
         i = i + 1;
     }
+    if !generic_borrows(&mut *c, program) { return false; }
     i = 0;
     while i < vec_len(&c.domains) {
         let root = representative(&mut *c, i);
@@ -1110,7 +1177,7 @@ fn finish(c: &mut Context, program: &bind::Types, bits: u8) -> bool {
                 node.type_id = 0;
             },
         };
-        if c.references && node.kind == 4 {
+        if c.references && node.kind == 4 && bind::function_type_parameters(program, node.index).count == 0 {
             let f = bind::function(program, node.index);
             let mut j = 0usize;
             while j < node.arguments.count {
@@ -1231,7 +1298,7 @@ fn check_data(program: &bind::Types, bits: u8, references: bool, instances: bool
         payload_heads: vec_new(), payload_uses: vec_new(),
         pending_projections: vec_new(), projection_heads: vec_new(),
         ready_roots: vec_new(), queued_roots: vec_new(), ready_at: 0, references: references,
-        generic_calls: vec_new(), generic_literals: vec_new(), error: Failure { code: 0, at: 0 }
+        generic_calls: vec_new(), generic_literals: vec_new(), generic_borrows: vec_new(), error: Failure { code: 0, at: 0 }
     };
     if bits != 64 { return result::err(Failure { code: 9, at: 0 }); }
     if !prepare_locals(&mut c, program) || !prepare_matches(&mut c, program) || !index_names(&mut c, program) { return result::err(c.error); }
