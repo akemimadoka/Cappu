@@ -1,0 +1,654 @@
+{
+ "schema": 1,
+ "scope": "f0-type-instances",
+ "cases": [
+  {
+   "id": "TI-01",
+   "source": "type A<T>={x:T};type B<U>={x:U};type Both={a:A<i32>,b:B<i32>}; fn main()->i32{return 0;}\n",
+   "left": 45,
+   "right": 54,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": true,
+    "left_kind": 3,
+    "right_kind": 3,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 1,
+    "right_fields": 1,
+    "left_arguments": 0,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-02",
+   "source": "type A<T>={x:T,y:u8};type B<T>={y:u8,x:T};type Both={a:A<i32>,b:B<i32>}; fn main()->i32{return 0;}\n",
+   "left": 55,
+   "right": 64,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 3,
+    "right_kind": 3,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 2,
+    "right_fields": 2,
+    "left_arguments": 0,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-03",
+   "source": "type A<T>={x:T};type B<T>={y:T};type Both={a:A<i32>,b:B<i32>}; fn main()->i32{return 0;}\n",
+   "left": 45,
+   "right": 54,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 3,
+    "right_kind": 3,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 1,
+    "right_fields": 1,
+    "left_arguments": 0,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-04",
+   "source": "class A<T>{x:T} class B<T>{x:T} type Both={a:A<i32>,b:B<i32>}; fn main()->i32{return 0;}\n",
+   "left": 45,
+   "right": 54,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 2,
+    "right_kind": 2,
+    "left_identity": 0,
+    "right_identity": 1,
+    "left_fields": 1,
+    "right_fields": 1,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-05",
+   "source": "class A<T>{x:T} type Both={a:A<i32>,b:A<u8>}; fn main()->i32{return 0;}\n",
+   "left": 29,
+   "right": 38,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 2,
+    "right_kind": 2,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 1,
+    "right_fields": 1,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-06",
+   "source": "class A<T>{tag:u8} type Both={a:A<i32>,b:A<u8>}; fn main()->i32{return 0;}\n",
+   "left": 32,
+   "right": 41,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 2,
+    "right_kind": 2,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 1,
+    "right_fields": 1,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-07",
+   "source": "class A<T>{x:T} type Both={a:A<i32>}; fn main()->i32{return 0;}\n",
+   "left": 29,
+   "right": 31,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 2,
+    "right_kind": 0,
+    "left_identity": 0,
+    "right_identity": 1,
+    "left_fields": 1,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 0,
+    "first_equal_right": true,
+    "first_two_equal": false,
+    "argument_equal_right": true
+   }
+  },
+  {
+   "id": "TI-08",
+   "source": "class Outer<U>{v:Inner<U>} class Inner<V>{v:V} type Both={a:Outer<i32>,b:Inner<i32>}; fn main()->i32{return 0;}\n",
+   "left": 60,
+   "right": 73,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 2,
+    "right_kind": 2,
+    "left_identity": 0,
+    "right_identity": 1,
+    "left_fields": 1,
+    "right_fields": 1,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": true,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-09",
+   "source": "type A<T>={x:T};type B={x:i32};type Both={a:A<i32>,b:B}; fn main()->i32{return 0;}\n",
+   "left": 44,
+   "right": 53,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": true,
+    "left_kind": 3,
+    "right_kind": 3,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 1,
+    "right_fields": 1,
+    "left_arguments": 0,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-10",
+   "source": "type A<T>={x:T};type B<T>={x:T};fn f(a:&A<i32>,b:&B<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "left": 40,
+   "right": 50,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": true,
+    "left_kind": 5,
+    "right_kind": 5,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-11",
+   "source": "type A<T>={x:T};fn f(a:&mut A<i32>,b:&A<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "left": 28,
+   "right": 38,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 6,
+    "right_kind": 5,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-12",
+   "source": "fn f(a:&[i32],b:&i32)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "left": 9,
+   "right": 17,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 7,
+    "right_kind": 5,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-13",
+   "source": "type A<T>={x:T};type B<T>={x:T}; fn main()->i32{return 0;}\n",
+   "left": 13,
+   "right": 29,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 1,
+    "right_kind": 1,
+    "left_identity": 0,
+    "right_identity": 1,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 0,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-14",
+   "source": "linear concept X {} linear concept Y {} class Ticket {} type Both={a:Ticket+X+Y,b:Ticket+Y+X}; fn main()->i32{return 0;}\n",
+   "left": 69,
+   "right": 82,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": true,
+    "left_kind": 9,
+    "right_kind": 9,
+    "left_identity": 1,
+    "right_identity": 1,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-15",
+   "source": "linear concept X {} linear concept Y {} class Ticket {} type Both={a:Ticket+X,b:Ticket+Y}; fn main()->i32{return 0;}\n",
+   "left": 69,
+   "right": 80,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 9,
+    "right_kind": 9,
+    "left_identity": 0,
+    "right_identity": 1,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-16",
+   "source": "linear concept X {} class Ticket {} class A<T>{tag:u8} type Both={a:A<Ticket>,b:A<Ticket+X>}; fn main()->i32{return 0;}\n",
+   "left": 68,
+   "right": 80,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 2,
+    "right_kind": 2,
+    "left_identity": 1,
+    "right_identity": 1,
+    "left_fields": 1,
+    "right_fields": 1,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-17",
+   "source": "class Ticket {} type Both={a:Ticket+Missing}; fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 2000,
+   "stage0": {
+    "status": "rejected",
+    "code": "E1002"
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 2,
+     "line": 1,
+     "column": 37
+    }
+   }
+  },
+  {
+   "id": "TI-18",
+   "source": "linear concept X {} class Ticket {} type Both={a:Ticket+X+X}; fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 2000,
+   "stage0": {
+    "status": "rejected",
+    "code": "E2002"
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 1,
+     "line": 1,
+     "column": 58
+    }
+   }
+  },
+  {
+   "id": "TI-19",
+   "source": "type R={x:&R}; fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 2000,
+   "stage0": {
+    "status": "rejected",
+    "code": "E1004"
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 6
+    }
+   }
+  },
+  {
+   "id": "TI-20",
+   "source": "type P0<T>={v:T};type P1<T>={a:P0<T>,b:P0<T>};type P2<T>={a:P1<T>,b:P1<T>};type P3<T>={a:P2<T>,b:P2<T>};type P4<T>={a:P3<T>,b:P3<T>};type P5<T>={a:P4<T>,b:P4<T>};type P6<T>={a:P5<T>,b:P5<T>};type P7<T>={a:P6<T>,b:P6<T>};type P8<T>={a:P7<T>,b:P7<T>};type P9<T>={a:P8<T>,b:P8<T>};type P10<T>={a:P9<T>,b:P9<T>};type P11<T>={a:P10<T>,b:P10<T>};type P12<T>={a:P11<T>,b:P11<T>};type P13<T>={a:P12<T>,b:P12<T>};type P14<T>={a:P13<T>,b:P13<T>};type P15<T>={a:P14<T>,b:P14<T>};type P16<T>={a:P15<T>,b:P15<T>};type P17<T>={a:P16<T>,b:P16<T>};type P18<T>={a:P17<T>,b:P17<T>};type P19<T>={a:P18<T>,b:P18<T>};type P20<T>={a:P19<T>,b:P19<T>};type Both={a:P20<i32>,b:P19<i32>}; fn main()->i32{return 0;}\n",
+   "left": 641,
+   "right": 652,
+   "max_types": 1200,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 3,
+    "right_kind": 3,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 2,
+    "right_fields": 2,
+    "left_arguments": 0,
+    "right_arguments": 0,
+    "first_equal_right": true,
+    "first_two_equal": true,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-21",
+   "source": "type I<T>={v:T};type A<T>={..I<T>};type B<T>={I:I<T>};type Both={a:A<i32>,b:B<i32>}; fn main()->i32{return 0;}\n",
+   "left": 67,
+   "right": 76,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 3,
+    "right_kind": 3,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 1,
+    "right_fields": 1,
+    "left_arguments": 0,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-22",
+   "source": "type A<T:Copy>={x:T};type B<U>={x:A<U>}; fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 2000,
+   "stage0": {
+    "status": "rejected",
+    "code": "E2013"
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 21,
+     "line": 1,
+     "column": 35
+    }
+   }
+  },
+  {
+   "id": "TI-23",
+   "source": "type A<T>=union{x:T,y:u8};type B<T>=union{x:T,y:u8};type Both={a:A<i32>,b:B<i32>}; fn main()->i32{return 0;}\n",
+   "left": 65,
+   "right": 74,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": true,
+    "left_kind": 4,
+    "right_kind": 4,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 2,
+    "right_fields": 2,
+    "left_arguments": 0,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-24",
+   "source": "type A<T>=union{x:T,y:u8};type B<T>={x:T,y:u8};type Both={a:A<i32>,b:B<i32>}; fn main()->i32{return 0;}\n",
+   "left": 60,
+   "right": 69,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 4,
+    "right_kind": 3,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 2,
+    "right_fields": 2,
+    "left_arguments": 0,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-25",
+   "source": "class Ticket {} type A<T>={x:u8};type Both={a:A<i32>,b:A<Ticket>}; fn main()->i32{return 0;}\n",
+   "left": 46,
+   "right": 55,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": true,
+    "left_kind": 3,
+    "right_kind": 3,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 1,
+    "right_fields": 1,
+    "left_arguments": 0,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-26",
+   "source": "linear concept X {} class Ticket {} type A<T>={x:T+X};type Both={a:A<Ticket>}; fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 2000,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 50
+    }
+   }
+  },
+  {
+   "id": "TI-27",
+   "source": "linear concept X {} linear concept Y {} class Ticket {} fn f(a:&Ticket+X,b:&Ticket+Y)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "left": 64,
+   "right": 76,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 5,
+    "right_kind": 5,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-28",
+   "source": "class Box<T>{v:T} type I={x:i32};type J={x:i32};type Both={a:Box<I>,b:Box<J>}; fn main()->i32{return 0;}\n",
+   "left": 61,
+   "right": 70,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": true,
+    "left_kind": 2,
+    "right_kind": 2,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 1,
+    "right_fields": 1,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  }
+ ]
+}
