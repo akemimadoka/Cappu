@@ -449,6 +449,16 @@ pub fn analyze_reference_types(source: text::Source) -> result::Result<Types, Di
         Ok(p) => { return resolve_reference_types(p); },
     };
 }
+// Preserve public clauses for generic inference; execution still requires Contracts.
+pub fn analyze_reference_contracts(source: text::Source) -> result::Result<Types, Diagnostic> {
+    match signature::parse_contract_source(source) {
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(sig) => { match bound::bind(sig) {
+            Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+            Ok(p) => { return resolve_reference_types(p); },
+        }; },
+    };
+}
 pub fn analyze(source: text::Source) -> result::Result<Types, Diagnostic> {
     match bound::analyze(source) {
         Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },

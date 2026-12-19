@@ -968,6 +968,210 @@
      "choices_used": 0
     }
    }
+  },
+  {
+   "id": "GN-43",
+   "source": "fn view<T>(p:&T)->&T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let x=4; let r=view(&x); return *r; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-44",
+   "source": "fn view_mut<T>(p:&mut T)->&mut T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let mut x=4; let r=view_mut(&mut x); *r=8; return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 8,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-45",
+   "source": "fn view<T>(p:&T)->&T ensures borrows { return <- p; } { return p; }\nfn outer<U>(p:&U)->&U ensures borrows { return <- p; } { return view(p); } fn main()->i32 { let x=6; let r=outer(&x); return *r; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 6,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-46",
+   "source": "fn view<T>(p:&T)->&T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let mut x=4; let r=view(&x); x=5; return *r; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 2,
+     "column": 47
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 2,
+     "column": 47
+    }
+   }
+  },
+  {
+   "id": "GN-47",
+   "source": "fn view_mut<T>(p:&mut T)->&mut T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let mut x=4; let r=view_mut(&mut x); let y=x; return *r+y; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 2,
+     "column": 61
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 2,
+     "column": 61
+    }
+   }
+  },
+  {
+   "id": "GN-48",
+   "source": "fn bad<T>(p:&T,q:&T)->&T ensures borrows { return <- p; } { return q; } fn main()->i32 { return 0; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3010",
+     "line": 1,
+     "column": 61
+    },
+    "f0": {
+     "stage": 4,
+     "code": 15,
+     "line": 1,
+     "column": 61
+    }
+   }
+  },
+  {
+   "id": "GN-49",
+   "source": "fn view<T>(p:&T)->&T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let x=4; let a=view(&x); let b=view(a); return *b; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-50",
+   "source": "fn view<T>(p:&T)->&T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let x=4; let a=view(view(&x)); return *a; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-51",
+   "source": "fn view<T>(p:&T)->&T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let x=4; let a:&i32=view::<i32>(&x); return *a; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-52",
+   "source": "fn view<T>(p:&T)->&T ensures borrows { return <- p; } { return p; }\nfn view_mut<T>(p:&mut T)->&mut T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let mut x=4; let r=view_mut(&mut x); let s=view(r); return *s; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-53",
+   "source": "fn view_mut<T>(p:&mut T)->&mut T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let mut x=4; let r=view_mut(&mut x); let s=view_mut(r); *s=9; return x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
   }
  ]
 }
