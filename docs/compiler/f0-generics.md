@@ -86,6 +86,25 @@ C11 借用实参写为 `(引用类型)&(位置)`，去掉借用参数槽时的 c
 
 G1–G4 只做泛型函数。透明 / 名义泛型结构模板随 G5 需要时再加，不在首轮。
 
+## G4 组合验收先验
+
+[combinations.json](../../compiler/fixtures/generics/combinations.json) 的 GC-01–GC-13 固定泛型函数与
+Option、非 Copy / 线性存储交换、共享 / 独占引用返回、嵌套转发和定义期约束的组合。
+预期独立记录返回值、原票身份、核销顺序以及借用冲突、错误来源和重复移动的诊断。
+GC-13 逐字复用 Stage 0 综合示例，结果应为 16，原票核销顺序为 1、0、2。
+
+运行方式如下。
+
+```powershell
+python -m compiler.verify_generic_combinations --cappu build/stage0/release/cappu.exe --output build/generic-combinations
+```
+
+此入口核对 Stage 0 的解释器与实际编译的本机程序，静态反例同时经 check 与 build 拒绝且不产出 C。
+报告固定标明 `f0_generics_verified=false`。目前为独立专项，尚未注册到统一 Full。
+后续 F0 实现须逐项接入这些相同源码与预期，不能把 Stage 0 的通过作为 G4 完成。
+G3 展开修复之后，先补公开摘要和引用结果的定义期检查与调用处实例化，再补 Option 与双向归宿的组合。
+各片继续验证泛型体未使用时也会检查，能力不能因具体实例可丢弃而擦除。
+
 ## 待 Codex 复审的设计问题
 
 1. **私有整值义务的表示。** G2 采用内部能力（见上），请复审是否接受；替代方案是在模型里加“整值义务”叶种类。

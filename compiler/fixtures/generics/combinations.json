@@ -1,0 +1,300 @@
+{
+ "schema": 1,
+ "scope": "stage0-generic-combinations",
+ "cases": [
+  {
+   "id": "GC-01",
+   "name": "option-scalar",
+   "source": "fn relay<T>(v:T)->T { return v; }\nfn wrap<T>(v:T)->Option<T> { return Some(relay(v)); } fn main()->i32 { match wrap(4) { Some(v)=>{return v;}, None=>{return 0;}, }; }\n",
+   "source_sha256": "2fd70430a72bdc5bfc0bd4719f0058f0b1cf1902edd1f3066a5d40aa95919fe7",
+   "bindings": {},
+   "events": [],
+   "expected": {
+    "status": "returned",
+    "value": 4,
+    "issued": [],
+    "consumed": [],
+    "capabilities_consumed": [],
+    "choices_used": 0
+   }
+  },
+  {
+   "id": "GC-02",
+   "name": "option-linear",
+   "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live);\nfn relay<T>(v:T)->T { return v; }\nfn wrap<T>(v:T)->Option<T> { return Some(relay(v)); } fn main()->i32 { let a=issue(); let b=issue(); match wrap(a) { Some(t)=>{release(t);}, None=>{}, }; release(b); return 7; }\n",
+   "source_sha256": "9fdda5dfefc1182eed43f9a707ff1ffb12d119345b5a3bb24334d48f913273d6",
+   "bindings": {
+    "issue": "issue",
+    "release": "consume"
+   },
+   "events": [],
+   "expected": {
+    "status": "returned",
+    "value": 7,
+    "issued": [
+     {
+      "id": 0,
+      "type": "Ticket",
+      "capabilities": [
+       "Live"
+      ]
+     },
+     {
+      "id": 1,
+      "type": "Ticket",
+      "capabilities": [
+       "Live"
+      ]
+     }
+    ],
+    "consumed": [
+     0,
+     1
+    ],
+    "capabilities_consumed": [
+     {
+      "resource": 0,
+      "capability": "Live"
+     },
+     {
+      "resource": 1,
+      "capability": "Live"
+     }
+    ],
+    "choices_used": 0
+   }
+  },
+  {
+   "id": "GC-03",
+   "name": "exchange-scalar",
+   "source": "fn exchange<T>(slot:&mut T,incoming:T)->T ensures ownership { return <- slot; slot <- incoming; } { return replace(slot,incoming); }\nfn main()->i32 { let mut x=3; let old=exchange(&mut x,8); return old*10+x; }\n",
+   "source_sha256": "b1d9ed2ece6e8b59d2d1701dc807348a885d173cbb69f9e4228e72b15bf71032",
+   "bindings": {},
+   "events": [],
+   "expected": {
+    "status": "returned",
+    "value": 38,
+    "issued": [],
+    "consumed": [],
+    "capabilities_consumed": [],
+    "choices_used": 0
+   }
+  },
+  {
+   "id": "GC-04",
+   "name": "exchange-linear",
+   "source": "linear concept Live {} class Ticket {} extern fn issue()->Ticket +Live; extern fn release(t:Ticket ~Live);\nfn exchange<T>(slot:&mut T,incoming:T)->T ensures ownership { return <- slot; slot <- incoming; } { return replace(slot,incoming); }\nfn main()->i32 { let mut x=issue(); let y=issue(); let old=exchange(&mut x,y); release(old); release(x); return 9; }\n",
+   "source_sha256": "0d0e2a5a6ad970962dbfebd53d4016b03e3517c6aa4b466409ec4f1d41bbaaa6",
+   "bindings": {
+    "issue": "issue",
+    "release": "consume"
+   },
+   "events": [],
+   "expected": {
+    "status": "returned",
+    "value": 9,
+    "issued": [
+     {
+      "id": 0,
+      "type": "Ticket",
+      "capabilities": [
+       "Live"
+      ]
+     },
+     {
+      "id": 1,
+      "type": "Ticket",
+      "capabilities": [
+       "Live"
+      ]
+     }
+    ],
+    "consumed": [
+     0,
+     1
+    ],
+    "capabilities_consumed": [
+     {
+      "resource": 0,
+      "capability": "Live"
+     },
+     {
+      "resource": 1,
+      "capability": "Live"
+     }
+    ],
+    "choices_used": 0
+   }
+  },
+  {
+   "id": "GC-05",
+   "name": "shared-return",
+   "source": "fn view<T>(p:&T)->&T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let x=4; let r=view(&x); return *r; }\n",
+   "source_sha256": "58a635dfa6c2e83ae0d93de82659ed67ce8036eb685c3ae8a71039dedc5d6537",
+   "bindings": {},
+   "events": [],
+   "expected": {
+    "status": "returned",
+    "value": 4,
+    "issued": [],
+    "consumed": [],
+    "capabilities_consumed": [],
+    "choices_used": 0
+   }
+  },
+  {
+   "id": "GC-06",
+   "name": "exclusive-return",
+   "source": "fn view_mut<T>(p:&mut T)->&mut T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let mut x=4; let r=view_mut(&mut x); *r=8; return x; }\n",
+   "source_sha256": "727f5e474f2b7a024b328bb9c941f089fd2d3cf3e6aaa293f7bb57f7ebed9f6a",
+   "bindings": {},
+   "events": [],
+   "expected": {
+    "status": "returned",
+    "value": 8,
+    "issued": [],
+    "consumed": [],
+    "capabilities_consumed": [],
+    "choices_used": 0
+   }
+  },
+  {
+   "id": "GC-07",
+   "name": "nested-shared-return",
+   "source": "fn view<T>(p:&T)->&T ensures borrows { return <- p; } { return p; }\nfn outer<U>(p:&U)->&U ensures borrows { return <- p; } { return view(p); } fn main()->i32 { let x=6; let r=outer(&x); return *r; }\n",
+   "source_sha256": "e28a1f3015121353d0c21fdb1cc0dfae4ad24e608778481b3fbef344d8a5133b",
+   "bindings": {},
+   "events": [],
+   "expected": {
+    "status": "returned",
+    "value": 6,
+    "issued": [],
+    "consumed": [],
+    "capabilities_consumed": [],
+    "choices_used": 0
+   }
+  },
+  {
+   "id": "GC-08",
+   "name": "copy-bound-result",
+   "source": "fn relay<T>(v:T)->T { return v; }\nfn duplicate<T:Copy>(x:T)->T { let y=x; return x; } fn main()->i32 { return duplicate(relay(5)); }\n",
+   "source_sha256": "b113ba289dc7d6e42f4017f2bd92efdb5b74ff119c054dfa462b175bf8ecf9e2",
+   "bindings": {},
+   "events": [],
+   "expected": {
+    "status": "returned",
+    "value": 5,
+    "issued": [],
+    "consumed": [],
+    "capabilities_consumed": [],
+    "choices_used": 0
+   }
+  },
+  {
+   "id": "GC-09",
+   "name": "shared-return-conflict",
+   "source": "fn view<T>(p:&T)->&T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let mut x=4; let r=view(&x); x=5; return *r; }\n",
+   "source_sha256": "2b83a9e8ea86d3bc76e01ca9d067ef424e428fda75afe580c14563b2c080acca",
+   "bindings": {},
+   "events": [],
+   "expected": {
+    "status": "rejected",
+    "code": "E3006"
+   }
+  },
+  {
+   "id": "GC-10",
+   "name": "exclusive-return-conflict",
+   "source": "fn view_mut<T>(p:&mut T)->&mut T ensures borrows { return <- p; } { return p; }\nfn main()->i32 { let mut x=4; let r=view_mut(&mut x); let y=x; return *r+y; }\n",
+   "source_sha256": "673ee778c1d344ab929f1762b7a45efc1faa4c9a8b7750ae6dc614f259d465c4",
+   "bindings": {},
+   "events": [],
+   "expected": {
+    "status": "rejected",
+    "code": "E3006"
+   }
+  },
+  {
+   "id": "GC-11",
+   "name": "wrong-return-source",
+   "source": "fn bad<T>(p:&T,q:&T)->&T ensures borrows { return <- p; } { return q; } fn main()->i32 { return 0; }\n",
+   "source_sha256": "9992ce13d63fa58971eaeb7d9026ee02361f2753d7b1b27a01bf444261862468",
+   "bindings": {},
+   "events": [],
+   "expected": {
+    "status": "rejected",
+    "code": "E3010"
+   }
+  },
+  {
+   "id": "GC-12",
+   "name": "unconstrained-duplicate",
+   "source": "fn bad<T>(v:T)->T { let x=v; return v; } fn main()->i32 { return 0; }\n",
+   "source_sha256": "50e4914c36b1bf4393e4e7f321cfc0f68a0299d232055eb34ee7c192ecfcb1e2",
+   "bindings": {},
+   "events": [],
+   "expected": {
+    "status": "rejected",
+    "code": "E3001"
+   }
+  },
+  {
+   "id": "GC-13",
+   "name": "complete-g4-example",
+   "source": "linear concept Live {}\nclass Ticket {}\nextern fn issue() -> Ticket +Live;\nextern fn release(value: Ticket ~Live);\n\ntype Pair = { left: Ticket +Live, right: Ticket +Live };\n\nfn relay<T>(value: T) -> T { return value; }\nfn wrap<T>(value: T) -> Option<T> { return Some(relay(value)); }\nfn discard<T: allow drop>(value: T) {}\nfn read<T: Copy>(value: &T) -> T { return *value; }\nfn exchange<T>(slot: &mut T, incoming: T) -> T\nensures ownership { return <- slot; slot <- incoming; }\n{ return replace(slot, incoming); }\n\nfn main() -> usize {\n    let pair = relay(Pair { left: issue(), right: issue() });\n    match wrap(pair) {\n        Some(pair) => {\n            let mut slot = pair.left;\n            let old = exchange(&mut slot, pair.right);\n            release(slot);\n            release(old);\n            let mut n: usize = 4;\n            let prior = exchange(&mut n, 9);\n            discard(relay(()));\n            release(relay(issue()));\n            return n + read(&prior) + relay::<usize>(3);\n        },\n        None => { return 0; },\n    };\n}\n",
+   "source_sha256": "42d581a9c0ac9f207178468b83fc86f32791111bd992d0c0798f65c5741088d5",
+   "bindings": {
+    "issue": "issue",
+    "release": "consume"
+   },
+   "events": [],
+   "expected": {
+    "status": "returned",
+    "value": 16,
+    "issued": [
+     {
+      "id": 0,
+      "type": "Ticket",
+      "capabilities": [
+       "Live"
+      ]
+     },
+     {
+      "id": 1,
+      "type": "Ticket",
+      "capabilities": [
+       "Live"
+      ]
+     },
+     {
+      "id": 2,
+      "type": "Ticket",
+      "capabilities": [
+       "Live"
+      ]
+     }
+    ],
+    "consumed": [
+     1,
+     0,
+     2
+    ],
+    "capabilities_consumed": [
+     {
+      "resource": 1,
+      "capability": "Live"
+     },
+     {
+      "resource": 0,
+      "capability": "Live"
+     },
+     {
+      "resource": 2,
+      "capability": "Live"
+     }
+    ],
+    "choices_used": 0
+   }
+  }
+ ]
+}
