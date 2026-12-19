@@ -1,0 +1,452 @@
+{
+ "schema": 1,
+ "scope": "f0-type-properties",
+ "cases": [
+  {
+   "id": "TP-01",
+   "source": "type Cell<T>={v:T}; fn main()->i32{return 0;}\n",
+   "probe": 16,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": false,
+     "requirements": [
+      {
+       "parameter": 0,
+       "copyable": true
+      }
+     ]
+    },
+    "discardable": {
+     "possible": true,
+     "holds": false,
+     "requirements": [
+      {
+       "parameter": 0,
+       "copyable": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "TP-02",
+   "source": "type Cell<T:Copy>={v:T}; fn main()->i32{return 0;}\n",
+   "probe": 21,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": true,
+     "requirements": [
+      {
+       "parameter": 0,
+       "copyable": true
+      }
+     ]
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": [
+      {
+       "parameter": 0,
+       "copyable": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "TP-03",
+   "source": "type Cell<T>={v:T}; type Actual={x:Cell<i32>}; fn main()->i32{return 0;}\n",
+   "probe": 35,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-04",
+   "source": "linear concept Live {} class Ticket {} type Cell<T>={v:T}; type Actual={x:Cell<Ticket+Live>}; fn main()->i32{return 0;}\n",
+   "probe": 74,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-05",
+   "source": "class Holder<T>{value:T} type Actual={x:Holder<i32>}; fn main()->i32{return 0;}\n",
+   "probe": 40,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-06",
+   "source": "class Holder<T:Copy>{pub copy,value:T} type Actual={x:Holder<i32>}; fn main()->i32{return 0;}\n",
+   "probe": 54,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-07",
+   "source": "class Holder<T>{pub copy,value:T} fn main()->i32{return 0;}\n",
+   "probe": 0,
+   "stage0": {
+    "status": "rejected",
+    "code": "E2017"
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 11,
+     "line": 1,
+     "column": 21
+    }
+   }
+  },
+  {
+   "id": "TP-08",
+   "source": "type Cell<T:Copy>={v:T}; type Outer<U>={x:Cell<U>}; fn main()->i32{return 0;}\n",
+   "probe": 0,
+   "stage0": {
+    "status": "rejected",
+    "code": "E2013"
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 21,
+     "line": 1,
+     "column": 43
+    }
+   }
+  },
+  {
+   "id": "TP-09",
+   "source": "type Cell<T:Copy>={v:T}; type Outer<U:Copy>={x:Cell<U>}; type Actual={x:Outer<i32>}; fn main()->i32{return 0;}\n",
+   "probe": 72,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-10",
+   "source": "class Affine{value:i32} type DropCell<T:allow drop>={v:T}; type Actual={x:DropCell<Affine>}; fn main()->i32{return 0;}\n",
+   "probe": 74,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-11",
+   "source": "class Holder<T>{drop(&mut self){} value:T} fn main()->i32{return 0;}\n",
+   "probe": 0,
+   "stage0": {
+    "status": "rejected",
+    "code": "E2014"
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 11,
+     "line": 1,
+     "column": 17
+    }
+   }
+  },
+  {
+   "id": "TP-12",
+   "source": "class Holder<T:allow drop>{drop(&mut self){} value:T} type Actual={x:Holder<i32>}; fn main()->i32{return 0;}\n",
+   "probe": 69,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-13",
+   "source": "type Choice<T>=union{a:T,b:bool}; type Actual={x:Choice<i32>}; fn main()->i32{return 0;}\n",
+   "probe": 49,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-14",
+   "source": "fn f(p:&mut i32){} fn main()->i32{return 0;}\n",
+   "probe": 12,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-15",
+   "source": "type P0<T>={a:T,b:T};\ntype P1<T>={a:P0<T>,b:P0<T>};\ntype P2<T>={a:P1<T>,b:P1<T>};\ntype P3<T>={a:P2<T>,b:P2<T>};\ntype P4<T>={a:P3<T>,b:P3<T>};\ntype P5<T>={a:P4<T>,b:P4<T>};\ntype P6<T>={a:P5<T>,b:P5<T>};\ntype P7<T>={a:P6<T>,b:P6<T>};\ntype P8<T>={a:P7<T>,b:P7<T>};\ntype P9<T>={a:P8<T>,b:P8<T>};\ntype P10<T>={a:P9<T>,b:P9<T>};\ntype P11<T>={a:P10<T>,b:P10<T>};\ntype P12<T>={a:P11<T>,b:P11<T>};\ntype P13<T>={a:P12<T>,b:P12<T>};\ntype P14<T>={a:P13<T>,b:P13<T>};\ntype P15<T>={a:P14<T>,b:P14<T>};\ntype P16<T>={a:P15<T>,b:P15<T>};\ntype P17<T>={a:P16<T>,b:P16<T>};\ntype P18<T>={a:P17<T>,b:P17<T>};\ntype P19<T>={a:P18<T>,b:P18<T>};\ntype P20<T>={a:P19<T>,b:P19<T>};\ntype Actual={x:P20<i32>}; fn main()->i32{return 0;}\n",
+   "probe": 668,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-16",
+   "source": "type R={x:R}; fn main()->i32{return 0;}\n",
+   "probe": 0,
+   "stage0": {
+    "status": "rejected",
+    "code": "E1004"
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 10,
+     "line": 1,
+     "column": 6
+    }
+   }
+  },
+  {
+   "id": "TP-17",
+   "source": "type Mix<A,B>={a:B,b:A,c:A}; type Outer<X:Copy,Y:allow drop>={v:Mix<Y,X>}; fn main()->i32{return 0;}\n",
+   "probe": 64,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": false,
+     "requirements": [
+      {
+       "parameter": 2,
+       "copyable": true
+      },
+      {
+       "parameter": 3,
+       "copyable": true
+      }
+     ]
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": [
+      {
+       "parameter": 2,
+       "copyable": false
+      },
+      {
+       "parameter": 3,
+       "copyable": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "TP-18",
+   "source": "type Cell<T>={v:T}; type Other<T:Copy>={v:Cell<T>}; fn main()->i32{return 0;}\n",
+   "probe": 42,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": true,
+     "requirements": [
+      {
+       "parameter": 1,
+       "copyable": true
+      }
+     ]
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": [
+      {
+       "parameter": 1,
+       "copyable": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "TP-19",
+   "source": "type Cell<T>={v:T}; type Repeat<U>={v:Cell<Cell<U>>}; fn main()->i32{return 0;}\n",
+   "probe": 38,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": false,
+     "requirements": [
+      {
+       "parameter": 1,
+       "copyable": true
+      }
+     ]
+    },
+    "discardable": {
+     "possible": true,
+     "holds": false,
+     "requirements": [
+      {
+       "parameter": 1,
+       "copyable": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "TP-20",
+   "source": "type Cell<T>={v:T}; fn observe(x:&Cell<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "probe": 34,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  }
+ ]
+}

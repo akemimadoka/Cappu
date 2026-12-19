@@ -1,0 +1,205 @@
+// G5: Copy/drop requirements of type syntax. No instance identity, layout,
+// lifetime permission, constructor check or executable Checked is produced.
+import root::type_names as names;
+import root::parser as parser;
+import root::source as text;
+import std::result as result;
+
+pub type Requirement={parameter:usize,copyable:bool};
+pub type Formula={possible:bool,requirements:parser::Range};
+type Pair={copyable:Formula,discardable:Formula};
+class Data { requirements:Vec<Requirement>,nodes:Vec<Pair>,ready:Vec<bool>,declarations:Vec<Pair>,decl_ready:Vec<bool> }
+pub class Properties { priv names:names::Names,priv data:Data }
+pub type Diagnostic={phase:u8,code:u8,position:text::Position};
+fn blank()->parser::Range{return parser::Range{start:0,count:0};}
+fn yes()->Formula{return Formula{possible:true,requirements:blank()};}
+fn no()->Formula{return Formula{possible:false,requirements:blank()};}
+fn error(p:&names::Names,code:u8,at:usize)->Diagnostic{return Diagnostic{phase:4,code:code,position:names::position(p,at)};}
+fn push<T:allow drop>(v:&mut Vec<T>,x:T)->bool{match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},};}
+fn variable(d:&mut Data,id:usize,copyable:bool)->Option<Formula>{
+    let start=vec_len(&d.requirements);
+    if !push(&mut d.requirements,Requirement{parameter:id,copyable:copyable}){return None;}
+    return Some(Formula{possible:true,requirements:parser::Range{start:start,count:1}});
+}
+fn conjoin(d:&mut Data,a:Formula,b:Formula)->Option<Formula>{
+    if !a.possible || !b.possible{return Some(no());}
+    let mut list=vec_new::<Requirement>();let mut k=0usize;
+    while k<2{
+        let mut range=a.requirements;if k==1{range=b.requirements;}
+        let mut i=0usize;
+        while i<range.count{
+            let r=vec_get_copy(&d.requirements,range.start+i);let mut j=0usize;let mut found=false;
+            while j<vec_len(&list){
+                let old=vec_get_copy(&list,j);
+                if old.parameter==r.parameter{found=true;if r.copyable && !old.copyable{vec_set_copy(&mut list,j,r);}}
+                j=j+1;
+            }
+            if !found && !push(&mut list,r){return None;}i=i+1;
+        }
+        k=k+1;
+    }
+    let mut i=0usize;
+    while i<vec_len(&list){
+        let mut j=i+1;
+        while j<vec_len(&list){
+            let a=vec_get_copy(&list,i);let b=vec_get_copy(&list,j);
+            if b.parameter<a.parameter{vec_set_copy(&mut list,i,b);vec_set_copy(&mut list,j,a);}j=j+1;
+        }i=i+1;
+    }
+    let start=vec_len(&d.requirements);i=0;
+    while i<vec_len(&list){if !push(&mut d.requirements,vec_get_copy(&list,i)){return None;}i=i+1;}
+    return Some(Formula{possible:true,requirements:parser::Range{start:start,count:vec_len(&list)}});
+}
+fn satisfied(p:&names::Names,d:&Data,f:Formula)->bool{
+    if !f.possible{return false;}
+    let mut i=0usize;
+    while i<f.requirements.count{
+        let r=vec_get_copy(&d.requirements,f.requirements.start+i);let bound=names::type_parameter(p,r.parameter).bound;
+        if r.copyable{if bound!=1{return false;}}else{if bound!=1 && bound!=2{return false;}}
+        i=i+1;
+    }
+    return true;
+}
+fn applicable(p:&names::Names,d:&Data,parameters:parser::Range,args:parser::Range,f:Formula)->bool{
+    if !f.possible{return true;}
+    let mut i=0usize;
+    while i<f.requirements.count{
+        let r=vec_get_copy(&d.requirements,f.requirements.start+i);
+        if r.parameter<parameters.start || r.parameter>=parameters.start+parameters.count{return false;}
+        let node=names::argument(p,args.start+r.parameter-parameters.start);
+        if !vec_get_copy(&d.ready,node){return false;}i=i+1;
+    }
+    return true;
+}
+fn substitute(p:&names::Names,d:&mut Data,parameters:parser::Range,args:parser::Range,f:Formula)->Option<Formula>{
+    if !f.possible{return Some(no());}
+    let mut out=yes();let mut i=0usize;
+    while i<f.requirements.count{
+        let r=vec_get_copy(&d.requirements,f.requirements.start+i);
+        let node=names::argument(p,args.start+r.parameter-parameters.start);
+        let pair=vec_get_copy(&d.nodes,node);let mut part=pair.discardable;if r.copyable{part=pair.copyable;}
+        match conjoin(&mut *d,out,part){None=>{return None;},Some(value)=>{out=value;},};
+        i=i+1;
+    }
+    return Some(out);
+}
+fn node(p:&names::Names,d:&mut Data,i:usize)->result::Result<Option<Pair>,Diagnostic>{
+    let syntax=names::syntax(p,i);let h=names::binding(p,i);
+    if syntax.mode!=0{
+        let mut copyable=yes();if syntax.mode==5{copyable=no();}
+        return result::ok(Some(Pair{copyable:copyable,discardable:yes()}));
+    }
+    // The current parser admits linear capability modifiers only. Keeping
+    // them non-copyable/non-droppable cannot discharge their obligations.
+    if names::modified(p,i){return result::ok(Some(Pair{copyable:no(),discardable:no()}));}
+    if h.kind==0{return result::ok(Some(Pair{copyable:yes(),discardable:yes()}));}
+    if h.kind==1{
+        match variable(&mut *d,h.identity,true){
+            None=>{return result::err(error(p,7,syntax.name.start));},
+            Some(copyable)=>{match variable(&mut *d,h.identity,false){
+                None=>{return result::err(error(p,7,syntax.name.start));},
+                Some(discardable)=>{return result::ok(Some(Pair{copyable:copyable,discardable:discardable}));},
+            };},
+        };
+    }
+    if !vec_get_copy(&d.decl_ready,h.identity){return result::ok(None);}
+    let decl=names::declaration(p,h.identity);let pair=vec_get_copy(&d.declarations,h.identity);
+    if !applicable(p,&*d,decl.type_parameters,syntax.arguments,pair.copyable) || !applicable(p,&*d,decl.type_parameters,syntax.arguments,pair.discardable){return result::ok(None);}
+    match substitute(p,&mut *d,decl.type_parameters,syntax.arguments,pair.copyable){
+        None=>{return result::err(error(p,7,syntax.name.start));},
+        Some(copyable)=>{match substitute(p,&mut *d,decl.type_parameters,syntax.arguments,pair.discardable){
+            None=>{return result::err(error(p,7,syntax.name.start));},
+            Some(discardable)=>{return result::ok(Some(Pair{copyable:copyable,discardable:discardable}));},
+        };},
+    };
+}
+fn declaration(p:&names::Names,d:&mut Data,i:usize)->result::Result<Option<Pair>,Diagnostic>{
+    let decl=names::declaration(p,i);let mut j=0usize;
+    while j<decl.fields.count{
+        match names::field_syntax(p,decl.fields.start+j){
+            None=>{return result::err(error(p,9,decl.name.start));},
+            Some(n)=>{if !vec_get_copy(&d.ready,n){return result::ok(None);}},
+        };j=j+1;
+    }
+    let mut copyable=yes();let mut discardable=yes();j=0;
+    while j<decl.fields.count{
+        match names::field_syntax(p,decl.fields.start+j){
+            None=>{return result::err(error(p,9,decl.name.start));},
+            Some(n)=>{
+                let pair=vec_get_copy(&d.nodes,n);
+                match conjoin(&mut *d,copyable,pair.copyable){None=>{return result::err(error(p,7,decl.name.start));},Some(f)=>{copyable=f;},};
+                match conjoin(&mut *d,discardable,pair.discardable){None=>{return result::err(error(p,7,decl.name.start));},Some(f)=>{discardable=f;},};
+            },
+        };j=j+1;
+    }
+    if decl.kind==2{
+        match decl.copy{
+            None=>{copyable=no();},
+            Some(keyword)=>{
+                if !satisfied(p,&*d,copyable){return result::err(error(p,11,keyword.start));}
+                match names::destructor(p,i){Some(_)=>{return result::err(error(p,11,keyword.start));},None=>{},};
+                copyable=yes();
+            },
+        };
+        match names::destructor(p,i){
+            Some(keyword)=>{if !satisfied(p,&*d,discardable){return result::err(error(p,11,keyword.start));}},
+            None=>{},
+        };
+    }
+    return result::ok(Some(Pair{copyable:copyable,discardable:discardable}));
+}
+fn build(p:&names::Names)->result::Result<Data,Diagnostic>{
+    let mut d=Data{requirements:vec_new(),nodes:vec_new(),ready:vec_new(),declarations:vec_new(),decl_ready:vec_new()};
+    let mut i=0usize;let empty=Pair{copyable:yes(),discardable:yes()};
+    while i<names::count(p){if !push(&mut d.nodes,empty) || !push(&mut d.ready,false){return result::err(error(p,7,0));}i=i+1;}
+    i=0;
+    while i<names::declaration_count(p){if !push(&mut d.declarations,empty) || !push(&mut d.decl_ready,false){return result::err(error(p,7,0));}i=i+1;}
+    let mut remaining=names::count(p)+names::declaration_count(p);
+    while remaining!=0{
+        let before=remaining;i=0;
+        while i<names::count(p){
+            if !vec_get_copy(&d.ready,i){match node(p,&mut d,i){
+                Err(e)=>{return result::err(e);},
+                Ok(value)=>{match value{None=>{},Some(pair)=>{vec_set_copy(&mut d.nodes,i,pair);vec_set_copy(&mut d.ready,i,true);remaining=remaining-1;},};},
+            };}i=i+1;
+        }
+        i=0;
+        while i<names::declaration_count(p){
+            if !vec_get_copy(&d.decl_ready,i){match declaration(p,&mut d,i){
+                Err(e)=>{return result::err(e);},
+                Ok(value)=>{match value{None=>{},Some(pair)=>{vec_set_copy(&mut d.declarations,i,pair);vec_set_copy(&mut d.decl_ready,i,true);remaining=remaining-1;},};},
+            };}i=i+1;
+        }
+        if before==remaining{
+            i=0;while i<names::declaration_count(p){if !vec_get_copy(&d.decl_ready,i){return result::err(error(p,10,names::declaration(p,i).name.start));}i=i+1;}
+            return result::err(error(p,10,0));
+        }
+    }
+    i=0;
+    while i<names::count(p){
+        let h=names::binding(p,i);let syntax=names::syntax(p,i);
+        if h.kind==2{
+            let range=names::declaration(p,h.identity).type_parameters;let mut j=0usize;
+            while j<range.count{
+                let bound=names::type_parameter(p,range.start+j).bound;
+                if bound!=0{
+                    let n=names::argument(p,syntax.arguments.start+j);let pair=vec_get_copy(&d.nodes,n);
+                    let mut f=pair.discardable;if bound==1{f=pair.copyable;}
+                    if !satisfied(p,&d,f){return result::err(error(p,21,syntax.name.start));}
+                }j=j+1;
+            }
+        }i=i+1;
+    }
+    return result::ok(d);
+}
+pub fn analyze(source:text::Source)->result::Result<Properties,Diagnostic>{
+    match names::resolve(source){
+        Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},
+        Ok(p)=>{match build(&p){Err(e)=>{return result::err(e);},Ok(data)=>{return result::ok(Properties{names:p,data:data});},};},
+    };
+}
+pub fn count(p:&Properties)->usize{return names::count(&p.names);}
+pub fn syntax(p:&Properties,i:usize)->parser::TypeSyntax{return names::syntax(&p.names,i);}
+pub fn formula(p:&Properties,i:usize,copyable:bool)->Formula{let pair=vec_get_copy(&p.data.nodes,i);if copyable{return pair.copyable;}return pair.discardable;}
+pub fn requirement(p:&Properties,i:usize)->Requirement{return vec_get_copy(&p.data.requirements,i);}
+pub fn holds(p:&Properties,i:usize,copyable:bool)->bool{return satisfied(&p.names,&p.data,formula(p,i,copyable));}
