@@ -53,7 +53,21 @@
     "line": 1,
     "column": 27
    },
-   "resource": null
+   "resource": null,
+   "templates": [
+    {
+     "name": 5,
+     "parameters": {
+      "start": 0,
+      "count": 0
+     },
+     "fields": [
+      {
+       "None": true
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "G1-05",
@@ -159,6 +173,193 @@
     "line": 1,
     "column": 14
    }
+  },
+  {
+   "id": "G1-12",
+   "source": "type Cell<T> = { value:T }; fn main()->i32 {return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 6
+   },
+   "templates": [
+    {
+     "name": 5,
+     "parameters": {
+      "start": 0,
+      "count": 1
+     },
+     "fields": [
+      {
+       "Some": 0
+      }
+     ]
+    }
+   ],
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 6
+   }
+  },
+  {
+   "id": "G1-13",
+   "source": "class Holder<T: allow drop> { priv value:T } fn main()->i32 {return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 7
+   },
+   "templates": [
+    {
+     "name": 6,
+     "parameters": {
+      "start": 0,
+      "count": 1
+     },
+     "fields": [
+      {
+       "Some": 0
+      }
+     ]
+    }
+   ],
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 7
+   }
+  },
+  {
+   "id": "G1-14",
+   "source": "type Choice<T: Copy> = union { value:T, empty:bool }; fn main()->i32 {return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 6
+   },
+   "templates": [
+    {
+     "name": 5,
+     "parameters": {
+      "start": 0,
+      "count": 1
+     },
+     "fields": [
+      {
+       "Some": 0
+      },
+      {
+       "None": true
+      }
+     ]
+    }
+   ],
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 6
+   }
+  },
+  {
+   "id": "G1-15",
+   "source": "fn relay<T>(v:T)->T {return v;} type Cell<T,U: Copy> = { a:T,b:U }; type Plain = { n:bool }; fn main()->i32 {return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 38
+   },
+   "templates": [
+    {
+     "name": 37,
+     "parameters": {
+      "start": 1,
+      "count": 2
+     },
+     "fields": [
+      {
+       "Some": 1
+      },
+      {
+       "Some": 2
+      }
+     ]
+    },
+    {
+     "name": 73,
+     "parameters": {
+      "start": 3,
+      "count": 0
+     },
+     "fields": [
+      {
+       "None": true
+      }
+     ]
+    }
+   ],
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 38
+   }
+  },
+  {
+   "id": "G1-16",
+   "source": "type Bad<T,T> = { value:T }; fn main()->i32 {return 0;}\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E1001",
+    "line": 1,
+    "column": 12
+   },
+   "f0": {
+    "code": 1,
+    "line": 1,
+    "column": 12
+   },
+   "templates": [
+    {
+     "name": 5,
+     "parameters": {
+      "start": 0,
+      "count": 2
+     },
+     "fields": [
+      {
+       "Some": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "G1-17",
+   "source": "type Bad<> = { value:i32 }; fn main()->i32 {return 0;}\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E0001",
+    "line": 1,
+    "column": 10
+   },
+   "f0": {
+    "code": 3,
+    "line": 1,
+    "column": 10
+   },
+   "templates": []
   }
  ]
 }

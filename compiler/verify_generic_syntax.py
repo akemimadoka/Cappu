@@ -11,7 +11,7 @@ from compiler.verify_query_batch import vm_queries
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/generics/syntax.json'
-IDS = [f'G1-{i:02d}' for i in range(1, 12)]
+IDS = [f'G1-{i:02d}' for i in range(1, 18)]
 # Stage 0 exits 2 for an unsupported feature and 1 for every other rejection.
 EXIT = {'E0002': 2}
 
@@ -42,14 +42,44 @@ def fixtures():
 
 
 def driver():
-    return ('import compiler::types as types;import compiler::resource_types as rt;import compiler::source as text;'
-            'type Output={plain:Option<types::Diagnostic>,resource:Option<rt::Diagnostic>};'
-            'fn main()->Output{let mut b=vec_new::<u8>();let mut o=Output{plain:None,resource:None};'
-            'if io_read_input(&mut b)!=0{return o;}let mut c=vec_new::<u8>();let mut i=0usize;'
-            'while i<vec_len(&b){match vec_try_push(&mut c,vec_get_copy(&b,i)){None=>{},Some(_)=>{return o;},};i=i+1;}'
-            'match text::from_bytes(b){Err(_)=>{},Ok(s)=>{match types::analyze(s,64){Err(e)=>{o.plain=Some(e);},Ok(_)=>{},};},};'
-            'match text::from_bytes(c){Err(_)=>{},Ok(s)=>{match rt::analyze(s){Err(e)=>{o.resource=Some(e);},Ok(_)=>{},};},};'
-            'return o;}')
+    return """import compiler::types as types;
+import compiler::resource_types as rt;
+import compiler::parser as parser;
+import compiler::source as text;
+type Template={name:usize,parameters:parser::Range,field_count:usize,first:Option<usize>,second:Option<usize>,third:Option<usize>,fourth:Option<usize>};
+type Templates={count:usize,overflow:bool,first:Template,second:Template,third:Template,fourth:Template};
+fn blank()->Template{return Template{name:0,parameters:parser::Range{start:0,count:0},field_count:0,first:None,second:None,third:None,fourth:None};}
+type Output={plain:Option<types::Diagnostic>,resource:Option<rt::Diagnostic>,templates:Templates};
+fn main()->Output{
+    let mut b=vec_new::<u8>();let mut c=vec_new::<u8>();let mut d=vec_new::<u8>();
+    let mut o=Output{plain:None,resource:None,templates:Templates{count:0,overflow:false,first:blank(),second:blank(),third:blank(),fourth:blank()}};
+    if io_read_input(&mut b)!=0{return o;}
+    let mut i=0usize;
+    while i<vec_len(&b){
+        match vec_try_push(&mut c,vec_get_copy(&b,i)){None=>{},Some(_)=>{return o;},};
+        match vec_try_push(&mut d,vec_get_copy(&b,i)){None=>{},Some(_)=>{return o;},};i=i+1;
+    }
+    match text::from_bytes(b){Err(_)=>{},Ok(s)=>{match types::analyze(s,64){Err(e)=>{o.plain=Some(e);},Ok(_)=>{},};},};
+    match text::from_bytes(c){Err(_)=>{},Ok(s)=>{match rt::analyze(s){Err(e)=>{o.resource=Some(e);},Ok(_)=>{},};},};
+    match text::from_bytes(d){Err(_)=>{},Ok(s)=>{match parser::parse(&s){
+        Err(_)=>{},Ok(ast)=>{
+            i=0;
+            while i<parser::aggregate_count(&ast){
+                let a=parser::aggregate(&ast,i);
+                let mut t=blank();t.name=a.name.start;t.parameters=a.type_parameters;t.field_count=a.fields.count;
+                let mut j=0usize;
+                while j<a.fields.count{
+                    let f=parser::field(&ast,a.fields.start+j);
+                    let owner=parser::type_parameter_at(&s,&ast,f.type_name);
+                    if j==0{t.first=owner;}else if j==1{t.second=owner;}else if j==2{t.third=owner;}else if j==3{t.fourth=owner;}else{o.templates.overflow=true;return o;}
+                    j=j+1;
+                }
+                if i==0{o.templates.first=t;}else if i==1{o.templates.second=t;}else if i==2{o.templates.third=t;}else if i==3{o.templates.fourth=t;}else{o.templates.overflow=true;return o;}i=i+1;o.templates.count=i;
+            }
+        },
+    };},};
+    return o;
+}"""
 
 
 def position_of(source, e):
@@ -57,6 +87,19 @@ def position_of(source, e):
     for _ in range(e['line'] - 1):
         start = source.index(b'\n', start) + 1
     return dict(byte_offset=start + e['column'] - 1, line=e['line'], column=e['column'])
+
+
+def template_output(case):
+    names = ('first', 'second', 'third', 'fourth')
+    rows = case.get('templates', [])
+    require(len(rows) <= 4, 'template observer capacity exceeded')
+    value = dict(count=len(rows), overflow=False)
+    for i, name in enumerate(names):
+        row = rows[i] if i < len(rows) else dict(name=0, parameters=dict(start=0, count=0), fields=[])
+        require(len(row['fields']) <= 4, 'field observer capacity exceeded')
+        value[name] = dict(name=row['name'], parameters=row['parameters'], field_count=len(row['fields']),
+                           **{n: row['fields'][j] if j < len(row['fields']) else {'None': True} for j, n in enumerate(names)})
+    return value
 
 
 def check(case, output):
@@ -67,7 +110,7 @@ def check(case, output):
         if e is None:
             return {'None': True}
         return {'Some': dict(phase=0 if e['code'] == 3 else phase, code=e['code'], position=position_of(source, e))}
-    value = dict(plain=diagnostic(1, f), resource=diagnostic(2, case.get('resource', f)))
+    value = dict(plain=diagnostic(1, f), resource=diagnostic(2, case.get('resource', f)), templates=template_output(case))
     require(protocol.exact(protocol.decode(output), protocol.returned(value)), f"{case['id']}: wrong F0 generic diagnostic")
 
 
