@@ -17,7 +17,7 @@ class GenericSyntax(unittest.TestCase):
             if e is None:
                 return {'None': True}
             return {'Some': dict(phase=0 if e['code'] == 3 else phase, code=e['code'], position=v.position_of(source, e))}
-        return v.protocol.returned(dict(plain=row(1, case['f0']), resource=row(2, case.get('resource', case['f0'])), templates=v.template_output(case)))
+        return v.protocol.returned(dict(applications=v.application_output(case), plain=row(1, case['f0']), resource=row(2, case.get('resource', case['f0'])), templates=v.template_output(case)))
 
     def test_diagnostics(self):
         for case in v.fixtures():
@@ -53,6 +53,14 @@ class GenericSyntax(unittest.TestCase):
         bad['value']['templates']['first']['first'] = {'Some': 0}
         with self.assertRaises(ValueError):
             v.check(case, json.dumps(bad))
+
+    def test_application_edges_and_ranges_are_checked(self):
+        case = next(c for c in v.fixtures() if c.get('applications'))
+        for field in ('name', 'start', 'end', 'mode', 'count', 'first', 'first_mode'):
+            raw = copy.deepcopy(self.raw(case))
+            raw['value']['applications']['first'][field] += 1
+            with self.assertRaises(ValueError):
+                v.check(case, json.dumps(raw))
 
     def test_fixture_shape(self):
         cases = v.fixtures()

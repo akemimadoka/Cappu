@@ -11,7 +11,7 @@ from compiler.verify_query_batch import vm_queries
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/generics/syntax.json'
-IDS = [f'G1-{i:02d}' for i in range(1, 18)]
+IDS = [f'G1-{i:02d}' for i in range(1, 28)]
 # Stage 0 exits 2 for an unsupported feature and 1 for every other rejection.
 EXIT = {'E0002': 2}
 
@@ -49,10 +49,13 @@ import compiler::source as text;
 type Template={name:usize,parameters:parser::Range,field_count:usize,first:Option<usize>,second:Option<usize>,third:Option<usize>,fourth:Option<usize>};
 type Templates={count:usize,overflow:bool,first:Template,second:Template,third:Template,fourth:Template};
 fn blank()->Template{return Template{name:0,parameters:parser::Range{start:0,count:0},field_count:0,first:None,second:None,third:None,fourth:None};}
-type Output={plain:Option<types::Diagnostic>,resource:Option<rt::Diagnostic>,templates:Templates};
+type Applied={name:usize,start:usize,end:usize,mode:u8,slice:bool,count:usize,first:usize,first_mode:u8,second:usize,second_mode:u8};
+type Applications={count:usize,overflow:bool,first:Applied,second:Applied,third:Applied,fourth:Applied};
+fn empty_app()->Applied{return Applied{name:0,start:0,end:0,mode:0,slice:false,count:0,first:0,first_mode:0,second:0,second_mode:0};}
+type Output={applications:Applications,plain:Option<types::Diagnostic>,resource:Option<rt::Diagnostic>,templates:Templates};
 fn main()->Output{
     let mut b=vec_new::<u8>();let mut c=vec_new::<u8>();let mut d=vec_new::<u8>();
-    let mut o=Output{plain:None,resource:None,templates:Templates{count:0,overflow:false,first:blank(),second:blank(),third:blank(),fourth:blank()}};
+    let mut o=Output{applications:Applications{count:0,overflow:false,first:empty_app(),second:empty_app(),third:empty_app(),fourth:empty_app()},plain:None,resource:None,templates:Templates{count:0,overflow:false,first:blank(),second:blank(),third:blank(),fourth:blank()}};
     if io_read_input(&mut b)!=0{return o;}
     let mut i=0usize;
     while i<vec_len(&b){
@@ -75,6 +78,25 @@ fn main()->Output{
                     j=j+1;
                 }
                 if i==0{o.templates.first=t;}else if i==1{o.templates.second=t;}else if i==2{o.templates.third=t;}else if i==3{o.templates.fourth=t;}else{o.templates.overflow=true;return o;}i=i+1;o.templates.count=i;
+            }
+            i=0;
+            while i<parser::type_syntax_count(&ast){
+                let ty=parser::type_syntax(&ast,i);
+                if ty.arguments.count!=0{
+                    let mut a=empty_app();a.name=ty.name.start;a.start=ty.start;a.end=ty.end;a.mode=ty.mode;a.slice=ty.slice;a.count=ty.arguments.count;
+                    let mut j=0usize;
+                    while j<ty.arguments.count{
+                        let child=parser::type_syntax(&ast,parser::type_syntax_argument(&ast,ty.arguments.start+j));
+                        if j==0{a.first=child.name.start;a.first_mode=child.mode;}
+                        else if j==1{a.second=child.name.start;a.second_mode=child.mode;}
+                        else{o.applications.overflow=true;return o;}
+                        j=j+1;
+                    }
+                    let k=o.applications.count;
+                    if k==0{o.applications.first=a;}else if k==1{o.applications.second=a;}else if k==2{o.applications.third=a;}else if k==3{o.applications.fourth=a;}else{o.applications.overflow=true;return o;}
+                    o.applications.count=k+1;
+                }
+                i=i+1;
             }
         },
     };},};
@@ -102,6 +124,15 @@ def template_output(case):
     return value
 
 
+def application_output(case):
+    names = ('first', 'second', 'third', 'fourth')
+    rows = case.get('applications', [])
+    require(len(rows) <= 4, 'application observer capacity exceeded')
+    blank = dict(name=0, start=0, end=0, mode=0, slice=False, count=0, first=0, first_mode=0, second=0, second_mode=0)
+    return dict(count=len(rows), overflow=case.get('application_overflow', False),
+                **{name: rows[i] if i < len(rows) else blank for i, name in enumerate(names)})
+
+
 def check(case, output):
     f = case['f0']
     source = case['source'].encode()
@@ -110,7 +141,7 @@ def check(case, output):
         if e is None:
             return {'None': True}
         return {'Some': dict(phase=0 if e['code'] == 3 else phase, code=e['code'], position=position_of(source, e))}
-    value = dict(plain=diagnostic(1, f), resource=diagnostic(2, case.get('resource', f)), templates=template_output(case))
+    value = dict(applications=application_output(case), plain=diagnostic(1, f), resource=diagnostic(2, case.get('resource', f)), templates=template_output(case))
     require(protocol.exact(protocol.decode(output), protocol.returned(value)), f"{case['id']}: wrong F0 generic diagnostic")
 
 

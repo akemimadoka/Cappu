@@ -360,6 +360,322 @@
     "column": 10
    },
    "templates": []
+  },
+  {
+   "id": "G1-18",
+   "source": "fn f(v: Vec<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 9
+   },
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 9
+   },
+   "applications": [
+    {
+     "name": 8,
+     "start": 8,
+     "end": 16,
+     "mode": 0,
+     "slice": false,
+     "count": 1,
+     "first": 12,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    }
+   ],
+   "application_overflow": false
+  },
+  {
+   "id": "G1-19",
+   "source": "fn f(v: Option<Vec<u8>>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 16
+   },
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 16
+   },
+   "applications": [
+    {
+     "name": 15,
+     "start": 15,
+     "end": 22,
+     "mode": 0,
+     "slice": false,
+     "count": 1,
+     "first": 19,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    },
+    {
+     "name": 8,
+     "start": 8,
+     "end": 23,
+     "mode": 0,
+     "slice": false,
+     "count": 1,
+     "first": 15,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    }
+   ],
+   "application_overflow": false
+  },
+  {
+   "id": "G1-20",
+   "source": "fn f(v: &mut Vec<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 14
+   },
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 14
+   },
+   "applications": [
+    {
+     "name": 13,
+     "start": 8,
+     "end": 21,
+     "mode": 5,
+     "slice": false,
+     "count": 1,
+     "first": 17,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    }
+   ],
+   "application_overflow": false
+  },
+  {
+   "id": "G1-21",
+   "source": "fn f(v: &[Vec<u8>])->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 11
+   },
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 11
+   },
+   "applications": [
+    {
+     "name": 10,
+     "start": 8,
+     "end": 18,
+     "mode": 4,
+     "slice": true,
+     "count": 1,
+     "first": 14,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    }
+   ],
+   "application_overflow": false
+  },
+  {
+   "id": "G1-22",
+   "source": "fn f<T: Copy>(v: &Vec<T>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 19
+   },
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 19
+   },
+   "applications": [
+    {
+     "name": 18,
+     "start": 17,
+     "end": 24,
+     "mode": 4,
+     "slice": false,
+     "count": 1,
+     "first": 22,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    }
+   ],
+   "application_overflow": false
+  },
+  {
+   "id": "G1-23",
+   "source": "fn f(v: Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<Vec<u8>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 261
+   },
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 261
+   },
+   "applications": [
+    {
+     "name": 260,
+     "start": 260,
+     "end": 267,
+     "mode": 0,
+     "slice": false,
+     "count": 1,
+     "first": 264,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    },
+    {
+     "name": 256,
+     "start": 256,
+     "end": 268,
+     "mode": 0,
+     "slice": false,
+     "count": 1,
+     "first": 260,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    },
+    {
+     "name": 252,
+     "start": 252,
+     "end": 269,
+     "mode": 0,
+     "slice": false,
+     "count": 1,
+     "first": 256,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    },
+    {
+     "name": 248,
+     "start": 248,
+     "end": 270,
+     "mode": 0,
+     "slice": false,
+     "count": 1,
+     "first": 252,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    }
+   ],
+   "application_overflow": true
+  },
+  {
+   "id": "G1-24",
+   "source": "fn f(v: Vec<>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E0001",
+    "line": 1,
+    "column": 13
+   },
+   "f0": {
+    "code": 3,
+    "line": 1,
+    "column": 13
+   }
+  },
+  {
+   "id": "G1-25",
+   "source": "fn f(v: Vec<i32)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E0001",
+    "line": 1,
+    "column": 16
+   },
+   "f0": {
+    "code": 3,
+    "line": 1,
+    "column": 16
+   }
+  },
+  {
+   "id": "G1-26",
+   "source": "fn f(v: Vec<i32 u8>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "rejected",
+    "code": "E0001",
+    "line": 1,
+    "column": 17
+   },
+   "f0": {
+    "code": 3,
+    "line": 1,
+    "column": 17
+   }
+  },
+  {
+   "id": "G1-27",
+   "source": "fn identity<T>(v:T)->T{return v;} fn main()->i32 { let v=identity::<Vec<u8>>(vec_new::<u8>()); return 0; }\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 69
+   },
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 69
+   },
+   "applications": [
+    {
+     "name": 68,
+     "start": 68,
+     "end": 75,
+     "mode": 0,
+     "slice": false,
+     "count": 1,
+     "first": 72,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    }
+   ]
   }
  ]
 }
