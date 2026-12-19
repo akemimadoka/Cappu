@@ -204,3 +204,11 @@ pub fn count(p:&Instances)->usize{return vec_len(&p.data.types);}
 pub fn type_info(p:&Instances,i:usize)->Type{return vec_get_copy(&p.data.types,i);}
 pub fn argument(p:&Instances,i:usize)->usize{return vec_get_copy(&p.data.arguments,i);}
 pub fn field(p:&Instances,i:usize)->Field{return vec_get_copy(&p.data.fields,i);}
+pub fn field_count(p:&Instances)->usize{return vec_len(&p.data.fields);}
+pub fn position(p:&Instances,at:usize)->text::Position{return names::position(&p.names,at);}
+pub fn type_origin(p:&Instances,id:usize)->usize{
+    let mut i=0usize;
+    while i<vec_len(&p.data.declarations){match vec_get_copy(&p.data.declarations,i){Some(n)=>{if n==id{return names::declaration(&p.names,i).name.start;}},None=>{},};i=i+1;}
+    i=0;while i<names::count(&p.names){if syntax_type(p,i)==id{return syntax(p,i).name.start;}i=i+1;}
+    let t=type_info(p,id);if t.fields.count!=0{return field(p,t.fields.start).name.start;}return 0;
+}

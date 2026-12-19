@@ -1,0 +1,126 @@
+// Physical layouts of canonical local instances for F0's 64-bit C11 target.
+// Unknown generic storage remains unknown. This owner grants no access,
+// initialization, ownership, lifetime or executable Checked permission.
+import root::type_instances as instances;
+import root::layout_math as storage;
+import root::parser as parser;
+import root::source as text;
+import std::result as result;
+
+pub type Layout = { known: bool, size: usize, alignment: usize };
+pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
+class Data { layouts: Vec<Layout>, ready: Vec<bool>, offsets: Vec<Option<usize>> }
+pub class Layouts { priv instances: instances::Instances, priv data: Data }
+
+fn unknown() -> Layout { return Layout { known: false, size: 0, alignment: 0 }; }
+fn known(s: storage::Storage) -> Layout { return Layout { known: true, size: s.size, alignment: s.alignment }; }
+fn push<T: Copy>(v: &mut Vec<T>, x: T) -> bool {
+    match vec_try_push(v, x) { None => { return true; }, Some(_) => { return false; }, };
+}
+fn error(p: &instances::Instances, code: u8, at: usize) -> Diagnostic {
+    return Diagnostic { phase: 6, code: code, position: instances::position(p, at) };
+}
+fn origin(p: &instances::Instances, id: usize) -> usize {
+    return instances::type_origin(p, id);
+}
+fn evaluate(p: &instances::Instances, d: &mut Data, id: usize) -> result::Result<Option<Layout>, Diagnostic> {
+    let t = instances::type_info(p, id);
+    if t.kind == 0 { return result::ok(Some(known(storage::scalar(t.identity)))); }
+    if t.kind == 1 { return result::ok(Some(unknown())); }
+    // Descriptors have fixed storage even when the referent's size is unknown.
+    // Native ABI probes must validate these assumptions before backend use.
+    if t.kind >= 5 && t.kind <= 8 {
+        let mut size = 8usize;
+        if t.kind >= 7 { size = 16; }
+        return result::ok(Some(Layout { known: true, size: size, alignment: 8 }));
+    }
+    if t.kind == 9 {
+        let base = instances::argument(p, t.arguments.start);
+        if !vec_get_copy(&d.ready, base) { return result::ok(None); }
+        return result::ok(Some(vec_get_copy(&d.layouts, base)));
+    }
+    if t.kind != 2 && t.kind != 3 && t.kind != 4 { return result::err(error(p, 9, origin(p, id))); }
+    let mut j = 0usize;
+    let mut all_known = true;
+    while j < t.fields.count {
+        let f = instances::field(p, t.fields.start + j);
+        if !vec_get_copy(&d.ready, f.type_id) { return result::ok(None); }
+        if !vec_get_copy(&d.layouts, f.type_id).known { all_known = false; }
+        j = j + 1;
+    }
+    if !all_known { return result::ok(Some(unknown())); }
+    let mut prefix = storage::Storage { size: 0, alignment: 1 };
+    j = 0;
+    while j < t.fields.count {
+        let f = instances::field(p, t.fields.start + j);
+        let child = vec_get_copy(&d.layouts, f.type_id);
+        match storage::append(prefix, storage::Storage { size: child.size, alignment: child.alignment }, t.kind == 4) {
+            None => { return result::err(error(p, 5, f.name.start)); },
+            Some(step) => {
+                prefix = step.storage;
+                vec_set_copy(&mut d.offsets, t.fields.start + j, step.offset);
+            },
+        };
+        j = j + 1;
+    }
+    match storage::finish(prefix) {
+        None => { return result::err(error(p, 5, origin(p, id))); },
+        Some(s) => { return result::ok(Some(known(s))); },
+    };
+}
+fn build(p: &instances::Instances) -> result::Result<Data, Diagnostic> {
+    let mut d = Data { layouts: vec_new(), ready: vec_new(), offsets: vec_new() };
+    let mut i = 0usize;
+    while i < instances::count(p) {
+        if !push(&mut d.layouts, unknown()) || !push(&mut d.ready, false) { return result::err(error(p, 7, 0)); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < instances::field_count(p) {
+        if !push(&mut d.offsets, None) { return result::err(error(p, 7, 0)); }
+        i = i + 1;
+    }
+    let mut remaining = instances::count(p);
+    while remaining != 0 {
+        let before = remaining;
+        i = 0;
+        while i < instances::count(p) {
+            if !vec_get_copy(&d.ready, i) {
+                match evaluate(p, &mut d, i) {
+                    Err(e) => { return result::err(e); },
+                    Ok(value) => { match value {
+                        None => {},
+                        Some(l) => {
+                            vec_set_copy(&mut d.layouts, i, l);
+                            vec_set_copy(&mut d.ready, i, true);
+                            remaining = remaining - 1;
+                        },
+                    }; },
+                };
+            }
+            i = i + 1;
+        }
+        if remaining == before { return result::err(error(p, 10, 0)); }
+    }
+    return result::ok(d);
+}
+pub fn resolve(p: instances::Instances) -> result::Result<Layouts, Diagnostic> {
+    match build(&p) {
+        Err(e) => { return result::err(e); },
+        Ok(data) => { return result::ok(Layouts { instances: p, data: data }); },
+    };
+}
+pub fn analyze(source: text::Source) -> result::Result<Layouts, Diagnostic> {
+    match instances::analyze(source) {
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(p) => { return resolve(p); },
+    };
+}
+pub fn count(p: &Layouts) -> usize { return instances::count(&p.instances); }
+pub fn layout(p: &Layouts, id: usize) -> Layout { return vec_get_copy(&p.data.layouts, id); }
+pub fn field_offset(p: &Layouts, id: usize) -> Option<usize> { return vec_get_copy(&p.data.offsets, id); }
+pub fn field(p: &Layouts, id: usize) -> instances::Field { return instances::field(&p.instances, id); }
+pub fn type_info(p: &Layouts, id: usize) -> instances::Type { return instances::type_info(&p.instances, id); }
+pub fn syntax_count(p: &Layouts) -> usize { return instances::syntax_count(&p.instances); }
+pub fn syntax(p: &Layouts, id: usize) -> parser::TypeSyntax { return instances::syntax(&p.instances, id); }
+pub fn syntax_type(p: &Layouts, id: usize) -> usize { return instances::syntax_type(&p.instances, id); }

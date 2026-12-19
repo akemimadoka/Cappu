@@ -1,0 +1,50 @@
+// Storage arithmetic for the existing 64-bit F0 target. No type identity or
+// access permission follows from equal sizes, alignments or offsets.
+pub type Storage = { size: usize, alignment: usize };
+pub type Step = { storage: Storage, offset: Option<usize> };
+
+pub fn scalar(id: usize) -> Storage {
+    let mut size = 0usize;
+    let mut alignment = 1usize;
+    if id == 1 || id == 4 { size = 4; alignment = 4; }
+    if id == 2 || id == 3 { size = 1; }
+    if id == 5 { size = 8; alignment = 8; }
+    return Storage { size: size, alignment: alignment };
+}
+
+pub fn align(value: usize, alignment: usize) -> Option<usize> {
+    if alignment == 0 { return None; }
+    let remainder = value % alignment;
+    if remainder == 0 { return Some(value); }
+    let gap = alignment - remainder;
+    if value > 18446744073709551615usize - gap { return None; }
+    return Some(value + gap);
+}
+
+pub fn append(prefix: Storage, child: Storage, is_union: bool) -> Option<Step> {
+    if prefix.alignment == 0 || child.alignment == 0 { return None; }
+    let mut out = prefix;
+    if child.alignment > out.alignment { out.alignment = child.alignment; }
+    let mut offset: Option<usize> = None;
+    if is_union {
+        if child.size > out.size { out.size = child.size; }
+        if child.size != 0 { offset = Some(0); }
+    } else {
+        match align(prefix.size, child.alignment) {
+            None => { return None; },
+            Some(at) => {
+                if at > 18446744073709551615usize - child.size { return None; }
+                out.size = at + child.size;
+                if child.size != 0 { offset = Some(at); }
+            },
+        };
+    }
+    return Some(Step { storage: out, offset: offset });
+}
+
+pub fn finish(storage: Storage) -> Option<Storage> {
+    match align(storage.size, storage.alignment) {
+        None => { return None; },
+        Some(size) => { return Some(Storage { size: size, alignment: storage.alignment }); },
+    };
+}
