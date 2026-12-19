@@ -258,6 +258,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_type_names
     result['type_names'] = {}
     verify_type_names.accept(recorder, compiler, cc, result['type_names'])
+    from compiler import verify_type_properties
+    result['type_properties'] = {}
+    verify_type_properties.accept(recorder, compiler, cc, result['type_properties'])
 
 
 def main(argv=None):

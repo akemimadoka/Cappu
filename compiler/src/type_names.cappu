@@ -111,3 +111,20 @@ pub fn source_byte(p:&Names,i:usize)->u8{return text::byte_at(&p.source,i);}
 pub fn declaration(p:&Names,i:usize)->parser::Aggregate{return parser::aggregate(&p.ast,i);}
 pub fn field(p:&Names,i:usize)->parser::Field{return parser::field(&p.ast,i);}
 pub fn type_parameter(p:&Names,i:usize)->parser::TypeParameter{return parser::type_parameter(&p.ast,i);}
+pub fn declaration_count(p:&Names)->usize{return parser::aggregate_count(&p.ast);}
+pub fn position(p:&Names,at:usize)->text::Position{return text::position(&p.source,at);}
+pub fn field_syntax(p:&Names,i:usize)->Option<usize>{
+    let at=parser::field(&p.ast,i).type_name.start;let mut n=0usize;
+    while n<parser::type_syntax_count(&p.ast){if parser::type_syntax(&p.ast,n).name.start==at{return Some(n);}n=n+1;}
+    return None;
+}
+pub fn modified(p:&Names,i:usize)->bool{
+    let at=parser::type_syntax(&p.ast,i).name.start;let mut n=0usize;
+    while n<parser::type_use_count(&p.ast){let use=parser::type_use(&p.ast,n);if use.type_name.start==at && use.capabilities.count!=0{return true;}n=n+1;}
+    return false;
+}
+pub fn destructor(p:&Names,i:usize)->Option<lex::Token>{
+    let mut n=0usize;
+    while n<parser::destructor_count(&p.ast){let d=parser::destructor(&p.ast,n);if d.aggregate==i{return Some(d.keyword);}n=n+1;}
+    return None;
+}
