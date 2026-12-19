@@ -1,6 +1,7 @@
 import root::source as text;
 import root::lexer as lex;
 import root::parser as parser;
+import root::layout_math as storage;
 import std::result as result;
 
 // Primitive IDs 0..5 match B02; 6 stays reserved for call targets.
@@ -163,12 +164,9 @@ fn named(source: &text::Source, ast: &parser::Ast, token: lex::Token) -> Option<
 fn blank() -> parser::Range { return parser::Range { start: 0, count: 0 }; }
 
 fn primitive(id: usize, declarations: usize) -> Type {
-    let mut size = 0usize; let mut alignment = 1usize;
-    if id == 1 || id == 4 { size = 4; alignment = 4; }
-    if id == 2 || id == 3 { size = 1; }
-    if id == 5 { size = 8; alignment = 8; }
+    let layout = storage::scalar(id);
     return Type { kind: 0, declaration: declarations, fields: blank(), projections: blank(),
-        size: size, alignment: alignment, copyable: true };
+        size: layout.size, alignment: layout.alignment, copyable: true };
 }
 fn data_type(data: &Data, id: usize, declarations: usize) -> Type {
     if id < 7 { return primitive(id, declarations); }
@@ -251,11 +249,7 @@ fn dependencies(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bo
 }
 
 fn aligned(value: usize, alignment: usize) -> Option<usize> {
-    let remainder = value % alignment;
-    if remainder == 0 { return Some(value); }
-    let gap = alignment - remainder;
-    if value > 18446744073709551615usize - gap { return None; }
-    return Some(value + gap);
+    return storage::align(value, alignment);
 }
 
 fn same_shape(b: &Builder, source: &text::Source, a: parser::Range, c: parser::Range) -> bool {
@@ -306,19 +300,11 @@ fn layout(b: &mut Builder, source: &text::Source, ast: &parser::Ast, index: usiz
             if entry.kind == 3 || child.kind == 2 || child.kind == 3 { return fail(b, 8, field.name.start); }
             if child.kind != 1 { return fail(b, 4, field.name.start); }
         }
-        if child.alignment > alignment { alignment = child.alignment; }
-        field.offset = None;
-        if entry.kind == 3 {
-            if child.size != 0 { field.offset = Some(0); }
-            if child.size > size { size = child.size; }
-        } else {
-            match aligned(size, child.alignment) {
-                Some(value) => { size = value; }, None => { return fail(b, 5, field.name.start); },
-            };
-            if child.size != 0 { field.offset = Some(size); }
-            if size > 18446744073709551615usize - child.size { return fail(b, 5, field.name.start); }
-            size = size + child.size;
-        }
+        match storage::append(storage::Storage { size: size, alignment: alignment },
+            storage::Storage { size: child.size, alignment: child.alignment }, entry.kind == 3) {
+            None => { return fail(b, 5, field.name.start); },
+            Some(step) => { size = step.storage.size; alignment = step.storage.alignment; field.offset = step.offset; },
+        };
         field.type_id = id;
         if entry.kind != 2 || field.visibility == 1 { field.visibility = 1; } else { field.visibility = 2; }
         vec_set_copy(&mut b.data.fields, at, field);

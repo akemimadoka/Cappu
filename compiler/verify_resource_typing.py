@@ -264,6 +264,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_type_instances
     result['type_instances'] = {}
     verify_type_instances.accept(recorder, compiler, cc, result['type_instances'])
+    from compiler import verify_type_layout
+    result['type_layout'] = {}
+    verify_type_layout.accept(recorder, compiler, cc, result['type_layout'])
 
 
 def main(argv=None):
