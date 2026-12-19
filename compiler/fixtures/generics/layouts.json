@@ -1,0 +1,576 @@
+{
+ "schema": 1,
+ "scope": "f0-type-layouts",
+ "cases": [
+  {
+   "id": "TL-01",
+   "source": "type Cell<T>={v:T};type A={v:Cell<i32>}; fn main()->i32{return 0;}\n",
+   "probe": 29,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 4,
+    "alignment": 4,
+    "offsets": [
+     0
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct { int32_t v; } S;",
+    "type": "S",
+    "fields": [
+     "v"
+    ]
+   }
+  },
+  {
+   "id": "TL-02",
+   "source": "type Pair<T,U>={a:T,b:U};type A={v:Pair<bool,usize>}; fn main()->i32{return 0;}\n",
+   "probe": 35,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 16,
+    "alignment": 8,
+    "offsets": [
+     0,
+     8
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct { bool a; uint64_t b; } S;",
+    "type": "S",
+    "fields": [
+     "a",
+     "b"
+    ]
+   }
+  },
+  {
+   "id": "TL-03",
+   "source": "type P<T,U>={a:T,b:u8,c:U};type A={v:P<usize,u32>}; fn main()->i32{return 0;}\n",
+   "probe": 37,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 16,
+    "alignment": 8,
+    "offsets": [
+     0,
+     8,
+     12
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct { uint64_t a; uint8_t b; uint32_t c; } S;",
+    "type": "S",
+    "fields": [
+     "a",
+     "b",
+     "c"
+    ]
+   }
+  },
+  {
+   "id": "TL-04",
+   "source": "type Base<T>={a:T,b:bool};type Outer<T>={head:bool,..Base<T>,tail:bool};type A={v:Outer<u32>}; fn main()->i32{return 0;}\n",
+   "probe": 82,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 16,
+    "alignment": 4,
+    "offsets": [
+     0,
+     4,
+     12
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {uint32_t a;bool b;} Base;typedef struct {bool head;Base base;bool tail;} S;",
+    "type": "S",
+    "fields": [
+     "head",
+     "base",
+     "tail"
+    ]
+   }
+  },
+  {
+   "id": "TL-05",
+   "source": "type Base<T>={a:T,b:bool};type Outer<T>={head:bool,base:Base<T>,tail:bool};type A={v:Outer<u32>}; fn main()->i32{return 0;}\n",
+   "probe": 85,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 16,
+    "alignment": 4,
+    "offsets": [
+     0,
+     4,
+     12
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {uint32_t a;bool b;} Base;typedef struct {bool head;Base base;bool tail;} S;",
+    "type": "S",
+    "fields": [
+     "head",
+     "base",
+     "tail"
+    ]
+   }
+  },
+  {
+   "id": "TL-06",
+   "source": "type U<T>=union{a:u8,b:T};type A={v:U<usize>}; fn main()->i32{return 0;}\n",
+   "probe": 36,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 8,
+    "alignment": 8,
+    "offsets": [
+     0,
+     0
+    ]
+   },
+   "c": {
+    "declarations": "typedef union {uint8_t a;uint64_t b;} S;",
+    "type": "S",
+    "fields": [
+     "a",
+     "b"
+    ]
+   }
+  },
+  {
+   "id": "TL-07",
+   "source": "type R={x:u32,y:u8};type U<T>=union{a:u8,b:T};type A={v:U<R>}; fn main()->i32{return 0;}\n",
+   "probe": 56,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 8,
+    "alignment": 4,
+    "offsets": [
+     0,
+     0
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {uint32_t x;uint8_t y;} R;typedef union {uint8_t a;R b;} S;",
+    "type": "S",
+    "fields": [
+     "a",
+     "b"
+    ]
+   }
+  },
+  {
+   "id": "TL-08",
+   "source": "class Box<T>{head:u8,value:T} type A={v:Box<usize>}; fn main()->i32{return 0;}\n",
+   "probe": 40,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 16,
+    "alignment": 8,
+    "offsets": [
+     0,
+     8
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {uint8_t head;uint64_t value;} S;",
+    "type": "S",
+    "fields": [
+     "head",
+     "value"
+    ]
+   }
+  },
+  {
+   "id": "TL-09",
+   "source": "class Outer<T>{v:Inner<T>} class Inner<T>{head:u8,value:T} type A={v:Outer<usize>}; fn main()->i32{return 0;}\n",
+   "probe": 69,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 16,
+    "alignment": 8,
+    "offsets": [
+     0
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {uint8_t head;uint64_t value;} Inner;typedef struct {Inner v;} S;",
+    "type": "S",
+    "fields": [
+     "v"
+    ]
+   }
+  },
+  {
+   "id": "TL-10",
+   "source": "type Empty<T>={};type A={v:Empty<u32>}; fn main()->i32{return 0;}\n",
+   "probe": 27,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 0,
+    "alignment": 1,
+    "offsets": []
+   },
+   "c": null
+  },
+  {
+   "id": "TL-11",
+   "source": "type Cell<T>={v:T};type A={v:Cell<void>}; fn main()->i32{return 0;}\n",
+   "probe": 29,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 0,
+    "alignment": 1,
+    "offsets": [
+     null
+    ]
+   },
+   "c": null
+  },
+  {
+   "id": "TL-12",
+   "source": "type Empty<T>={};type Outer<T>={head:u8,empty:Empty<T>,value:T,tail:u32};type A={v:Outer<void>}; fn main()->i32{return 0;}\n",
+   "probe": 83,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 8,
+    "alignment": 4,
+    "offsets": [
+     0,
+     null,
+     null,
+     4
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {uint8_t head;uint32_t tail;} S;",
+    "type": "S",
+    "fields": [
+     "head",
+     null,
+     null,
+     "tail"
+    ]
+   }
+  },
+  {
+   "id": "TL-13",
+   "source": "class Phantom<T>{tag:u8} type A={v:Phantom<void>}; fn main()->i32{return 0;}\n",
+   "probe": 35,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 1,
+    "alignment": 1,
+    "offsets": [
+     0
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {uint8_t tag;} S;",
+    "type": "S",
+    "fields": [
+     "tag"
+    ]
+   }
+  },
+  {
+   "id": "TL-14",
+   "source": "type Cell<T>={v:T};type Outer<U>={v:Cell<U>}; fn main()->i32{return 0;}\n",
+   "probe": 36,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": false,
+    "size": 0,
+    "alignment": 0,
+    "offsets": [
+     null
+    ]
+   },
+   "c": null
+  },
+  {
+   "id": "TL-15",
+   "source": "fn f<T>(x:&T)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "probe": 11,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 8,
+    "alignment": 8,
+    "offsets": []
+   },
+   "c": {
+    "declarations": "typedef const uint8_t * S;",
+    "type": "S",
+    "fields": []
+   }
+  },
+  {
+   "id": "TL-16",
+   "source": "fn f(x:&mut i32)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "probe": 12,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 8,
+    "alignment": 8,
+    "offsets": []
+   },
+   "c": {
+    "declarations": "typedef int32_t * S;",
+    "type": "S",
+    "fields": []
+   }
+  },
+  {
+   "id": "TL-17",
+   "source": "fn f<T>(x:&[T])->i32{return 0;} fn main()->i32{return 0;}\n",
+   "probe": 12,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 16,
+    "alignment": 8,
+    "offsets": []
+   },
+   "c": {
+    "declarations": "typedef struct {const uint8_t *p;uint64_t n;} S;",
+    "type": "S",
+    "fields": []
+   }
+  },
+  {
+   "id": "TL-18",
+   "source": "fn f(x:&mut [i32])->i32{return 0;} fn main()->i32{return 0;}\n",
+   "probe": 13,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 16,
+    "alignment": 8,
+    "offsets": []
+   },
+   "c": {
+    "declarations": "typedef struct {uint8_t *p;uint64_t n;} S;",
+    "type": "S",
+    "fields": []
+   }
+  },
+  {
+   "id": "TL-19",
+   "source": "type Ref<T>={v:&T};type A={v:Ref<i32>}; fn main()->i32{return 0;}\n",
+   "probe": 29,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 8,
+    "alignment": 8,
+    "offsets": [
+     0
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {const int32_t *v;} S;",
+    "type": "S",
+    "fields": [
+     "v"
+    ]
+   }
+  },
+  {
+   "id": "TL-20",
+   "source": "linear concept Live {} class Ticket {} type A={v:Ticket+Live}; fn main()->i32{return 0;}\n",
+   "probe": 49,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 0,
+    "alignment": 1,
+    "offsets": []
+   },
+   "c": null
+  },
+  {
+   "id": "TL-21",
+   "source": "type P0<T>={v:T};type P1<T>={a:P0<T>,b:P0<T>};type P2<T>={a:P1<T>,b:P1<T>};type P3<T>={a:P2<T>,b:P2<T>};type P4<T>={a:P3<T>,b:P3<T>};type P5<T>={a:P4<T>,b:P4<T>};type P6<T>={a:P5<T>,b:P5<T>};type P7<T>={a:P6<T>,b:P6<T>};type P8<T>={a:P7<T>,b:P7<T>};type P9<T>={a:P8<T>,b:P8<T>};type P10<T>={a:P9<T>,b:P9<T>};type P11<T>={a:P10<T>,b:P10<T>};type P12<T>={a:P11<T>,b:P11<T>};type P13<T>={a:P12<T>,b:P12<T>};type P14<T>={a:P13<T>,b:P13<T>};type P15<T>={a:P14<T>,b:P14<T>};type P16<T>={a:P15<T>,b:P15<T>};type P17<T>={a:P16<T>,b:P16<T>};type P18<T>={a:P17<T>,b:P17<T>};type P19<T>={a:P18<T>,b:P18<T>};type P20<T>={a:P19<T>,b:P19<T>};type A={v:P20<u8>}; fn main()->i32{return 0;}\n",
+   "probe": 638,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 1048576,
+    "alignment": 1,
+    "offsets": [
+     0,
+     524288
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {uint8_t v;} P0;typedef struct {P0 a;P0 b;} P1;typedef struct {P1 a;P1 b;} P2;typedef struct {P2 a;P2 b;} P3;typedef struct {P3 a;P3 b;} P4;typedef struct {P4 a;P4 b;} P5;typedef struct {P5 a;P5 b;} P6;typedef struct {P6 a;P6 b;} P7;typedef struct {P7 a;P7 b;} P8;typedef struct {P8 a;P8 b;} P9;typedef struct {P9 a;P9 b;} P10;typedef struct {P10 a;P10 b;} P11;typedef struct {P11 a;P11 b;} P12;typedef struct {P12 a;P12 b;} P13;typedef struct {P13 a;P13 b;} P14;typedef struct {P14 a;P14 b;} P15;typedef struct {P15 a;P15 b;} P16;typedef struct {P16 a;P16 b;} P17;typedef struct {P17 a;P17 b;} P18;typedef struct {P18 a;P18 b;} P19;typedef struct {P19 a;P19 b;} P20;typedef P20 S;",
+    "type": "S",
+    "fields": [
+     "a",
+     "b"
+    ]
+   }
+  },
+  {
+   "id": "TL-22",
+   "source": "type P0={v:usize};type P1={a:P0,b:P0};type P2={a:P1,b:P1};type P3={a:P2,b:P2};type P4={a:P3,b:P3};type P5={a:P4,b:P4};type P6={a:P5,b:P5};type P7={a:P6,b:P6};type P8={a:P7,b:P7};type P9={a:P8,b:P8};type P10={a:P9,b:P9};type P11={a:P10,b:P10};type P12={a:P11,b:P11};type P13={a:P12,b:P12};type P14={a:P13,b:P13};type P15={a:P14,b:P14};type P16={a:P15,b:P15};type P17={a:P16,b:P16};type P18={a:P17,b:P17};type P19={a:P18,b:P18};type P20={a:P19,b:P19};type P21={a:P20,b:P20};type P22={a:P21,b:P21};type P23={a:P22,b:P22};type P24={a:P23,b:P23};type P25={a:P24,b:P24};type P26={a:P25,b:P25};type P27={a:P26,b:P26};type P28={a:P27,b:P27};type P29={a:P28,b:P28};type P30={a:P29,b:P29};type P31={a:P30,b:P30};type P32={a:P31,b:P31};type P33={a:P32,b:P32};type P34={a:P33,b:P33};type P35={a:P34,b:P34};type P36={a:P35,b:P35};type P37={a:P36,b:P36};type P38={a:P37,b:P37};type P39={a:P38,b:P38};type P40={a:P39,b:P39};type P41={a:P40,b:P40};type P42={a:P41,b:P41};type P43={a:P42,b:P42};type P44={a:P43,b:P43};type P45={a:P44,b:P44};type P46={a:P45,b:P45};type P47={a:P46,b:P46};type P48={a:P47,b:P47};type P49={a:P48,b:P48};type P50={a:P49,b:P49};type P51={a:P50,b:P50};type P52={a:P51,b:P51};type P53={a:P52,b:P52};type P54={a:P53,b:P53};type P55={a:P54,b:P54};type P56={a:P55,b:P55};type P57={a:P56,b:P56};type P58={a:P57,b:P57};type P59={a:P58,b:P58};type P60={a:P59,b:P59};type P61={a:P60,b:P60}; fn main()->i32{return 0;}\n",
+   "probe": 0,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 6,
+     "code": 5,
+     "line": 1,
+     "column": 1386
+    }
+   },
+   "c": null
+  },
+  {
+   "id": "TL-23",
+   "source": "type P0={v:usize};type P1={a:P0,b:P0};type P2={a:P1,b:P1};type P3={a:P2,b:P2};type P4={a:P3,b:P3};type P5={a:P4,b:P4};type P6={a:P5,b:P5};type P7={a:P6,b:P6};type P8={a:P7,b:P7};type P9={a:P8,b:P8};type P10={a:P9,b:P9};type P11={a:P10,b:P10};type P12={a:P11,b:P11};type P13={a:P12,b:P12};type P14={a:P13,b:P13};type P15={a:P14,b:P14};type P16={a:P15,b:P15};type P17={a:P16,b:P16};type P18={a:P17,b:P17};type P19={a:P18,b:P18};type P20={a:P19,b:P19};type P21={a:P20,b:P20};type P22={a:P21,b:P21};type P23={a:P22,b:P22};type P24={a:P23,b:P23};type P25={a:P24,b:P24};type P26={a:P25,b:P25};type P27={a:P26,b:P26};type P28={a:P27,b:P27};type P29={a:P28,b:P28};type P30={a:P29,b:P29};type P31={a:P30,b:P30};type P32={a:P31,b:P31};type P33={a:P32,b:P32};type P34={a:P33,b:P33};type P35={a:P34,b:P34};type P36={a:P35,b:P35};type P37={a:P36,b:P36};type P38={a:P37,b:P37};type P39={a:P38,b:P38};type P40={a:P39,b:P39};type P41={a:P40,b:P40};type P42={a:P41,b:P41};type P43={a:P42,b:P42};type P44={a:P43,b:P43};type P45={a:P44,b:P44};type P46={a:P45,b:P45};type P47={a:P46,b:P46};type P48={a:P47,b:P47};type P49={a:P48,b:P48};type P50={a:P49,b:P49};type P51={a:P50,b:P50};type P52={a:P51,b:P51};type P53={a:P52,b:P52};type P54={a:P53,b:P53};type P55={a:P54,b:P54};type P56={a:P55,b:P55};type P57={a:P56,b:P56};type P58={a:P57,b:P57};type P59={a:P58,b:P58};type P60={a:P59,b:P59};type Q={f60:P60,f59:P59,f58:P58,f57:P57,f56:P56,f55:P55,f54:P54,f53:P53,f52:P52,f51:P51,f50:P50,f49:P49,f48:P48,f47:P47,f46:P46,f45:P45,f44:P44,f43:P43,f42:P42,f41:P41,f40:P40,f39:P39,f38:P38,f37:P37,f36:P36,f35:P35,f34:P34,f33:P33,f32:P32,f31:P31,f30:P30,f29:P29,f28:P28,f27:P27,f26:P26,f25:P25,f24:P24,f23:P23,f22:P22,f21:P21,f20:P20,f19:P19,f18:P18,f17:P17,f16:P16,f15:P15,f14:P14,f13:P13,f12:P12,f11:P11,f10:P10,f9:P9,f8:P8,f7:P7,f6:P6,f5:P5,f4:P4,f3:P3,f2:P2,f1:P1,f0:P0,tail:u8}; fn main()->i32{return 0;}\n",
+   "probe": 0,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 6,
+     "code": 5,
+     "line": 1,
+     "column": 1375
+    }
+   },
+   "c": null
+  },
+  {
+   "id": "TL-24",
+   "source": "type A<T:Copy>={v:T};type B<U>={v:A<U>}; fn main()->i32{return 0;}\n",
+   "probe": 0,
+   "stage0": {
+    "status": "rejected",
+    "code": "E2013",
+    "exit": 1
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 21,
+     "line": 1,
+     "column": 35
+    }
+   },
+   "c": null
+  },
+  {
+   "id": "TL-25",
+   "source": "class Phantom<T>{tag:u8} type Outer<U>={v:Phantom<U>}; fn main()->i32{return 0;}\n",
+   "probe": 42,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 1,
+    "alignment": 1,
+    "offsets": [
+     0
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {uint8_t tag;} S;",
+    "type": "S",
+    "fields": [
+     "tag"
+    ]
+   }
+  },
+  {
+   "id": "TL-26",
+   "source": "type Ref<T>={v:&T};type Outer<U>={v:Ref<U>}; fn main()->i32{return 0;}\n",
+   "probe": 36,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 8,
+    "alignment": 8,
+    "offsets": [
+     0
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {const uint8_t *v;} S;",
+    "type": "S",
+    "fields": [
+     "v"
+    ]
+   }
+  }
+ ]
+}
