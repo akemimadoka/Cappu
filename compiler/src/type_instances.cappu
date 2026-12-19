@@ -1,0 +1,206 @@
+// Canonical local data instances and substituted fields. No layout, expression
+// checking, borrow permission or executable Checked is produced here.
+import root::type_names as names;
+import root::type_properties as properties;
+import root::parser as parser;
+import root::lexer as lex;
+import root::source as text;
+import std::result as result;
+
+// 0 scalar, 1 opaque parameter, 2 nominal class, 3 ordered record, 4 union,
+// 5 shared reference, 6 exclusive reference, 7 shared slice, 8 exclusive slice,
+// 9 complete type with one positive linear capability (sorted nested set).
+pub type Type={kind:u8,identity:usize,arguments:parser::Range,fields:parser::Range};
+pub type Field={name:lex::Token,type_id:usize,embedded:bool,visibility:u8};
+pub type Diagnostic={phase:u8,code:u8,position:text::Position};
+class Data { types:Vec<Type>,arguments:Vec<usize>,fields:Vec<Field>,expanded:Vec<bool>,
+    syntax:Vec<Option<usize>>,declarations:Vec<Option<usize>>,definitions:Vec<parser::Range> }
+pub class Instances { priv names:names::Names,priv data:Data }
+fn blank()->parser::Range{return parser::Range{start:0,count:0};}
+fn push<T:allow drop>(v:&mut Vec<T>,x:T)->bool{match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},};}
+fn error(p:&names::Names,code:u8,at:usize)->Diagnostic{return Diagnostic{phase:5,code:code,position:names::position(p,at)};}
+fn capacity_failure(p:&names::Names,d:&Data,at:usize)->Diagnostic{let mut code=7u8;if vec_len(&d.types)>=16384{code=10;}return error(p,code,at);}
+fn same(p:&names::Names,a:lex::Token,b:lex::Token)->bool{
+    if a.end-a.start!=b.end-b.start{return false;}let mut i=0usize;
+    while i<a.end-a.start{if names::source_byte(p,a.start+i)!=names::source_byte(p,b.start+i){return false;}i=i+1;}return true;
+}
+fn intern(p:&names::Names,d:&mut Data,kind:u8,identity:usize,args:&Vec<usize>,fields:&Vec<Field>)->Option<usize>{
+    let mut i=0usize;
+    while i<vec_len(&d.types){
+        let old=vec_get_copy(&d.types,i);let mut equal=old.kind==kind && old.identity==identity && old.arguments.count==vec_len(args);
+        let mut j=0usize;while equal && j<vec_len(args){equal=vec_get_copy(&d.arguments,old.arguments.start+j)==vec_get_copy(args,j);j=j+1;}
+        if kind==3 || kind==4{
+            equal=equal && old.fields.count==vec_len(fields);j=0;
+            while equal && j<vec_len(fields){let a=vec_get_copy(&d.fields,old.fields.start+j);let b=vec_get_copy(fields,j);
+                equal=same(p,a.name,b.name) && a.type_id==b.type_id && a.embedded==b.embedded;j=j+1;}
+        }
+        if equal{return Some(i);}i=i+1;
+    }
+    // A representation limit, not an inferred proof of an infinite type.
+    if vec_len(&d.types)>=16384{return None;}
+    let argument_start=vec_len(&d.arguments);let field_start=vec_len(&d.fields);i=0;
+    while i<vec_len(args){if !push(&mut d.arguments,vec_get_copy(args,i)){return None;}i=i+1;}
+    i=0;while i<vec_len(fields){if !push(&mut d.fields,vec_get_copy(fields,i)){return None;}i=i+1;}
+    let id=vec_len(&d.types);
+    if !push(&mut d.types,Type{kind:kind,identity:identity,arguments:parser::Range{start:argument_start,count:vec_len(args)},fields:parser::Range{start:field_start,count:vec_len(fields)}})
+        || !push(&mut d.expanded,kind!=2){return None;}
+    return Some(id);
+}
+fn atom(p:&names::Names,d:&mut Data,kind:u8,identity:usize)->Option<usize>{
+    let args=vec_new::<usize>();let fields=vec_new::<Field>();return intern(p,&mut *d,kind,identity,&args,&fields);
+}
+fn wrapper(p:&names::Names,d:&mut Data,kind:u8,identity:usize,inner:usize)->Option<usize>{
+    let mut args=vec_new::<usize>();if !push(&mut args,inner){return None;}let fields=vec_new::<Field>();
+    return intern(p,&mut *d,kind,identity,&args,&fields);
+}
+fn qualify(p:&names::Names,d:&mut Data,base:usize,cap:usize)->Option<usize>{
+    let mut caps=vec_new::<usize>();if !push(&mut caps,cap){return None;}let mut inner=base;
+    while vec_get_copy(&d.types,inner).kind==9{
+        let t=vec_get_copy(&d.types,inner);if !push(&mut caps,t.identity){return None;}inner=vec_get_copy(&d.arguments,t.arguments.start);
+    }
+    let mut i=0usize;
+    while i<vec_len(&caps){let mut j=i+1;while j<vec_len(&caps){let a=vec_get_copy(&caps,i);let b=vec_get_copy(&caps,j);
+        if b<a{vec_set_copy(&mut caps,i,b);vec_set_copy(&mut caps,j,a);}j=j+1;}i=i+1;}
+    i=0;while i<vec_len(&caps){let c=vec_get_copy(&caps,i);let mut duplicate=false;if i!=0{duplicate=c==vec_get_copy(&caps,i-1);}
+        if !duplicate{match wrapper(p,&mut *d,9,c,inner){None=>{return None;},Some(id)=>{inner=id;},};}i=i+1;}
+    return Some(inner);
+}
+fn child_count(t:Type)->usize{if t.kind==3 || t.kind==4{return t.fields.count;}return t.arguments.count;}
+fn child(d:&Data,t:Type,j:usize)->usize{if t.kind==3 || t.kind==4{return vec_get_copy(&d.fields,t.fields.start+j).type_id;}return vec_get_copy(&d.arguments,t.arguments.start+j);}
+// Each call memoizes the reachable DAG. No recursive native call stack and no
+// cloning of duplicate field subtrees, including doubling transparent shapes.
+fn substitute(p:&names::Names,d:&mut Data,root:usize,parameters:parser::Range,args:&Vec<usize>)->Option<usize>{
+    let mut mapped=vec_new::<Option<usize>>();let mut i=0usize;let count=vec_len(&d.types);
+    while i<count{if !push(&mut mapped,None){return None;}i=i+1;}
+    let mut work=vec_new::<usize>();if !push(&mut work,root){return None;}
+    while vec_len(&work)!=0{
+        match vec_pop(&mut work){None=>{return None;},Some(n)=>{
+            let mut done=false;match vec_get_copy(&mapped,n){Some(_)=>{done=true;},None=>{},};
+            if !done{
+                let t=vec_get_copy(&d.types,n);
+                if t.kind==1 && t.identity>=parameters.start && t.identity<parameters.start+parameters.count{
+                    vec_set_copy(&mut mapped,n,Some(vec_get_copy(args,t.identity-parameters.start)));
+                }else{
+                    let mut missing:Option<usize>=None;let mut j=0usize;
+                    while j<child_count(t){let c=child(&*d,t,j);match vec_get_copy(&mapped,c){None=>{missing=Some(c);},Some(_)=>{},};j=j+1;}
+                    match missing{
+                        Some(c)=>{if !push(&mut work,n) || !push(&mut work,c){return None;}},
+                        None=>{
+                            let mut next_args=vec_new::<usize>();let mut next_fields=vec_new::<Field>();j=0;
+                            while j<child_count(t){let c=child(&*d,t,j);match vec_get_copy(&mapped,c){None=>{return None;},Some(id)=>{
+                                if t.kind==3 || t.kind==4{let mut f=vec_get_copy(&d.fields,t.fields.start+j);f.type_id=id;if !push(&mut next_fields,f){return None;}}
+                                else{if !push(&mut next_args,id){return None;}}
+                            },};j=j+1;}
+                            let mut value:Option<usize>=None;
+                            if t.kind==9{value=qualify(p,&mut *d,vec_get_copy(&next_args,0),t.identity);}
+                            else{value=intern(p,&mut *d,t.kind,t.identity,&next_args,&next_fields);}
+                            match value{None=>{return None;},Some(id)=>{vec_set_copy(&mut mapped,n,Some(id));},};
+                        },
+                    };
+                }
+            }
+        },};
+    }
+    return vec_get_copy(&mapped,root);
+}
+fn syntax_node(p:&names::Names,d:&mut Data,i:usize)->result::Result<Option<usize>,Diagnostic>{
+    let s=names::syntax(p,i);let h=names::binding(p,i);let mut id:Option<usize>=None;
+    if h.kind!=2{id=atom(p,&mut *d,h.kind,h.identity);}
+    else{
+        match vec_get_copy(&d.declarations,h.identity){None=>{return result::ok(None);},Some(root)=>{
+            let mut args=vec_new::<usize>();let mut j=0usize;
+            while j<s.arguments.count{let n=names::argument(p,s.arguments.start+j);match vec_get_copy(&d.syntax,n){
+                None=>{return result::ok(None);},Some(value)=>{if !push(&mut args,value){return result::err(capacity_failure(p,&*d,s.name.start));}},
+            };j=j+1;}
+            id=substitute(p,&mut *d,root,names::declaration(p,h.identity).type_parameters,&args);
+        },};
+    }
+    match id{None=>{return result::err(capacity_failure(p,&*d,s.name.start));},Some(base)=>{
+        let mut out=base;let modifiers=names::modifiers(p,i);let mut seen=vec_new::<usize>();let mut j=0usize;
+        if h.kind==1 && modifiers.count!=0{return result::err(error(p,10,s.name.start));}
+        while j<modifiers.count{
+            let c=names::capability(p,modifiers.start+j);
+            if names::source_byte(p,c.operator.start)!=43{return result::err(error(p,10,c.operator.start));}
+            let mut found:Option<usize>=None;let mut k=0usize;
+            while k<names::concept_count(p){if same(p,c.name,names::concept_info(p,k).name){found=Some(k);}k=k+1;}
+            match found{None=>{return result::err(error(p,2,c.name.start));},Some(cap)=>{
+                k=0;while k<vec_len(&seen){if cap==vec_get_copy(&seen,k){return result::err(error(p,1,c.operator.start));}k=k+1;}
+                if !push(&mut seen,cap){return result::err(capacity_failure(p,&*d,c.operator.start));}
+                match qualify(p,&mut *d,out,cap){None=>{return result::err(capacity_failure(p,&*d,c.operator.start));},Some(value)=>{out=value;},};
+            },};j=j+1;
+        }
+        if s.mode!=0{
+            let mut kind=5u8;if s.mode==5{kind=6;}if s.slice{kind=kind+2;}
+            match wrapper(p,&mut *d,kind,0,out){None=>{return result::err(capacity_failure(p,&*d,s.name.start));},Some(value)=>{out=value;},};
+        }
+        return result::ok(Some(out));
+    },};
+}
+fn declaration(p:&names::Names,d:&mut Data,i:usize)->result::Result<Option<usize>,Diagnostic>{
+    let decl=names::declaration(p,i);let mut fields=vec_new::<Field>();let mut j=0usize;
+    while j<decl.fields.count{
+        let f=names::field(p,decl.fields.start+j);
+        match names::field_syntax(p,decl.fields.start+j){None=>{return result::err(error(p,9,f.name.start));},Some(n)=>{
+            match vec_get_copy(&d.syntax,n){None=>{return result::ok(None);},Some(id)=>{
+                if f.embedded && (decl.kind==3 || vec_get_copy(&d.types,id).kind!=3){return result::err(error(p,10,f.name.start));}
+                let mut k=0usize;while k<vec_len(&fields){if same(p,f.name,vec_get_copy(&fields,k).name){return result::err(error(p,1,f.name.start));}k=k+1;}
+                if !push(&mut fields,Field{name:f.name,type_id:id,embedded:f.embedded,visibility:f.visibility}){return result::err(capacity_failure(p,&*d,f.name.start));}
+            },};
+        },};j=j+1;
+    }
+    let mut args=vec_new::<usize>();let mut kind=3u8;let mut identity=0usize;
+    if decl.kind==3{kind=4;}
+    if decl.kind==2{kind=2;identity=i;j=0;while j<decl.type_parameters.count{
+        match atom(p,&mut *d,1,decl.type_parameters.start+j){None=>{return result::err(capacity_failure(p,&*d,decl.name.start));},Some(id)=>{if !push(&mut args,id){return result::err(capacity_failure(p,&*d,decl.name.start));}},};j=j+1;}}
+    match intern(p,&mut *d,kind,identity,&args,&fields){None=>{return result::err(capacity_failure(p,&*d,decl.name.start));},Some(id)=>{
+        if kind==2{let t=vec_get_copy(&d.types,id);vec_set_copy(&mut d.definitions,i,t.fields);vec_set_copy(&mut d.expanded,id,true);}
+        return result::ok(Some(id));
+    },};
+}
+fn expand_classes(p:&names::Names,d:&mut Data)->Option<Diagnostic>{
+    let mut i=0usize;
+    while i<vec_len(&d.types){
+        let mut t=vec_get_copy(&d.types,i);
+        if t.kind==2 && !vec_get_copy(&d.expanded,i){
+            let decl=names::declaration(p,t.identity);let original=vec_get_copy(&d.definitions,t.identity);let mut args=vec_new::<usize>();let mut j=0usize;
+            while j<t.arguments.count{if !push(&mut args,vec_get_copy(&d.arguments,t.arguments.start+j)){return Some(capacity_failure(p,&*d,decl.name.start));}j=j+1;}
+            let mut fields=vec_new::<Field>();j=0;
+            while j<original.count{let mut f=vec_get_copy(&d.fields,original.start+j);
+                match substitute(p,&mut *d,f.type_id,decl.type_parameters,&args){None=>{return Some(capacity_failure(p,&*d,f.name.start));},Some(id)=>{f.type_id=id;},};
+                if !push(&mut fields,f){return Some(capacity_failure(p,&*d,f.name.start));}j=j+1;
+            }
+            let start=vec_len(&d.fields);j=0;while j<vec_len(&fields){if !push(&mut d.fields,vec_get_copy(&fields,j)){return Some(capacity_failure(p,&*d,decl.name.start));}j=j+1;}
+            t.fields=parser::Range{start:start,count:vec_len(&fields)};vec_set_copy(&mut d.types,i,t);vec_set_copy(&mut d.expanded,i,true);
+        }i=i+1;
+    }
+    return None;
+}
+fn build(p:&names::Names)->result::Result<Data,Diagnostic>{
+    let mut d=Data{types:vec_new(),arguments:vec_new(),fields:vec_new(),expanded:vec_new(),syntax:vec_new(),declarations:vec_new(),definitions:vec_new()};let mut i=0usize;
+    while i<6{match atom(p,&mut d,0,i){None=>{return result::err(capacity_failure(p,&d,0));},Some(_)=>{},};i=i+1;}
+    i=0;while i<names::count(p){if !push(&mut d.syntax,None){return result::err(capacity_failure(p,&d,0));}i=i+1;}
+    i=0;while i<names::declaration_count(p){if !push(&mut d.declarations,None) || !push(&mut d.definitions,blank()){return result::err(capacity_failure(p,&d,0));}i=i+1;}
+    let mut remaining=names::count(p)+names::declaration_count(p);
+    while remaining!=0{let before=remaining;i=0;
+        while i<names::count(p){match vec_get_copy(&d.syntax,i){Some(_)=>{},None=>{match syntax_node(p,&mut d,i){
+            Err(e)=>{return result::err(e);},Ok(value)=>{match value{None=>{},Some(id)=>{vec_set_copy(&mut d.syntax,i,Some(id));remaining=remaining-1;},};},
+        };},};i=i+1;}
+        i=0;while i<names::declaration_count(p){match vec_get_copy(&d.declarations,i){Some(_)=>{},None=>{match declaration(p,&mut d,i){
+            Err(e)=>{return result::err(e);},Ok(value)=>{match value{None=>{},Some(id)=>{vec_set_copy(&mut d.declarations,i,Some(id));remaining=remaining-1;},};},
+        };},};i=i+1;}
+        if remaining==before{i=0;while i<names::declaration_count(p){match vec_get_copy(&d.declarations,i){None=>{return result::err(error(p,10,names::declaration(p,i).name.start));},Some(_)=>{},};i=i+1;}return result::err(error(p,10,0));}
+    }
+    match expand_classes(p,&mut d){Some(e)=>{return result::err(e);},None=>{},};return result::ok(d);
+}
+pub fn analyze(source:text::Source)->result::Result<Instances,Diagnostic>{
+    match properties::analyze(source){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(checked)=>{
+        let p=properties::into_names(checked);match build(&p){Err(e)=>{return result::err(e);},Ok(data)=>{return result::ok(Instances{names:p,data:data});},};
+    },};
+}
+pub fn syntax_count(p:&Instances)->usize{return names::count(&p.names);}
+pub fn syntax(p:&Instances,i:usize)->parser::TypeSyntax{return names::syntax(&p.names,i);}
+pub fn syntax_type(p:&Instances,i:usize)->usize{match vec_get_copy(&p.data.syntax,i){Some(id)=>{return id;},None=>{},};return 0;}
+pub fn count(p:&Instances)->usize{return vec_len(&p.data.types);}
+pub fn type_info(p:&Instances,i:usize)->Type{return vec_get_copy(&p.data.types,i);}
+pub fn argument(p:&Instances,i:usize)->usize{return vec_get_copy(&p.data.arguments,i);}
+pub fn field(p:&Instances,i:usize)->Field{return vec_get_copy(&p.data.fields,i);}

@@ -1412,7 +1412,10 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
             if !identifier(source, field_name) { return fail(p, 3, field_name.start); }
             p.at = p.at + 1;
             let mut type_name = field_name;
-            if !embedded {
+            if embedded {
+                p.at = p.at - 1;
+                match parse_type(&mut *p, source, tokens) { Some(found) => { type_name = found; }, None => { return false; }, };
+            } else {
                 if !take_symbol(&mut *p, source, tokens, 58) { return false; }
                 match parse_type(&mut *p, source, tokens) { Some(found) => { type_name = found; }, None => { return false; }, };
                 if !type_modifiers(&mut *p, source, tokens, type_name) { return false; }
