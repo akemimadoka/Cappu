@@ -11,7 +11,7 @@ from compiler.verify_query_batch import vm_queries
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/generics/syntax.json'
-IDS = [f'G1-{i:02d}' for i in range(1, 28)]
+IDS = [f'G1-{i:02d}' for i in range(1, 31)]
 # Stage 0 exits 2 for an unsupported feature and 1 for every other rejection.
 EXIT = {'E0002': 2}
 

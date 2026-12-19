@@ -135,7 +135,7 @@ pub class Ast {
     priv resources: bool, priv resource_start: usize
 }
 type MatchSite = { token: usize, end: usize, ready: bool, used: bool };
-class Parser { at: usize, error: Diagnostic, ast: Ast, match_sites:Vec<MatchSite>, match_index:Vec<usize> }
+class Parser { at: usize, pending_equals: bool, error: Diagnostic, ast: Ast, match_sites:Vec<MatchSite>, match_index:Vec<usize> }
 
 type Operand = { index: usize, origin: lex::Token };
 type Operator = { mutable_at: usize, token: lex::Token, precedence: u8, frame: u8, base: usize, callee: Operand };
@@ -204,8 +204,21 @@ fn identifier(source: &text::Source, token: lex::Token) -> bool {
         && !spelled(source, token, 116, 121, 112, 101, 0, 4);
 }
 
+// In a type context, >= closes the application and leaves its = suffix
+// for the enclosing alias or annotated initializer.
+fn type_close(source:&text::Source,token:lex::Token)->bool{
+    return symbol(source,token,62) || (token.kind==3 && token.end-token.start==2
+        && text::byte_at(source,token.start)==62 && text::byte_at(source,token.start+1)==61);
+}
 fn take_symbol(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, byte: u8) -> bool {
     let token = peek(tokens, p.at);
+    if p.pending_equals {
+        if byte != 61 { return fail(p,3,token.start+1); }
+        p.pending_equals=false;p.at=p.at+1;return true;
+    }
+    if byte==62 && type_close(source,token) && !symbol(source,token,62) {
+        p.pending_equals=true;return true;
+    }
     if !symbol(source, token, byte) { return fail(p, 3, token.start); }
     p.at = p.at + 1;
     return true;
@@ -233,6 +246,10 @@ fn type_head(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Opt
     p.at = p.at + 1;
     return Some(TypeFrame { name:name,first:first,borrow:borrow,mutable:mutable,open:open,arguments:vec_new() });
 }
+fn type_end(p:&Parser,tokens:&lex::Tokens)->usize{
+    if p.pending_equals{return peek(tokens,p.at).start+1;}
+    return peek(tokens,p.at-1).end;
+}
 fn finish_type(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, frame: TypeFrame) -> Option<usize> {
     let mut close: Option<lex::Token> = None; let mut slice = false; let mut mode = 0u8;
     match frame.open {
@@ -252,8 +269,8 @@ fn finish_type(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, fram
         if !push(&mut p.ast.type_syntax_links, vec_get_copy(&frame.arguments,i)) { let _ = fail(p,5,frame.first.start); return None; }
         i = i + 1;
     }
-    let id = vec_len(&p.ast.type_syntax);
-    if !push(&mut p.ast.type_syntax, TypeSyntax { name:frame.name,start:frame.first.start,end:peek(tokens,p.at-1).end,
+    let id = vec_len(&p.ast.type_syntax); let end=type_end(p,tokens);
+    if !push(&mut p.ast.type_syntax, TypeSyntax { name:frame.name,start:frame.first.start,end:end,
         mode:mode,slice:slice,arguments:Range{start:start,count:vec_len(&frame.arguments)} }) { let _ = fail(p,5,frame.first.start); return None; }
     return Some(id);
 }
@@ -279,11 +296,11 @@ fn parse_type(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Op
                         if !push(&mut frame.arguments,id) { let at = peek(tokens,p.at).start; let _ = fail(p,5,at); return None; }
                         if symbol(source,peek(tokens,p.at),44) {
                             p.at = p.at + 1;
-                            if !symbol(source,peek(tokens,p.at),62) {
+                            if !type_close(source,peek(tokens,p.at)) {
                                 if !push(&mut frames,frame) { let at = peek(tokens,p.at).start; let _ = fail(p,5,at); return None; }
                                 completed = None;
                             } else {
-                                p.at = p.at + 1; completed = finish_type(&mut *p,source,tokens,frame);
+                                if !take_symbol(&mut *p,source,tokens,62){return None;} completed = finish_type(&mut *p,source,tokens,frame);
                                 match completed {None=>{return None;},Some(_)=>{},};
                             }
                         } else {
@@ -1438,7 +1455,7 @@ fn parse_concept(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) ->
 
 fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<Ast, Diagnostic> {
     let mut p = Parser {
-        at: 0, error: Diagnostic { code: 0, byte_offset: 0 },
+        at: 0, pending_equals: false, error: Diagnostic { code: 0, byte_offset: 0 },
         ast: Ast {
             functions: vec_new(), parameters: vec_new(),
             blocks: vec_new(), statements: vec_new(),
@@ -1544,7 +1561,9 @@ pub fn type_parameter_at(source: &text::Source, ast: &Ast, token: lex::Token) ->
     let mut i = 0usize;
     while i < vec_len(&ast.functions) {
         let at = vec_get_copy(&ast.functions, i).name.start;
-        if at < token.start && (!found || at > best) { best = at; found = true; owner = Some(i); }
+        let mut top_level=true;
+        match destructor_of(ast,i){Some(_)=>{top_level=false;},None=>{},};
+        if top_level && at < token.start && (!found || at > best) { best = at; found = true; owner = Some(i); }
         i = i + 1;
     }
     i = 0;
@@ -1577,7 +1596,7 @@ pub fn type_parameter_at(source: &text::Source, ast: &Ast, token: lex::Token) ->
 
 // Structural generic errors shared by every entry: duplicate type parameters
 // (E1001), unsupported bounds (E0002) and explicit argument counts (E2012).
-pub fn generic_structure(source: &text::Source, ast: &Ast) -> Option<GenericBoundary> {
+pub fn generic_shape(source: &text::Source, ast: &Ast) -> Option<GenericBoundary> {
     let mut f = 0usize;
     while f < vec_len(&ast.functions) + vec_len(&ast.aggregates) {
         let mut range = Range { start: 0, count: 0 };
@@ -1606,12 +1625,6 @@ pub fn generic_structure(source: &text::Source, ast: &Ast) -> Option<GenericBoun
         i = i + 1;
     }
     i = 0;
-    while i < vec_len(&ast.aggregates) {
-        let aggregate = vec_get_copy(&ast.aggregates, i);
-        if aggregate.type_parameters.count != 0 { return Some(GenericBoundary { code: 10, byte_offset: aggregate.name.start }); }
-        i = i + 1;
-    }
-    i = 0;
     while i < vec_len(&ast.type_applications) {
         let entry = vec_get_copy(&ast.type_applications, i);
         let mut k = 0usize;
@@ -1626,6 +1639,17 @@ pub fn generic_structure(source: &text::Source, ast: &Ast) -> Option<GenericBoun
             }
             k = k + 1;
         }
+        i = i + 1;
+    }
+    return None;
+}
+// Existing semantic entries keep their unsupported-template guard.
+pub fn generic_structure(source:&text::Source,ast:&Ast)->Option<GenericBoundary>{
+    match generic_shape(source,ast){Some(e)=>{return Some(e);},None=>{},};
+    let mut i=0usize;
+    while i < vec_len(&ast.aggregates) {
+        let aggregate = vec_get_copy(&ast.aggregates, i);
+        if aggregate.type_parameters.count != 0 { return Some(GenericBoundary { code: 10, byte_offset: aggregate.name.start }); }
         i = i + 1;
     }
     i = 0;

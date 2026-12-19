@@ -1,0 +1,563 @@
+{
+ "schema": 1,
+ "scope": "f0-type-names",
+ "cases": [
+  {
+   "id": "TN-01",
+   "source": "fn main()->i32{return 0;}\n",
+   "expected": {
+    "heads": [
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     }
+    ]
+   },
+   "stage0": {
+    "status": "ok"
+   }
+  },
+  {
+   "id": "TN-02",
+   "source": "type Cell<T> = { value:T }; fn f(p:Cell<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "heads": [
+     {
+      "kind": 1,
+      "identity": 0,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 2,
+      "identity": 0,
+      "mode": 0,
+      "arity": 1,
+      "declaration_kind": 1
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     }
+    ]
+   },
+   "stage0": {
+    "status": "ok"
+   }
+  },
+  {
+   "id": "TN-03",
+   "source": "class Holder<T: Copy> { value:T } fn f(p:&Holder<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "heads": [
+     {
+      "kind": 1,
+      "identity": 0,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 2,
+      "identity": 0,
+      "mode": 4,
+      "arity": 1,
+      "declaration_kind": 2
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     }
+    ]
+   },
+   "stage0": {
+    "status": "ok"
+   }
+  },
+  {
+   "id": "TN-04",
+   "source": "type Choice<T> = union { a:T, b:bool }; fn f(p:&mut Choice<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "heads": [
+     {
+      "kind": 1,
+      "identity": 0,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 2,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 2,
+      "identity": 0,
+      "mode": 5,
+      "arity": 1,
+      "declaration_kind": 3
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     }
+    ]
+   },
+   "stage0": {
+    "status": "ok"
+   }
+  },
+  {
+   "id": "TN-05",
+   "source": "type Cell<T> = { v:T }; type Pair<A,B> = { a:A,b:B }; fn f(p:Pair<Cell<i32>,bool>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "heads": [
+     {
+      "kind": 1,
+      "identity": 0,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 1,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 1,
+      "identity": 2,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 2,
+      "identity": 0,
+      "mode": 0,
+      "arity": 1,
+      "declaration_kind": 1
+     },
+     {
+      "kind": 0,
+      "identity": 2,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 2,
+      "identity": 1,
+      "mode": 0,
+      "arity": 2,
+      "declaration_kind": 1
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     }
+    ]
+   },
+   "stage0": {
+    "status": "ok"
+   }
+  },
+  {
+   "id": "TN-06",
+   "source": "type T = { x:i32 }; fn relay<T>(v:T)->T{return v;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "heads": [
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 1,
+      "identity": 0,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 1,
+      "identity": 0,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     }
+    ]
+   },
+   "stage0": {
+    "status": "ok"
+   }
+  },
+  {
+   "id": "TN-07",
+   "source": "type Outer<T> = { inner:Inner<T> }; type Inner<U> = { value:U }; fn f(p:Outer<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "heads": [
+     {
+      "kind": 1,
+      "identity": 0,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 2,
+      "identity": 1,
+      "mode": 0,
+      "arity": 1,
+      "declaration_kind": 1
+     },
+     {
+      "kind": 1,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 2,
+      "identity": 0,
+      "mode": 0,
+      "arity": 1,
+      "declaration_kind": 1
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     }
+    ]
+   },
+   "stage0": {
+    "status": "ok"
+   }
+  },
+  {
+   "id": "TN-08",
+   "source": "fn f(p:Missing)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "error": {
+     "phase": 2,
+     "code": 2,
+     "line": 1,
+     "column": 8
+    }
+   },
+   "stage0": {
+    "status": "rejected",
+    "code": "E1002"
+   }
+  },
+  {
+   "id": "TN-09",
+   "source": "linear concept Live {} fn f(p:Live)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "error": {
+     "phase": 2,
+     "code": 3,
+     "line": 1,
+     "column": 31
+    }
+   },
+   "stage0": {
+    "status": "rejected",
+    "code": "E1003"
+   }
+  },
+  {
+   "id": "TN-10",
+   "source": "type Cell<T>={v:T}; fn f(p:Cell)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "error": {
+     "phase": 2,
+     "code": 12,
+     "line": 1,
+     "column": 28
+    }
+   },
+   "stage0": {
+    "status": "rejected",
+    "code": "E2012"
+   }
+  },
+  {
+   "id": "TN-11",
+   "source": "type Cell<T>={v:T}; fn f(p:Cell<i32,bool>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "error": {
+     "phase": 2,
+     "code": 12,
+     "line": 1,
+     "column": 28
+    }
+   },
+   "stage0": {
+    "status": "rejected",
+    "code": "E2012"
+   }
+  },
+  {
+   "id": "TN-12",
+   "source": "type P={x:i32}; fn f(p:P<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "error": {
+     "phase": 2,
+     "code": 12,
+     "line": 1,
+     "column": 24
+    }
+   },
+   "stage0": {
+    "status": "rejected",
+    "code": "E2012"
+   }
+  },
+  {
+   "id": "TN-13",
+   "source": "type P={x:i32}; class P {} fn main()->i32{return 0;}\n",
+   "expected": {
+    "error": {
+     "phase": 1,
+     "code": 1,
+     "line": 1,
+     "column": 23
+    }
+   },
+   "stage0": {
+    "status": "rejected",
+    "code": "E1001"
+   }
+  },
+  {
+   "id": "TN-14",
+   "source": "type Cell<T>={v:T}; fn f(p:T)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "error": {
+     "phase": 2,
+     "code": 2,
+     "line": 1,
+     "column": 28
+    }
+   },
+   "stage0": {
+    "status": "rejected",
+    "code": "E1002"
+   }
+  },
+  {
+   "id": "TN-15",
+   "source": "type Cell<T>={v:T}; type Other<U>={v:T}; fn main()->i32{return 0;}\n",
+   "expected": {
+    "error": {
+     "phase": 2,
+     "code": 2,
+     "line": 1,
+     "column": 38
+    }
+   },
+   "stage0": {
+    "status": "rejected",
+    "code": "E1002"
+   }
+  },
+  {
+   "id": "TN-16",
+   "source": "fn f(p:Vec<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "expected": {
+    "error": {
+     "phase": 2,
+     "code": 10,
+     "line": 1,
+     "column": 8
+    }
+   },
+   "stage0": {
+    "status": "ok"
+   }
+  },
+  {
+   "id": "TN-17",
+   "source": "class Vec {} fn f(p:&Vec)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "heads": [
+     {
+      "kind": 2,
+      "identity": 0,
+      "mode": 4,
+      "arity": 0,
+      "declaration_kind": 2
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     }
+    ]
+   }
+  },
+  {
+   "id": "TN-18",
+   "source": "class Holder<T: allow drop> { drop(&mut self) {} value:T } fn f(p:&Holder<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "heads": [
+     {
+      "kind": 1,
+      "identity": 0,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 2,
+      "identity": 0,
+      "mode": 4,
+      "arity": 1,
+      "declaration_kind": 2
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     },
+     {
+      "kind": 0,
+      "identity": 1,
+      "mode": 0,
+      "arity": 0,
+      "declaration_kind": 0
+     }
+    ]
+   }
+  }
+ ]
+}
