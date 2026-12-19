@@ -860,6 +860,114 @@
      "column": 80
     }
    }
+  },
+  {
+   "id": "GN-37",
+   "source": "fn relay<T>(v:T)->T { return v; } fn main()->i32 { return relay::<i32> /* ( */ (4); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-38",
+   "source": "fn relay<T> /* ( /* ) */ */ (v:T)->T { return v; } fn main()->i32 { return relay::<i32>(4); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-39",
+   "source": "fn relay<T>(v:T)->T { return v; } fn main()->i32 { let relay_g0 = 8; let relay_g0_ = 2; return relay(4)+relay_g0+relay_g0_; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 14,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-40",
+   "source": "fn relay<T>(v:T)->T { return v; } fn apply(relay_g0:i32)->i32 { return relay(4)+relay_g0; } fn main()->i32 { return apply(8); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 12,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-41",
+   "source": "fn relay<T>(v:T)->T { return v; } fn outer<U>(v:U)->U { let relay_g1 = 8; return relay::<U> /* ( */ (v); } fn main()->i32 { return outer(4); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-42",
+   "source": "fn relay<T>(v:T)->T { return v; } fn main()->i32 { return relay::<i32> // (\n(4); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
   }
  ]
 }

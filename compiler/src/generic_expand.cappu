@@ -34,6 +34,7 @@ pub class Expanded {
     priv functions: Vec<usize>, priv removed: usize, priv instances: usize
 }
 class Builder {
+    tokens: lex::Tokens,
     bytes: Vec<u8>, out: Vec<u8>, names: Vec<u8>, spellings: Vec<u8>,
     distinct: Vec<Distinct>, arguments: Vec<usize>, calls: Vec<usize>, call_order: Vec<usize>,
     edits: Vec<Edit>, regions: Vec<Region>, replacements: Vec<Replacement>, spans: Vec<parser::Range>,
@@ -94,11 +95,11 @@ fn same_bytes(v: &Vec<u8>, a: parser::Range, w: &Vec<u8>, c: parser::Range) -> b
     while i < a.count { if vec_get_copy(v, a.start + i) != vec_get_copy(w, c.start + i) { return false; } i = i + 1; }
     return true;
 }
-fn name_taken(b: &Builder, source: &text::Source, ast: &parser::Ast, name: parser::Range, own: usize) -> bool {
+fn name_taken(b: &Builder, source: &text::Source, name: parser::Range, own: usize) -> bool {
     let mut f = 0usize;
-    while f < parser::function_count(ast) {
-        let t = parser::function(ast, f).name;
-        if t.end - t.start == name.count {
+    while f < lex::count(&b.tokens) {
+        let t = lex::get(&b.tokens, f);
+        if t.kind == 1 && t.end - t.start == name.count {
             let mut same = true; let mut i = 0usize;
             while i < name.count { if text::byte_at(source, t.start + i) != vec_get_copy(&b.names, name.start + i) { same = false; } i = i + 1; }
             if same { return true; }
@@ -109,7 +110,8 @@ fn name_taken(b: &Builder, source: &text::Source, ast: &parser::Ast, name: parse
     while k < own { if same_bytes(&b.names, vec_get_copy(&b.distinct, k).name, &b.names, name) { return true; } k = k + 1; }
     return false;
 }
-// `<callee>_g<k>`, lengthened with `_` until no function or earlier instance uses it.
+// Avoid every source identifier, including local bindings in instance bodies.
+// Append underscores until the name is also distinct from earlier instances.
 fn instance_name(b: &mut Builder, source: &text::Source, ast: &parser::Ast, function: usize, k: usize) -> Option<parser::Range> {
     let start = vec_len(&b.names); let t = parser::function(ast, function).name; let mut i = t.start;
     while i < t.end { if !put(&mut b.names, text::byte_at(source, i)) { return None; } i = i + 1; }
@@ -120,7 +122,7 @@ fn instance_name(b: &mut Builder, source: &text::Source, ast: &parser::Ast, func
     let mut d = vec_len(&digits);
     while d != 0 { d = d - 1; if !put(&mut b.names, vec_get_copy(&digits, d)) { return None; } }
     let mut range = parser::Range { start: start, count: vec_len(&b.names) - start };
-    while name_taken(&*b, source, ast, range, k) {
+    while name_taken(&*b, source, range, k) {
         if !put(&mut b.names, 95) { return None; }
         range = parser::Range { start: start, count: vec_len(&b.names) - start };
     }
@@ -206,9 +208,13 @@ fn emit_name(b: &mut Builder, name: parser::Range) -> bool {
     return true;
 }
 fn first_open(b: &Builder, from: usize) -> usize {
-    let mut i = from;
-    while i < vec_len(&b.bytes) && vec_get_copy(&b.bytes, i) != 40 { i = i + 1; }
-    return i;
+    let mut i = 0usize;
+    while i < lex::count(&b.tokens) {
+        let t = lex::get(&b.tokens, i);
+        if t.start >= from && t.kind == 3 && t.end - t.start == 1 && vec_get_copy(&b.bytes, t.start) == 40 { return t.start; }
+        i = i + 1;
+    }
+    return vec_len(&b.bytes);
 }
 // End of a call's callee name, past any `::<...>`.
 fn callee_end(b: &Builder, ast: &parser::Ast, n: typed::Instance) -> usize {
@@ -401,7 +407,11 @@ pub fn expand(source: text::Source) -> result::Result<Expanded, Diagnostic> {
                     Ok(copied) => { match typed::analyze_instances(copied, 64) {
                         Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
                         Ok(p) => {
-                            let mut b = Builder { bytes: bytes, out: vec_new(), names: vec_new(), spellings: vec_new(),
+                            let tokens = match lex::tokenize(&source) {
+                                Ok(tokens) => { tokens },
+                                Err(_) => { return fail(source, 0, 7, 0); },
+                            };
+                            let mut b = Builder { tokens: tokens, bytes: bytes, out: vec_new(), names: vec_new(), spellings: vec_new(),
                                 distinct: vec_new(), arguments: vec_new(), calls: vec_new(), call_order: vec_new(),
                                 edits: vec_new(), regions: vec_new(), replacements: vec_new(), spans: vec_new(),
                                 pending: vec_new(), nested: vec_new() };
