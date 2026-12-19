@@ -12,6 +12,11 @@ pub type Function = {
 pub type TypeParameter = { name: lex::Token, bound: u8, bound_token: Option<lex::Token> };
 // `callee::<A, B>(...)`: callee is the name token, arguments index type_arguments.
 pub type TypeApplication = { callee: lex::Token, open: lex::Token, arguments: Range };
+// Postorder type syntax. Argument links index type_syntax nodes. A reference
+// wraps the named/applied type in the same node; legacy reference rows remain.
+pub type TypeSyntax = { name: lex::Token, start: usize, end: usize, mode: u8, slice: bool, arguments: Range };
+type TypeFrame = { name: lex::Token, first: lex::Token, borrow: Option<lex::Token>,
+    mutable: Option<lex::Token>, open: Option<lex::Token>, arguments: Vec<usize> };
 // The first generic-syntax problem: 1=duplicate type parameter, 10=unsupported,
 // 12=explicit type argument count mismatch. Callers attach their own phase.
 pub type GenericBoundary = { code: u8, byte_offset: usize };
@@ -125,7 +130,7 @@ pub class Ast {
     priv invariants: Vec<Invariant>, priv match_tables: Vec<MatchTable>, priv match_entries: Vec<MatchEntry>,
     priv matches: Vec<MatchExpression>, priv match_arms: Vec<MatchArm>, priv match_links: Vec<usize>, priv block_results: Vec<BlockResult>,
     priv destructors: Vec<Destructor>,
-    priv reference_types: Vec<ReferenceType>,
+    priv reference_types: Vec<ReferenceType>, priv type_syntax: Vec<TypeSyntax>, priv type_syntax_links: Vec<usize>,
     priv type_parameters: Vec<TypeParameter>, priv type_applications: Vec<TypeApplication>, priv type_arguments: Vec<lex::Token>,
     priv resources: bool, priv resource_start: usize
 }
@@ -215,34 +220,82 @@ fn resource_syntax(p: &mut Parser, at: usize) {
 // `&mut [T]`. A reference returns its element token and records the rest in
 // reference_types. Only shared `&u8` / `&[u8]` (D058) stay outside resource
 // syntax; every other reference keeps the resource pipeline's boundary.
-fn parse_type(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Option<lex::Token> {
+fn type_head(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Option<TypeFrame> {
     let first = peek(tokens, p.at);
-    if identifier(source, first) { p.at = p.at + 1; return Some(first); }
-    if !symbol(source, first, 38) { let _ = fail(p, 3, first.start); return None; }
+    let mut borrow: Option<lex::Token> = None; let mut mutable: Option<lex::Token> = None; let mut open: Option<lex::Token> = None;
+    if symbol(source, first, 38) {
+        borrow = Some(first); p.at = p.at + 1;
+        if keyword(source, peek(tokens, p.at)) == 4 { mutable = Some(peek(tokens, p.at)); p.at = p.at + 1; }
+        if symbol(source, peek(tokens, p.at), 91) { open = Some(peek(tokens, p.at)); p.at = p.at + 1; }
+    }
+    let name = peek(tokens, p.at);
+    if !identifier(source, name) { let _ = fail(p, 3, name.start); return None; }
     p.at = p.at + 1;
-    let mut mutable: Option<lex::Token> = None;
-    if keyword(source, peek(tokens, p.at)) == 4 { mutable = Some(peek(tokens, p.at)); p.at = p.at + 1; }
-    let mut open: Option<lex::Token> = None;
-    if symbol(source, peek(tokens, p.at), 91) { open = Some(peek(tokens, p.at)); p.at = p.at + 1; }
-    let element = peek(tokens, p.at);
-    if !identifier(source, element) { let _ = fail(p, 3, element.start); return None; }
-    p.at = p.at + 1;
-    let mut close: Option<lex::Token> = None;
-    match open {
-        Some(_) => {
-            let token = peek(tokens, p.at);
-            if !symbol(source, token, 93) { let _ = fail(p, 3, token.start); return None; }
-            close = Some(token); p.at = p.at + 1;
-        },
+    return Some(TypeFrame { name:name,first:first,borrow:borrow,mutable:mutable,open:open,arguments:vec_new() });
+}
+fn finish_type(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, frame: TypeFrame) -> Option<usize> {
+    let mut close: Option<lex::Token> = None; let mut slice = false; let mut mode = 0u8;
+    match frame.open {
+        Some(_) => { let token = peek(tokens, p.at); if !take_symbol(&mut *p, source, tokens, 93) { return None; } close = Some(token); slice = true; },
         None => {},
     };
-    let mut shared_byte = spelled(source, element, 117, 56, 0, 0, 0, 2);
-    match mutable { Some(_) => { shared_byte = false; }, None => {}, };
-    if !shared_byte { resource_syntax(&mut *p, first.start); }
-    if !push(&mut p.ast.reference_types, ReferenceType {
-        type_name: element, borrow: first, mutable: mutable, open: open, close: close
-    }) { let _ = fail(p, 5, first.start); return None; }
-    return Some(element);
+    match frame.borrow {
+        Some(borrow) => {
+            mode = 4; match frame.mutable { Some(_) => { mode = 5; }, None => {}, };
+            if mode != 4 || !spelled(source, frame.name, 117, 56, 0, 0, 0, 2) { resource_syntax(&mut *p, borrow.start); }
+            if !push(&mut p.ast.reference_types, ReferenceType { type_name:frame.name,borrow:borrow,mutable:frame.mutable,open:frame.open,close:close }) { let _ = fail(p,5,frame.first.start); return None; }
+        }, None => {},
+    };
+    if !type_modifiers(&mut *p, source, tokens, frame.name) { return None; }
+    let start = vec_len(&p.ast.type_syntax_links); let mut i = 0usize;
+    while i < vec_len(&frame.arguments) {
+        if !push(&mut p.ast.type_syntax_links, vec_get_copy(&frame.arguments,i)) { let _ = fail(p,5,frame.first.start); return None; }
+        i = i + 1;
+    }
+    let id = vec_len(&p.ast.type_syntax);
+    if !push(&mut p.ast.type_syntax, TypeSyntax { name:frame.name,start:frame.first.start,end:peek(tokens,p.at-1).end,
+        mode:mode,slice:slice,arguments:Range{start:start,count:vec_len(&frame.arguments)} }) { let _ = fail(p,5,frame.first.start); return None; }
+    return Some(id);
+}
+// Explicit frames allow nested type applications without native recursion.
+fn parse_type(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens) -> Option<lex::Token> {
+    let mut frames = vec_new::<TypeFrame>(); let mut completed: Option<usize> = None;
+    while true {
+        match completed {
+            None => { match type_head(&mut *p,source,tokens) {
+                None => { return None; },
+                Some(frame) => {
+                    if symbol(source,peek(tokens,p.at),60) {
+                        p.at = p.at + 1;
+                        if !push(&mut frames,frame) { let at = peek(tokens,p.at).start; let _ = fail(p,5,at); return None; }
+                    } else { completed = finish_type(&mut *p,source,tokens,frame); match completed {None=>{return None;},Some(_)=>{},}; }
+                },
+            }; },
+            Some(id) => {
+                match vec_pop(&mut frames) {
+                    None => { return Some(vec_get_copy(&p.ast.type_syntax,id).name); },
+                    Some(saved) => {
+                        let mut frame = saved;
+                        if !push(&mut frame.arguments,id) { let at = peek(tokens,p.at).start; let _ = fail(p,5,at); return None; }
+                        if symbol(source,peek(tokens,p.at),44) {
+                            p.at = p.at + 1;
+                            if !symbol(source,peek(tokens,p.at),62) {
+                                if !push(&mut frames,frame) { let at = peek(tokens,p.at).start; let _ = fail(p,5,at); return None; }
+                                completed = None;
+                            } else {
+                                p.at = p.at + 1; completed = finish_type(&mut *p,source,tokens,frame);
+                                match completed {None=>{return None;},Some(_)=>{},};
+                            }
+                        } else {
+                            if !take_symbol(&mut *p,source,tokens,62) { return None; }
+                            completed = finish_type(&mut *p,source,tokens,frame); match completed {None=>{return None;},Some(_)=>{},};
+                        }
+                    },
+                };
+            },
+        };
+    }
+    return None;
 }
 
 // Keep each modifier attached to its source type occurrence. Type checking
@@ -1398,7 +1451,7 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
             invariants:vec_new(),match_tables:vec_new(),match_entries:vec_new(),
             matches:vec_new(),match_arms:vec_new(),match_links:vec_new(),block_results:vec_new(),
             destructors:vec_new(),
-            reference_types:vec_new(),
+            reference_types:vec_new(),type_syntax:vec_new(),type_syntax_links:vec_new(),
             type_parameters:vec_new(),type_applications:vec_new(),type_arguments:vec_new(),
             resources: false, resource_start: 0
         }, match_sites:vec_new(),match_index:vec_new()
@@ -1439,6 +1492,9 @@ pub fn parse(source: &text::Source) -> result::Result<Ast, Diagnostic> {
 }
 
 pub fn function_count(ast: &Ast) -> usize { return vec_len(&ast.functions); }
+pub fn type_syntax_count(ast:&Ast)->usize{return vec_len(&ast.type_syntax);}
+pub fn type_syntax(ast:&Ast,at:usize)->TypeSyntax{return vec_get_copy(&ast.type_syntax,at);}
+pub fn type_syntax_argument(ast:&Ast,at:usize)->usize{return vec_get_copy(&ast.type_syntax_links,at);}
 pub fn type_parameter_count(ast: &Ast) -> usize { return vec_len(&ast.type_parameters); }
 pub fn type_parameter(ast: &Ast, at: usize) -> TypeParameter { return vec_get_copy(&ast.type_parameters, at); }
 pub fn type_application_count(ast: &Ast) -> usize { return vec_len(&ast.type_applications); }
@@ -1570,6 +1626,12 @@ pub fn generic_structure(source: &text::Source, ast: &Ast) -> Option<GenericBoun
             }
             k = k + 1;
         }
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&ast.type_syntax) {
+        let syntax = vec_get_copy(&ast.type_syntax,i);
+        if syntax.arguments.count != 0 { return Some(GenericBoundary {code:10,byte_offset:syntax.name.start}); }
         i = i + 1;
     }
     return None;
