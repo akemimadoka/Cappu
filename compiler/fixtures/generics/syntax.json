@@ -676,6 +676,113 @@
      "second_mode": 0
     }
    ]
+  },
+  {
+   "id": "G1-28",
+   "source": "type Cell<T>={value:T}; fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 6
+   },
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 6
+   },
+   "templates": [
+    {
+     "name": 5,
+     "parameters": {
+      "start": 0,
+      "count": 1
+     },
+     "fields": [
+      {
+       "Some": 0
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "G1-29",
+   "source": "fn main()->i32{let v:Vec<i32>=vec_new::<i32>();return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 22
+   },
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 22
+   },
+   "applications": [
+    {
+     "name": 21,
+     "start": 21,
+     "end": 29,
+     "mode": 0,
+     "slice": false,
+     "count": 1,
+     "first": 25,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    }
+   ]
+  },
+  {
+   "id": "G1-30",
+   "source": "class Holder<T: allow drop> { drop(&mut self) {} value:T } fn f(p:&Holder<i32>)->i32{return 0;} fn main()->i32{return 0;}\n",
+   "stage0": {
+    "status": "ok"
+   },
+   "f0": {
+    "code": 10,
+    "line": 1,
+    "column": 7
+   },
+   "resource": {
+    "code": 10,
+    "line": 1,
+    "column": 7
+   },
+   "templates": [
+    {
+     "name": 6,
+     "parameters": {
+      "start": 0,
+      "count": 1
+     },
+     "fields": [
+      {
+       "Some": 0
+      }
+     ]
+    }
+   ],
+   "applications": [
+    {
+     "name": 67,
+     "start": 66,
+     "end": 78,
+     "mode": 4,
+     "slice": false,
+     "count": 1,
+     "first": 74,
+     "first_mode": 0,
+     "second": 0,
+     "second_mode": 0
+    }
+   ]
   }
  ]
 }
