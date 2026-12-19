@@ -1,0 +1,113 @@
+// G5: lexical type heads and application arity. This is not a typed program,
+// an instance table, layout, capability witness or execution permission.
+import root::source as text;
+import root::parser as parser;
+import root::lexer as lex;
+import root::types as types;
+import std::result as result;
+
+// kind 0: scalar ID, 1: type_parameter ID, 2: aggregate declaration ID.
+// Syntax node IDs and argument links stay with this owner.
+pub type Head = { kind:u8, identity:usize };
+pub type Diagnostic = { phase:u8, code:u8, position:text::Position };
+pub class Names { priv source:text::Source, priv ast:parser::Ast, priv heads:Vec<Head> }
+
+fn same(source:&text::Source,a:lex::Token,b:lex::Token)->bool{
+    if a.end-a.start!=b.end-b.start{return false;}
+    let mut i=0usize;
+    while i<a.end-a.start{if text::byte_at(source,a.start+i)!=text::byte_at(source,b.start+i){return false;}i=i+1;}
+    return true;
+}
+fn word(source:&text::Source,a:lex::Token,b:&[u8])->bool{
+    if a.end-a.start!=slice_len(b){return false;}
+    let mut i=0usize;
+    while i<slice_len(b){if text::byte_at(source,a.start+i)!=*slice_get(b,i){return false;}i=i+1;}
+    return true;
+}
+fn intrinsic(source:&text::Source,name:lex::Token)->bool{
+    return word(source,name,b"Vec") || word(source,name,b"Owned") || word(source,name,b"Slice")
+        || word(source,name,b"SliceMut") || word(source,name,b"Ptr") || word(source,name,b"Arena")
+        || word(source,name,b"SlotMem") || word(source,name,b"Cont");
+}
+fn deferred(source:&text::Source,name:lex::Token)->bool{
+    return intrinsic(source,name) || word(source,name,b"Option") || word(source,name,b"Either") || word(source,name,b"Result");
+}
+fn error(source:&text::Source,phase:u8,code:u8,at:usize)->Diagnostic{
+    return Diagnostic{phase:phase,code:code,position:text::position(source,at)};
+}
+fn declarations(source:&text::Source,ast:&parser::Ast)->Option<Diagnostic>{
+    let mut i=0usize;
+    while i<parser::aggregate_count(ast)+parser::concept_count(ast){
+        let mut name=lex::Token{kind:0,start:0,end:0};
+        if i<parser::aggregate_count(ast){name=parser::aggregate(ast,i).name;}
+        else{name=parser::concept_info(ast,i-parser::aggregate_count(ast)).name;}
+        if types::reserved_type_name(source,name) || types::reserved_identifier(source,name){return Some(error(source,1,4,name.start));}
+        let mut j=0usize;
+        while j<i{
+            let mut previous=name;
+            if j<parser::aggregate_count(ast){previous=parser::aggregate(ast,j).name;}
+            else{previous=parser::concept_info(ast,j-parser::aggregate_count(ast)).name;}
+            if same(source,name,previous){return Some(error(source,1,1,name.start));}
+            j=j+1;
+        }
+        i=i+1;
+    }
+    return None;
+}
+fn head(source:&text::Source,ast:&parser::Ast,node:parser::TypeSyntax)->result::Result<Head,Diagnostic>{
+    match parser::type_parameter_at(source,ast,node.name){
+        Some(id)=>{
+            if node.arguments.count!=0{return result::err(error(source,2,12,node.name.start));}
+            return result::ok(Head{kind:1,identity:id});
+        },None=>{},
+    };
+    match types::builtin_type(source,node.name){
+        Some(id)=>{
+            if node.arguments.count!=0{return result::err(error(source,2,12,node.name.start));}
+            return result::ok(Head{kind:0,identity:id});
+        },None=>{},
+    };
+    let mut i=0usize;
+    while i<parser::aggregate_count(ast){
+        let declaration=parser::aggregate(ast,i);
+        if same(source,node.name,declaration.name){
+            if node.arguments.count!=declaration.type_parameters.count{return result::err(error(source,2,12,node.name.start));}
+            return result::ok(Head{kind:2,identity:i});
+        }
+        i=i+1;
+    }
+    i=0;
+    while i<parser::concept_count(ast){
+        if same(source,node.name,parser::concept_info(ast,i).name){return result::err(error(source,2,3,node.name.start));}
+        i=i+1;
+    }
+    if deferred(source,node.name) || types::reserved_type_name(source,node.name){return result::err(error(source,2,10,node.name.start));}
+    return result::err(error(source,2,2,node.name.start));
+}
+pub fn resolve(source:text::Source)->result::Result<Names,Diagnostic>{
+    match parser::parse(&source){
+        Err(e)=>{return result::err(error(&source,0,e.code,e.byte_offset));},
+        Ok(ast)=>{
+            match declarations(&source,&ast){Some(e)=>{return result::err(e);},None=>{},};
+            match types::shadowing_type_parameter(&source,&ast){Some(at)=>{return result::err(error(&source,1,1,at));},None=>{},};
+            match parser::generic_shape(&source,&ast){Some(e)=>{return result::err(error(&source,2,e.code,e.byte_offset));},None=>{},};
+            let mut heads=vec_new::<Head>();let mut i=0usize;
+            while i<parser::type_syntax_count(&ast){
+                match head(&source,&ast,parser::type_syntax(&ast,i)){
+                    Err(e)=>{return result::err(e);},
+                    Ok(value)=>{match vec_try_push(&mut heads,value){None=>{},Some(_)=>{return result::err(error(&source,2,7,0));},};},
+                };
+                i=i+1;
+            }
+            return result::ok(Names{source:source,ast:ast,heads:heads});
+        },
+    };
+}
+pub fn count(p:&Names)->usize{return vec_len(&p.heads);}
+pub fn binding(p:&Names,i:usize)->Head{return vec_get_copy(&p.heads,i);}
+pub fn syntax(p:&Names,i:usize)->parser::TypeSyntax{return parser::type_syntax(&p.ast,i);}
+pub fn argument(p:&Names,i:usize)->usize{return parser::type_syntax_argument(&p.ast,i);}
+pub fn source_byte(p:&Names,i:usize)->u8{return text::byte_at(&p.source,i);}
+pub fn declaration(p:&Names,i:usize)->parser::Aggregate{return parser::aggregate(&p.ast,i);}
+pub fn field(p:&Names,i:usize)->parser::Field{return parser::field(&p.ast,i);}
+pub fn type_parameter(p:&Names,i:usize)->parser::TypeParameter{return parser::type_parameter(&p.ast,i);}
