@@ -17,8 +17,8 @@ pub type TypeApplication = { callee: lex::Token, open: lex::Token, arguments: Ra
 pub type GenericBoundary = { code: u8, byte_offset: usize };
 // Declaration kinds: 1=struct, 2=class, 3=union. Parsing establishes no active-member facts.
 // `copy` is a class's Copy declaration keyword (§2.3), at most one per class.
-// F0 classes have no type parameters, so a `where` condition is never valid.
-pub type Aggregate = { kind: u8, name: lex::Token, fields: Range, copy: Option<lex::Token> };
+// Template parameters are parsed here; layout and instantiation are checked later.
+pub type Aggregate = { kind: u8, name: lex::Token, fields: Range, copy: Option<lex::Token>, type_parameters: Range };
 pub type Field = { name: lex::Token, type_name: lex::Token, embedded: bool, visibility: u8 };
 // A class-body `drop(&mut self) { ... }`. `function` indexes a compiler-only
 // entry whose sole parameter is the receiver; it is never a callable name.
@@ -1289,6 +1289,12 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
     let name = peek(tokens, p.at);
     if !identifier(source, name) { return fail(p, 3, name.start); }
     p.at = p.at + 1;
+    let mut parameters = Range { start: vec_len(&p.ast.type_parameters), count: 0 };
+    if symbol(source, peek(tokens, p.at), 60) {
+        match parse_type_parameters(&mut *p, source, tokens) {
+            Some(range) => { parameters = range; }, None => { return false; },
+        };
+    }
     if alias {
         if !take_symbol(&mut *p, source, tokens, 61) { return false; }
         kind = 1;
@@ -1354,7 +1360,7 @@ fn parse_aggregate(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, 
     if alias && !take_symbol(&mut *p, source, tokens, 59) { return false; }
     p.ast.extended = true;
     return push(&mut p.ast.aggregates, Aggregate {
-        kind: kind, name: name, fields: Range { start: start, count: vec_len(&p.ast.fields) - start }, copy: copy
+        kind: kind, name: name, fields: Range { start: start, count: vec_len(&p.ast.fields) - start }, copy: copy, type_parameters: parameters
     }) || fail(p, 5, name.start);
 }
 
@@ -1474,8 +1480,8 @@ pub fn generic_boundary(source: &text::Source, ast: &Ast) -> Option<GenericBound
 }
 
 // The type parameter a type token names: the innermost enclosing top-level
-// item must be a function declaring a parameter with that spelling. Items do
-// not nest, so a function's scope runs from its name to the next item.
+// item must declare a parameter with that spelling. Functions and aggregate
+// templates have distinct ranges; a non-template item ends the prior scope.
 pub fn type_parameter_at(source: &text::Source, ast: &Ast, token: lex::Token) -> Option<usize> {
     if vec_len(&ast.type_parameters) == 0 { return None; }
     let mut owner: Option<usize> = None; let mut best = 0usize; let mut found = false;
@@ -1488,7 +1494,7 @@ pub fn type_parameter_at(source: &text::Source, ast: &Ast, token: lex::Token) ->
     i = 0;
     while i < vec_len(&ast.aggregates) {
         let at = vec_get_copy(&ast.aggregates, i).name.start;
-        if at < token.start && (!found || at > best) { best = at; found = true; owner = None; }
+        if at < token.start && (!found || at > best) { best = at; found = true; owner = Some(vec_len(&ast.functions) + i); }
         i = i + 1;
     }
     i = 0;
@@ -1500,7 +1506,9 @@ pub fn type_parameter_at(source: &text::Source, ast: &Ast, token: lex::Token) ->
     match owner {
         None => { return None; },
         Some(f) => {
-            let range = vec_get_copy(&ast.functions, f).type_parameters;
+            let mut range = Range { start: 0, count: 0 };
+            if f < vec_len(&ast.functions) { range = vec_get_copy(&ast.functions, f).type_parameters; }
+            else { range = vec_get_copy(&ast.aggregates, f - vec_len(&ast.functions)).type_parameters; }
             let mut j = 0usize;
             while j < range.count {
                 if same_spelling(source, vec_get_copy(&ast.type_parameters, range.start + j).name, token) { return Some(range.start + j); }
@@ -1515,8 +1523,10 @@ pub fn type_parameter_at(source: &text::Source, ast: &Ast, token: lex::Token) ->
 // (E1001), unsupported bounds (E0002) and explicit argument counts (E2012).
 pub fn generic_structure(source: &text::Source, ast: &Ast) -> Option<GenericBoundary> {
     let mut f = 0usize;
-    while f < vec_len(&ast.functions) {
-        let range = vec_get_copy(&ast.functions, f).type_parameters;
+    while f < vec_len(&ast.functions) + vec_len(&ast.aggregates) {
+        let mut range = Range { start: 0, count: 0 };
+        if f < vec_len(&ast.functions) { range = vec_get_copy(&ast.functions, f).type_parameters; }
+        else { range = vec_get_copy(&ast.aggregates, f - vec_len(&ast.functions)).type_parameters; }
         let mut i = 0usize;
         while i < range.count {
             let entry = vec_get_copy(&ast.type_parameters, range.start + i);
@@ -1537,6 +1547,12 @@ pub fn generic_structure(source: &text::Source, ast: &Ast) -> Option<GenericBoun
         if entry.bound == 3 { match entry.bound_token {
             Some(token) => { return Some(GenericBoundary { code: 10, byte_offset: token.start }); }, None => {},
         }; }
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&ast.aggregates) {
+        let aggregate = vec_get_copy(&ast.aggregates, i);
+        if aggregate.type_parameters.count != 0 { return Some(GenericBoundary { code: 10, byte_offset: aggregate.name.start }); }
         i = i + 1;
     }
     i = 0;
