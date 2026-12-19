@@ -37,7 +37,7 @@ pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 pub type Instance = { node: usize, function: usize, caller: usize, arguments: parser::Range, at: usize };
 // A borrow argument of a `&T` / `&mut T` formal: its type is the reference
 // (kind 4 / 5) to the variable's solution, fixed after locals resolve.
-type GenericBorrow = { node: usize, variable: usize, kind: u8, at: usize };
+type GenericBorrow = { node: usize, variable: usize, kind: u8, at: usize, forwarded: bool };
 type GenericCall = { node: usize, function: usize, caller: usize, callee: usize, base: usize };
 type Failure = { code: u8, at: usize };
 type Anchor = { node: usize, candidates: domain::Domain, code: u8, at: usize };
@@ -172,7 +172,7 @@ fn generic_variables(c: &mut Context, program: &bind::Types) -> bool {
                         let arg = vec_get_copy(&c.data.nodes, argument);
                         if arg.kind == 17 || arg.kind == 18 {
                             if !push(&mut c.edges, Edge { left: arg.left, right: call.base + j, code: 20, at: call.callee })
-                                || !push(&mut c.generic_borrows, GenericBorrow { node: argument, variable: call.base + j, kind: info.kind, at: arg.start }) { return fail(c, 7, call.callee); }
+                                || !push(&mut c.generic_borrows, GenericBorrow { node: argument, variable: call.base + j, kind: info.kind, at: arg.start, forwarded: false }) { return fail(c, 7, call.callee); }
                         } else {
                             // A reference parameter forwarded as is: its referent
                             // type binds the variable.
@@ -182,7 +182,9 @@ fn generic_variables(c: &mut Context, program: &bind::Types) -> bool {
                                     if (given.kind != 4 && given.kind != 5) || (info.kind == 5 && given.kind != 5) { return fail(c, 20, call.callee); }
                                     if !anchor(&mut *c, call.base + j, domain::exact(given.base), 20, call.callee) { return false; }
                                 },
-                                None => { return fail(c, 10, call.callee); },
+                                None => {
+                                    if !push(&mut c.generic_borrows, GenericBorrow { node: argument, variable: call.base + j, kind: info.kind, at: call.callee, forwarded: true }) { return fail(c, 7, call.callee); }
+                                },
                             };
                         }
                     }
@@ -219,7 +221,16 @@ fn generic_variables(c: &mut Context, program: &bind::Types) -> bool {
             }
         } else {
             let info = bind::type_info(program, f.result_type);
-            if (info.kind == 4 || info.kind == 5) && is_generic(program, info.base) { return fail(c, 10, call.callee); }
+            if (info.kind == 4 || info.kind == 5) && is_generic(program, info.base) {
+                j = 0;
+                while j < range.count {
+                    if bind::type_parameter_type(program, range.start + j) == info.base {
+                        vec_set_copy(&mut used, j, true);
+                        if !push(&mut c.generic_borrows, GenericBorrow { node: call.node, variable: call.base + j, kind: info.kind, at: call.callee, forwarded: false }) { return fail(c, 7, call.callee); }
+                    }
+                    j = j + 1;
+                }
+            }
         }
         let mut explicit = false; let mut a2 = 0usize;
         while a2 < bind::type_application_count(program) {
@@ -251,10 +262,17 @@ fn generic_borrows(c: &mut Context, program: &bind::Types) -> bool {
                 }
                 if view == 0 { return fail(c, 10, g.at); }
                 let node_root = representative(&mut *c, g.node);
+                if g.forwarded {
+                    match domain::resolved(vec_get_copy(&c.domains, node_root)) {
+                        Some(id) => { let given = bind::type_info(program, id); if given.base != base || (given.kind != g.kind && (g.kind != 4 || given.kind != 5)) { return fail(c, 20, g.at); } },
+                        None => { return fail(c, 20, g.at); },
+                    };
+                } else {
                 let constrained = domain::intersect(vec_get_copy(&c.domains, node_root), domain::exact(view));
                 if domain::empty(constrained) { return fail(c, 20, g.at); }
                 vec_set_copy(&mut c.domains, node_root, constrained);
-                let mut node = vec_get_copy(&c.data.nodes, g.node); node.index = view; vec_set_copy(&mut c.data.nodes, g.node, node);
+                let mut node = vec_get_copy(&c.data.nodes, g.node); if node.kind == 17 || node.kind == 18 { node.index = view; vec_set_copy(&mut c.data.nodes, g.node, node); }
+                }
             },
             None => { return fail(c, 20, g.at); },
         };
@@ -368,7 +386,8 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
                 if raw.arguments.count != f.parameters.count { return fail(c, 2, start); }
                 let generic = bind::function_type_parameters(program, binding.index).count != 0;
                 if generic {
-                    if is_generic(program, f.result_type) { candidates = domain::any(); }
+                    let output = bind::type_info(program, f.result_type);
+                    if is_generic(program, f.result_type) || ((output.kind == 4 || output.kind == 5) && is_generic(program, output.base)) { candidates = domain::any(); }
                     if !push(&mut c.generic_calls, GenericCall { node: index, function: binding.index, caller: binding.function, callee: binding.token.start, base: 0 }) { return fail(c, 7, start); }
                 }
                 let mut i = 0usize;
@@ -862,10 +881,45 @@ fn activate_results(c: &mut Context, program: &bind::Types) -> bool {
     }
     return true;
 }
+fn narrow_generic(c: &mut Context, root: usize, other: domain::Domain, at: usize) -> bool {
+    if domain::empty(domain::intersect(vec_get_copy(&c.domains, root), other)) { return fail(c, 20, at); }
+    return narrow_result(c, root, other, at);
+}
+// Reference shape relates a call's inference variable to its result or borrow.
+// Propagate in both directions before defaulting local or integer types.
+fn generic_views(c: &mut Context, program: &bind::Types) -> bool {
+    let mut k = 0usize;
+    while k < vec_len(&c.generic_borrows) {
+        let g = vec_get_copy(&c.generic_borrows, k);
+        let root = representative(&mut *c, g.variable);
+        let output = representative(&mut *c, g.node);
+        match domain::resolved(vec_get_copy(&c.domains, output)) {
+            Some(id) => {
+                let info = bind::type_info(program, id);
+                if info.kind != g.kind && (!g.forwarded || g.kind != 4 || info.kind != 5) { return fail(c, 20, g.at); }
+                if !narrow_generic(&mut *c, root, domain::exact(info.base), g.at) { return false; }
+            }, None => {},
+        };
+        match domain::resolved(vec_get_copy(&c.domains, root)) {
+            Some(base) => {
+                let mut t = 7usize; let mut view = 0usize;
+                while t < bind::type_count(program) {
+                    let info = bind::type_info(program, t);
+                    if info.kind == g.kind && info.base == base { view = t; }
+                    t = t + 1;
+                }
+                if view == 0 { return fail(c, 10, g.at); }
+                if !g.forwarded && !narrow_generic(&mut *c, output, domain::exact(view), g.at) { return false; }
+            }, None => {},
+        };
+        k = k + 1;
+    }
+    return true;
+}
 fn result_saturation(c: &mut Context, program: &bind::Types) -> bool {
     let mut pending = true;
     while pending {
-        if !drain_projections(&mut *c, program) || !propagate_results(&mut *c) { return false; }
+        if !generic_views(&mut *c, program) || !drain_projections(&mut *c, program) || !propagate_results(&mut *c) { return false; }
         if c.ready_at == vec_len(&c.ready_roots) && bind::match_count(program) != 0 && c.normal_dirty {
             if !normal_shape(&mut *c, program) || !activate_results(&mut *c, program) { return false; }
         }
@@ -1469,7 +1523,7 @@ pub fn analyze_reference_types(source: text::Source, bits: u8) -> result::Result
 // The result is a typing view only; no ordinary entry accepts these calls yet.
 pub fn check_instances(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> { return check_with(model, bits, true, true); }
 pub fn analyze_instances(source: text::Source, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
-    match bind::analyze_reference_types(source) {
+    match bind::analyze_reference_contracts(source) {
         Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(model) => { return check_instances(model, bits); },
     };

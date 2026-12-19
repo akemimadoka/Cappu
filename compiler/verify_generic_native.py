@@ -15,7 +15,7 @@ DRIVER = ROOT / 'compiler/resource-driver/cappu.toml'
 OPERATIONS = dict(issue=1, consume=2, observe=4)
 EMITTER_EXITS = (0, 11, 12, 13, 14, 15, 16)
 HEADER = 321
-VM = ('GN-01', 'GN-09')
+VM = ('GN-01', 'GN-09', 'GN-43', 'GN-50')
 DIAGNOSTIC = re.compile(r':(\d+):(\d+): error\[(E\d+)\]')
 
 

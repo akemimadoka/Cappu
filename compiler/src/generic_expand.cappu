@@ -369,13 +369,17 @@ fn definition_spans(source: &text::Source, ast: &parser::Ast) -> Option<Vec<pars
                     while i < lex::count(&tokens) && lex::get(&tokens, i).start != fun.name.start { i = i + 1; }
                     if i == 0 || i >= lex::count(&tokens) { return None; }
                     let start = lex::get(&tokens, i - 1).start;
+                    let mut clauses = 0usize; let mut b = 0usize;
+                    while b < parser::borrows_count(ast) { if parser::borrows_info(ast, b).function == f { clauses = clauses + 1; } b = b + 1; }
+                    b = 0;
+                    while b < parser::ownership_count(ast) { if parser::ownership_info(ast, b).function == f { clauses = clauses + 1; } b = b + 1; }
                     let mut depth = 0usize; let mut end = 0usize; let mut done = false;
                     while !done && i < lex::count(&tokens) {
                         let t = lex::get(&tokens, i);
                         if t.kind == 3 && t.end - t.start == 1 {
                             let c = text::byte_at(source, t.start);
                             if c == 123 { depth = depth + 1; }
-                            else if c == 125 { if depth == 0 { return None; } depth = depth - 1; if depth == 0 { end = t.end; done = true; } }
+                            else if c == 125 { if depth == 0 { return None; } depth = depth - 1; if depth == 0 { if clauses != 0 { clauses = clauses - 1; } else { end = t.end; done = true; } } }
                             else if c == 59 && depth == 0 { end = t.end; done = true; }
                         }
                         i = i + 1;
