@@ -128,3 +128,11 @@ pub fn destructor(p:&Names,i:usize)->Option<lex::Token>{
     while n<parser::destructor_count(&p.ast){let d=parser::destructor(&p.ast,n);if d.aggregate==i{return Some(d.keyword);}n=n+1;}
     return None;
 }
+pub fn modifiers(p:&Names,i:usize)->parser::Range{
+    let at=parser::type_syntax(&p.ast,i).name.start;let mut n=0usize;
+    while n<parser::type_use_count(&p.ast){let use=parser::type_use(&p.ast,n);if use.type_name.start==at{return use.capabilities;}n=n+1;}
+    return parser::Range{start:0,count:0};
+}
+pub fn capability(p:&Names,i:usize)->parser::Capability{return parser::capability(&p.ast,i);}
+pub fn concept_count(p:&Names)->usize{return parser::concept_count(&p.ast);}
+pub fn concept_info(p:&Names,i:usize)->parser::Concept{return parser::concept_info(&p.ast,i);}

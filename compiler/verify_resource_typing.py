@@ -261,6 +261,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_type_properties
     result['type_properties'] = {}
     verify_type_properties.accept(recorder, compiler, cc, result['type_properties'])
+    from compiler import verify_type_instances
+    result['type_instances'] = {}
+    verify_type_instances.accept(recorder, compiler, cc, result['type_instances'])
 
 
 def main(argv=None):

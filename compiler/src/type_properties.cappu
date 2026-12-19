@@ -203,3 +203,5 @@ pub fn syntax(p:&Properties,i:usize)->parser::TypeSyntax{return names::syntax(&p
 pub fn formula(p:&Properties,i:usize,copyable:bool)->Formula{let pair=vec_get_copy(&p.data.nodes,i);if copyable{return pair.copyable;}return pair.discardable;}
 pub fn requirement(p:&Properties,i:usize)->Requirement{return vec_get_copy(&p.data.requirements,i);}
 pub fn holds(p:&Properties,i:usize,copyable:bool)->bool{return satisfied(&p.names,&p.data,formula(p,i,copyable));}
+// Consumes the property owner after validation; Names still grants no execution permission.
+pub fn into_names(p:Properties)->names::Names{return p.names;}
