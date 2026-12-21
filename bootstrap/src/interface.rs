@@ -455,13 +455,14 @@ impl Shape {
 
     /// References occur only where resource-v1 places them: as the whole
     /// type when `top`, or as direct fields of transparent records, never
-    /// inside a referent, a union or a class.
+    /// inside a referent, a union or a class. Below a union nothing may
+    /// hold a reference, however deeply nested.
     fn placed(&self, top: bool) -> bool {
         match self {
             Self::Ref(inner) | Self::MutRef(inner) => top && !inner.holds_reference(),
             Self::Bytes => top,
             Self::Scalar(_) | Self::Capped(..) | Self::Class(_) => true,
-            Self::Record { union, fields } => fields.iter().all(|(_, t)| t.placed(!union)),
+            Self::Record { union, fields } => fields.iter().all(|(_, t)| t.placed(top && !union)),
         }
     }
 
@@ -4818,6 +4819,8 @@ mod tests {
             b"&[i32]",
             b"{r:&mut [u8]}",
             b"union{r:&i32}",
+            b"union{x:{r:&i32}}",
+            b"{u:union{x:{r:&i32}}}",
             b"&{r:&i32}",
             b"{r:&{s:&i32}}",
             b"&void",
