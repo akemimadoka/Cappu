@@ -86,15 +86,58 @@ type ShapeField = {
     size: usize,
     align: usize,
     offset: usize,
+    is_priv: bool,
+};
+
+type TagMember = {
+    member_s: Slice,
+    has_pub_name: bool,
+    pub_name_s: Slice,
+    tag_val_neg: bool,
+    tag_val_mag: usize,
 };
 
 type ShapeDef = {
     is_union: bool,
+    is_class: bool,
+    is_copy: bool,
     field_start: usize,
     field_count: usize,
     size: usize,
     align: usize,
     canon_s: Slice,
+    has_tag: bool,
+    tag_field_s: Slice,
+    tag_payload_s: Slice,
+    tag_mem_start: usize,
+    tag_mem_count: usize,
+};
+
+type RawTypeField = {
+    name_s: Slice,
+    ty_s: Slice,
+    align: usize,
+    offset: usize,
+    size: usize,
+    is_priv: bool,
+};
+
+type RawTypeRec = {
+    name_s: Slice,
+    shape_kind: u8, // 0=record, 1=union, 2=class
+    allow_drop: bool,
+    copy_val: bool,
+    layout_align: usize,
+    layout_size: usize,
+    field_start: usize,
+    field_count: usize,
+    has_tag: bool,
+    tag_field_s: Slice,
+    tag_payload_s: Slice,
+    tag_mem_start: usize,
+    tag_mem_count: usize,
+    line_no: usize,
+    resolved_ty: usize,
 };
 
 type TypeExport = {
@@ -150,6 +193,10 @@ class State {
     p_deps: Vec<DepEntry>,
     shapes: Vec<ShapeDef>,
     shape_fields: Vec<ShapeField>,
+    tag_members: Vec<TagMember>,
+    raw_types: Vec<RawTypeRec>,
+    raw_tfields: Vec<RawTypeField>,
+    types_resolved: bool,
     type_exports: Vec<TypeExport>,
     exports: Vec<FnExport>,
     param_tys: Vec<usize>,
@@ -213,6 +260,27 @@ fn push_shape_field(v: &mut Vec<ShapeField>, item: ShapeField) -> bool {
 }
 
 fn push_shape_def(v: &mut Vec<ShapeDef>, item: ShapeDef) -> bool {
+    match vec_try_push(v, item) {
+        Some(_) => { return false; },
+        None => { return true; },
+    };
+}
+
+fn push_tag_member(v: &mut Vec<TagMember>, item: TagMember) -> bool {
+    match vec_try_push(v, item) {
+        Some(_) => { return false; },
+        None => { return true; },
+    };
+}
+
+fn push_raw_type_rec(v: &mut Vec<RawTypeRec>, item: RawTypeRec) -> bool {
+    match vec_try_push(v, item) {
+        Some(_) => { return false; },
+        None => { return true; },
+    };
+}
+
+fn push_raw_type_field(v: &mut Vec<RawTypeField>, item: RawTypeField) -> bool {
     match vec_try_push(v, item) {
         Some(_) => { return false; },
         None => { return true; },
@@ -488,6 +556,103 @@ fn type_align(st: &State, ty: usize) -> usize {
     return 1;
 }
 
+fn type_is_copy(st: &State, ty: usize) -> bool {
+    if ty >= 1 && ty <= 5 { return true; }
+    if ty >= 7 { return vec_get_copy(&st.shapes, ty - 7).is_copy; }
+    return false;
+}
+
+fn type_ptr_bytes(st: &State) -> usize {
+    if st.p_target.valid && st.p_target.ptr_bits >= 8 { return st.p_target.ptr_bits / 8; }
+    if st.exp_target.valid && st.exp_target.ptr_bits >= 8 { return st.exp_target.ptr_bits / 8; }
+    return 8;
+}
+
+fn tag_val_fits(ty: usize, neg: bool, mag: usize) -> bool {
+    if ty == 2 {
+        if neg { return mag <= 2147483648usize; }
+        return mag <= 2147483647usize;
+    }
+    if ty == 3 { return !neg && mag <= 255usize; }
+    if ty == 4 { return !neg && mag <= 4294967295usize; }
+    if ty == 5 { return !neg; }
+    return false;
+}
+
+fn dep_in_list(pool: &Vec<u8>, deps: &Vec<DepEntry>, mod_s: Slice) -> bool {
+    let mut i = 0usize;
+    while i < vec_len(deps) {
+        if pool_eq(pool, vec_get_copy(deps, i).mod_s, mod_s) { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn validate_tag_table(
+    st: &State,
+    shape_ty: usize,
+    tag_field_s: Slice,
+    tag_payload_s: Slice,
+    mem_start: usize,
+    mem_count: usize,
+) -> bool {
+    if shape_ty < 7 { return false; }
+    let sd = vec_get_copy(&st.shapes, shape_ty - 7);
+    if !sd.is_class { return false; }
+    let mut tag_idx = sd.field_count;
+    let mut pay_idx = sd.field_count;
+    let mut fi = 0usize;
+    while fi < sd.field_count {
+        let sf = vec_get_copy(&st.shape_fields, sd.field_start + fi);
+        if pool_eq(&st.pool, sf.name_s, tag_field_s) { tag_idx = fi; }
+        if pool_eq(&st.pool, sf.name_s, tag_payload_s) { pay_idx = fi; }
+        fi = fi + 1;
+    }
+    if tag_idx >= sd.field_count || pay_idx >= sd.field_count || tag_idx == pay_idx { return false; }
+    let tag_sf = vec_get_copy(&st.shape_fields, sd.field_start + tag_idx);
+    let pay_sf = vec_get_copy(&st.shape_fields, sd.field_start + pay_idx);
+    if !tag_sf.is_priv || !pay_sf.is_priv { return false; }
+    if !is_int_type(tag_sf.ty) { return false; }
+    if pay_sf.ty < 7 { return false; }
+    let pay_sd = vec_get_copy(&st.shapes, pay_sf.ty - 7);
+    if !pay_sd.is_union || pay_sd.is_class || pay_sd.field_count == 0 { return false; }
+    if mem_count != pay_sd.field_count { return false; }
+
+    let mut any_pub = false;
+    let mut all_pub = true;
+    let mut mi = 0usize;
+    while mi < mem_count {
+        let tm = vec_get_copy(&st.tag_members, mem_start + mi);
+        // Member must exist in payload union
+        let mut found_m = false;
+        let mut pf = 0usize;
+        while pf < pay_sd.field_count && !found_m {
+            let psf = vec_get_copy(&st.shape_fields, pay_sd.field_start + pf);
+            if pool_eq(&st.pool, psf.name_s, tm.member_s) { found_m = true; }
+            pf = pf + 1;
+        }
+        if !found_m { return false; }
+        if !tag_val_fits(tag_sf.ty, tm.tag_val_neg, tm.tag_val_mag) { return false; }
+        if tm.has_pub_name {
+            any_pub = true;
+            if !is_ident_slice(&st.pool, tm.pub_name_s) { return false; }
+        } else {
+            all_pub = false;
+        }
+        let mut prev = 0usize;
+        while prev < mi {
+            let pm = vec_get_copy(&st.tag_members, mem_start + prev);
+            if pool_eq(&st.pool, pm.member_s, tm.member_s) { return false; }
+            if pm.tag_val_neg == tm.tag_val_neg && pm.tag_val_mag == tm.tag_val_mag { return false; }
+            if tm.has_pub_name && pm.has_pub_name && pool_eq(&st.pool, pm.pub_name_s, tm.pub_name_s) { return false; }
+            prev = prev + 1;
+        }
+        mi = mi + 1;
+    }
+    if any_pub && !all_pub { return false; }
+    return true;
+}
+
 fn types_equal(st: &State, a: usize, b: usize) -> bool {
     if a == b { return true; }
     if a >= 7 && b >= 7 {
@@ -532,7 +697,22 @@ fn append_type_canon_to_pool(st: &mut State, ty: usize) -> bool {
     return false;
 }
 
-fn build_shape(st: &mut State, is_union: bool, fnames: &Vec<Slice>, ftys: &Vec<usize>) -> Option<usize> {
+fn build_shape_ex(
+    st: &mut State,
+    is_union: bool,
+    is_class: bool,
+    is_copy: bool,
+    class_name_s: Slice,
+    mod_s: Slice,
+    fnames: &Vec<Slice>,
+    ftys: &Vec<usize>,
+    fprivs: &Vec<bool>,
+    has_tag: bool,
+    tag_field_s: Slice,
+    tag_payload_s: Slice,
+    tag_mem_start: usize,
+    tag_mem_count: usize,
+) -> Option<usize> {
     let f_start = vec_len(&st.shape_fields);
     let count = vec_len(fnames);
     let mut cur_size = 0usize;
@@ -541,6 +721,7 @@ fn build_shape(st: &mut State, is_union: bool, fnames: &Vec<Slice>, ftys: &Vec<u
     while i < count {
         let fn_s = vec_get_copy(fnames, i);
         let fty = vec_get_copy(ftys, i);
+        let fpriv = vec_get_copy(fprivs, i);
         let fsz = type_size(&*st, fty);
         let fal = type_align(&*st, fty);
         if fal > max_align { max_align = fal; }
@@ -558,40 +739,74 @@ fn build_shape(st: &mut State, is_union: bool, fnames: &Vec<Slice>, ftys: &Vec<u
             size: fsz,
             align: fal,
             offset: off,
+            is_priv: fpriv,
         }) {
             return None;
         }
         i = i + 1;
     }
-    let total_size = align_up(cur_size, max_align);
+    let mut total_size = align_up(cur_size, max_align);
+    if is_class && count == 0 {
+        let pb = type_ptr_bytes(&*st);
+        total_size = pb;
+        max_align = pb;
+    }
     let cs_start = vec_len(&st.pool);
-    if is_union {
-        if !append_pool_lit(&mut st.pool, b"union{") { return None; }
+    if is_class {
+        if !append_pool_slice(&mut st.pool, mod_s) { return None; }
+        if !append_pool_lit(&mut st.pool, b"::") { return None; }
+        if !append_pool_slice(&mut st.pool, class_name_s) { return None; }
     } else {
-        if !push_u8(&mut st.pool, 123) { return None; }
+        if is_union {
+            if !append_pool_lit(&mut st.pool, b"union{") { return None; }
+        } else {
+            if !push_u8(&mut st.pool, 123) { return None; }
+        }
+        i = 0;
+        while i < count {
+            if i > 0 && !push_u8(&mut st.pool, 44) { return None; }
+            if !append_pool_slice(&mut st.pool, vec_get_copy(fnames, i)) { return None; }
+            if !push_u8(&mut st.pool, 58) { return None; }
+            if !append_type_canon_to_pool(&mut *st, vec_get_copy(ftys, i)) { return None; }
+            i = i + 1;
+        }
+        if !push_u8(&mut st.pool, 125) { return None; }
     }
-    i = 0;
-    while i < count {
-        if i > 0 && !push_u8(&mut st.pool, 44) { return None; }
-        if !append_pool_slice(&mut st.pool, vec_get_copy(fnames, i)) { return None; }
-        if !push_u8(&mut st.pool, 58) { return None; }
-        if !append_type_canon_to_pool(&mut *st, vec_get_copy(ftys, i)) { return None; }
-        i = i + 1;
-    }
-    if !push_u8(&mut st.pool, 125) { return None; }
     let cs = Slice { start: cs_start, end: vec_len(&st.pool) };
     let idx = vec_len(&st.shapes);
     if !push_shape_def(&mut st.shapes, ShapeDef {
         is_union: is_union,
+        is_class: is_class,
+        is_copy: is_copy,
         field_start: f_start,
         field_count: count,
         size: total_size,
         align: max_align,
         canon_s: cs,
+        has_tag: has_tag,
+        tag_field_s: tag_field_s,
+        tag_payload_s: tag_payload_s,
+        tag_mem_start: tag_mem_start,
+        tag_mem_count: tag_mem_count,
     }) {
         return None;
     }
     return Some(7 + idx);
+}
+
+fn build_shape(st: &mut State, is_union: bool, fnames: &Vec<Slice>, ftys: &Vec<usize>) -> Option<usize> {
+    let mut fprivs = vec_new::<bool>();
+    let mut all_copy = true;
+    let mut i = 0usize;
+    while i < vec_len(ftys) {
+        if !type_is_copy(&*st, vec_get_copy(ftys, i)) { all_copy = false; }
+        match vec_try_push(&mut fprivs, false) { Some(_) => { return None; }, None => {} };
+        i = i + 1;
+    }
+    return build_shape_ex(
+        st, is_union, false, all_copy, empty_slice(), empty_slice(),
+        fnames, ftys, &fprivs, false, empty_slice(), empty_slice(), 0, 0
+    );
 }
 
 fn sort_type_exports(pool: &Vec<u8>, types: &mut Vec<TypeExport>) {
@@ -615,7 +830,7 @@ fn sort_type_exports(pool: &Vec<u8>, types: &mut Vec<TypeExport>) {
 }
 
 type ShapeParseRes = {
-    status: u8, // 0 = ok, 1 = malformed, 2 = unsupported
+    status: u8, // 0 = ok, 1 = malformed, 2 = unsupported, 3 = semantic_mismatch, 4 = unresolved_own_class
     next: usize,
     ty: usize,
 };
@@ -641,9 +856,37 @@ fn push_sp_frame(v: &mut Vec<ShapeParseFrame>, f: ShapeParseFrame) -> bool {
     match vec_try_push(v, f) { Some(_) => { return false; }, None => { return true; } };
 }
 
+fn split_last_colon_sep(pool: &Vec<u8>, s: Slice) -> usize {
+    let mut last = s.end;
+    let mut at = s.start;
+    while at + 1 < s.end {
+        if vec_get_copy(pool, at) == 58 && vec_get_copy(pool, at + 1) == 58 {
+            last = at;
+            at = at + 2;
+        } else {
+            at = at + 1;
+        }
+    }
+    return last;
+}
+
+fn find_resolved_class(st: &State, name_s: Slice) -> Option<usize> {
+    let mut i = 0usize;
+    while i < vec_len(&st.type_exports) {
+        let te = vec_get_copy(&st.type_exports, i);
+        if pool_eq(&st.pool, te.name_s, name_s) {
+            return Some(te.shape_ty);
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
 fn parse_shape_str(st: &mut State, s: Slice, allow_void: bool) -> ShapeParseRes {
     let mal = ShapeParseRes { status: 1, next: s.start, ty: 0 };
     let uns = ShapeParseRes { status: 2, next: s.start, ty: 0 };
+    let sem = ShapeParseRes { status: 3, next: s.start, ty: 0 };
+    let unres = ShapeParseRes { status: 4, next: s.start, ty: 0 };
     if s.start >= s.end { return mal; }
 
     let mut frames = vec_new::<ShapeParseFrame>();
@@ -698,6 +941,18 @@ fn parse_shape_str(st: &mut State, s: Slice, allow_void: bool) -> ShapeParseRes 
                 let seg_start = at;
                 let mut cur = at;
                 let mut has_colon = false;
+                if pool_starts_with(&st.pool, cur, end, b"dep:") {
+                    cur = cur + 4;
+                    let mut scanning_dep = true;
+                    while cur < end && scanning_dep {
+                        let c = vec_get_copy(&st.pool, cur);
+                        if is_alnum(c) || c == 47 {
+                            cur = cur + 1;
+                        } else {
+                            scanning_dep = false;
+                        }
+                    }
+                }
                 let mut scanning = true;
                 while cur < end && scanning {
                     let c = vec_get_copy(&st.pool, cur);
@@ -712,18 +967,78 @@ fn parse_shape_str(st: &mut State, s: Slice, allow_void: bool) -> ShapeParseRes 
                 }
                 if cur == seg_start { return mal; }
                 let tok_s = Slice { start: seg_start, end: cur };
-                if has_colon { return uns; }
                 if cur < end && vec_get_copy(&st.pool, cur) == 60 { return uns; }
-                let top_allow_void = allow_void && vec_len(&frames) == 0;
-                let stag = scalar_type_tag(&st.pool, tok_s, top_allow_void);
-                if stag != 0 {
-                    cur_ty = stag as usize;
-                    at = cur;
-                    expect_ty = false;
-                } else if pool_eq_lit(&st.pool, tok_s, b"void") {
-                    return uns;
+                // Capability modifier following a class path: " +<canon_concept>" or " ~<canon_concept>"
+                if has_colon && cur + 1 < end && vec_get_copy(&st.pool, cur) == 32 {
+                    let mb = vec_get_copy(&st.pool, cur + 1);
+                    if mb == 43 || mb == 126 {
+                        let cs = cur + 2;
+                        let mut ce = cs;
+                        let mut scan_c = true;
+                        while ce < end && scan_c {
+                            let cc = vec_get_copy(&st.pool, ce);
+                            if cc == 32 || cc == 44 || cc == 125 {
+                                scan_c = false;
+                            } else {
+                                ce = ce + 1;
+                            }
+                        }
+                        let c_tok = Slice { start: cs, end: ce };
+                        let c_sep = split_last_colon_sep(&st.pool, c_tok);
+                        if c_sep == ce { return mal; }
+                        let c_mod = Slice { start: cs, end: c_sep };
+                        let c_item = Slice { start: c_sep + 2, end: ce };
+                        if !is_valid_canon_mod(&st.pool, c_mod) || !is_ident_slice(&st.pool, c_item) {
+                            return mal;
+                        }
+                        if !pool_eq(&st.pool, c_mod, st.p_mod) && !dep_in_list(&st.pool, &st.p_deps, c_mod) {
+                            return sem;
+                        }
+                        if pool_eq(&st.pool, c_mod, st.p_mod) {
+                            return sem;
+                        }
+                        return uns;
+                    }
+                }
+                if has_colon {
+                    let sep = split_last_colon_sep(&st.pool, tok_s);
+                    if sep == cur { return mal; }
+                    let mod_part = Slice { start: seg_start, end: sep };
+                    let item_part = Slice { start: sep + 2, end: cur };
+                    if !is_valid_canon_mod(&st.pool, mod_part) || !is_ident_slice(&st.pool, item_part) {
+                        return mal;
+                    }
+                    if pool_eq(&st.pool, mod_part, st.p_mod) {
+                        match find_resolved_class(&*st, item_part) {
+                            Some(tid) => {
+                                let sd = vec_get_copy(&st.shapes, tid - 7);
+                                if !sd.is_class { return sem; }
+                                cur_ty = tid;
+                                at = cur;
+                                expect_ty = false;
+                            },
+                            None => {
+                                if !st.types_resolved { return unres; }
+                                return sem;
+                            },
+                        };
+                    } else if dep_in_list(&st.pool, &st.p_deps, mod_part) {
+                        return uns;
+                    } else {
+                        return sem;
+                    }
                 } else {
-                    return mal;
+                    let top_allow_void = allow_void && vec_len(&frames) == 0;
+                    let stag = scalar_type_tag(&st.pool, tok_s, top_allow_void);
+                    if stag != 0 {
+                        cur_ty = stag as usize;
+                        at = cur;
+                        expect_ty = false;
+                    } else if pool_eq_lit(&st.pool, tok_s, b"void") {
+                        return uns;
+                    } else {
+                        return mal;
+                    }
                 }
             }
         } else {
@@ -1155,8 +1470,9 @@ fn scan_exact_int(raw: &Vec<u8>, pos: usize, end: usize) -> ScanRes {
     while at < end {
         let b = vec_get_copy(raw, at);
         if b >= 48 && b <= 57 {
-            if acc > 100000000 { return fail_r; }
-            acc = acc * 10 + ((b - 48) as usize);
+            let d = (b - 48) as usize;
+            if acc > (18446744073709551615usize - d) / 10usize { return fail_r; }
+            acc = acc * 10usize + d;
             at = at + 1;
         } else if b == 46 || b == 101 || b == 69 {
             return fail_r; // reject float/exponent
@@ -1678,21 +1994,23 @@ fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> 
     if copy_val { at = at + 4; } else { at = at + 5; }
     match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
-    // 4. destructor (must be null in Slice 1)
+    // 4. destructor (must be null in Slice 2; object -> unsupported, other -> malformed)
     match expect_key_lit(&mut *st, at, end, b"destructor") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
-    if !is_null_raw(&st.raw, at, end) { return fail_unsup(st, 5, line_no, 1); }
-    at = at + 4;
+    if is_null_raw(&st.raw, at, end) {
+        at = at + 4;
+    } else if at < end && vec_get_copy(&st.raw, at) == 123 {
+        return fail_unsup(st, 5, line_no, 1);
+    } else {
+        return fail_fmt(st, 12, line_no, 1);
+    }
     match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
     // 5. fields
     match expect_key_lit(&mut *st, at, end, b"fields") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     match expect_byte(&st.raw, at, end, 91) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
-    let mut fnames = vec_new::<Slice>();
-    let mut ftys = vec_new::<usize>();
-    let mut faligns = vec_new::<usize>();
-    let mut foffsets = vec_new::<usize>();
-    let mut fsizes = vec_new::<usize>();
-    let mut has_priv = false;
+    let rf_start = vec_len(&st.raw_tfields);
+    let mut rf_count = 0usize;
+    let mut fnames_seen = vec_new::<Slice>();
     if at < end && vec_get_copy(&st.raw, at) == 93 {
         at = at + 1;
     } else {
@@ -1713,7 +2031,7 @@ fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> 
             match expect_key_lit(&mut *st, at, end, b"name") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
             let fn_r = scan_json_string(&mut *st, at, end);
             if !fn_r.ok || !is_ident_slice(&st.pool, fn_r.slice) { return fail_fmt(st, 13, line_no, 1); }
-            if has_slice(&st.pool, &fnames, fn_r.slice) { return fail_fmt(st, 13, line_no, 1); }
+            if has_slice(&st.pool, &fnames_seen, fn_r.slice) { return fail_fmt(st, 13, line_no, 1); }
             at = fn_r.next;
             match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
             // offset
@@ -1728,23 +2046,21 @@ fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> 
             if !sz_r.ok || sz_r.is_neg { return fail_fmt(st, 12, line_no, 1); }
             at = sz_r.next;
             match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
-            // ty
+            // ty (deferred resolution to support forward class references)
             match expect_key_lit(&mut *st, at, end, b"ty") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
             let ty_r = scan_json_string(&mut *st, at, end);
             if !ty_r.ok || ty_r.slice.start >= ty_r.slice.end { return fail_fmt(st, 15, line_no, 1); }
-            let sp = parse_shape_str(&mut *st, ty_r.slice, false);
-            if sp.status == 1 { return fail_fmt(st, 15, line_no, 1); }
-            if sp.status == 2 { return fail_unsup(st, 4, line_no, 1); }
             at = ty_r.next;
             match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
             // visibility
             match expect_key_lit(&mut *st, at, end, b"visibility") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
             let fv_r = scan_json_string(&mut *st, at, end);
             if !fv_r.ok { return fail_fmt(st, 16, line_no, 1); }
+            let mut f_priv = false;
             if pool_eq_lit(&st.pool, fv_r.slice, b"pub") {
-                // ok
+                f_priv = false;
             } else if pool_eq_lit(&st.pool, fv_r.slice, b"priv") {
-                has_priv = true;
+                f_priv = true;
             } else if pool_eq_lit(&st.pool, fv_r.slice, b"pub read") {
                 return fail_unsup(st, 5, line_no, 1);
             } else {
@@ -1752,13 +2068,18 @@ fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> 
             }
             at = fv_r.next;
             match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
-            if !push_slice(&mut fnames, fn_r.slice)
-                || !push_usize(&mut ftys, sp.ty)
-                || !push_usize(&mut faligns, al_r.val)
-                || !push_usize(&mut foffsets, of_r.val)
-                || !push_usize(&mut fsizes, sz_r.val) {
+            if !push_slice(&mut fnames_seen, fn_r.slice)
+                || !push_raw_type_field(&mut st.raw_tfields, RawTypeField {
+                    name_s: fn_r.slice,
+                    ty_s: ty_r.slice,
+                    align: al_r.val,
+                    offset: of_r.val,
+                    size: sz_r.val,
+                    is_priv: f_priv,
+                }) {
                 return fail_fmt(st, 99, line_no, 1);
             }
+            rf_count = rf_count + 1;
         }
         match expect_byte(&st.raw, at, end, 93) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     }
@@ -1790,8 +2111,8 @@ fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> 
     match expect_key_lit(&mut *st, at, end, b"name") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let nr = scan_json_string(&mut *st, at, end);
     if !nr.ok || !is_ident_slice(&st.pool, nr.slice) { return fail_fmt(st, 13, line_no, 1); }
-    if vec_len(&st.type_exports) > 0 {
-        let prev = vec_get_copy(&st.type_exports, vec_len(&st.type_exports) - 1);
+    if vec_len(&st.raw_types) > 0 {
+        let prev = vec_get_copy(&st.raw_types, vec_len(&st.raw_types) - 1);
         if pool_cmp(&st.pool, prev.name_s, nr.slice) != 0 {
             return fail_fmt(st, 14, line_no, 1); // unsorted or duplicate type name
         }
@@ -1799,27 +2120,105 @@ fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> 
     at = nr.next;
     match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
-    // 9. shape: "record" | "union" ("class" unsupported in Slice 1)
+    // 9. shape: "record" | "union" | "class"
     match expect_key_lit(&mut *st, at, end, b"shape") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let sh_r = scan_json_string(&mut *st, at, end);
     if !sh_r.ok { return fail_fmt(st, 12, line_no, 1); }
-    let mut is_union = false;
+    let mut shape_kind = 0u8;
     if pool_eq_lit(&st.pool, sh_r.slice, b"record") {
-        is_union = false;
+        shape_kind = 0;
     } else if pool_eq_lit(&st.pool, sh_r.slice, b"union") {
-        is_union = true;
+        shape_kind = 1;
     } else if pool_eq_lit(&st.pool, sh_r.slice, b"class") {
-        return fail_unsup(st, 3, line_no, 1);
+        shape_kind = 2;
     } else {
         return fail_fmt(st, 12, line_no, 1);
     }
     at = sh_r.next;
     match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
-    // 10. tag: must be null on transparent shapes
+    // 10. tag: null | {"field": str, "members": [...], "payload": str}
     match expect_key_lit(&mut *st, at, end, b"tag") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
-    if !is_null_raw(&st.raw, at, end) { return fail_sem(st, 10, line_no, 1); }
-    at = at + 4;
+    let mut has_tag = false;
+    let mut tag_field_s = empty_slice();
+    let mut tag_payload_s = empty_slice();
+    let tag_mem_start = vec_len(&st.tag_members);
+    let mut tag_mem_count = 0usize;
+    if is_null_raw(&st.raw, at, end) {
+        at = at + 4;
+    } else if at < end && vec_get_copy(&st.raw, at) == 123 {
+        has_tag = true;
+        at = at + 1;
+        // field
+        match expect_key_lit(&mut *st, at, end, b"field") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        let tfr = scan_json_string(&mut *st, at, end);
+        if !tfr.ok || !is_ident_slice(&st.pool, tfr.slice) { return fail_fmt(st, 12, line_no, 1); }
+        tag_field_s = tfr.slice;
+        at = tfr.next;
+        match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        // members
+        match expect_key_lit(&mut *st, at, end, b"members") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        match expect_byte(&st.raw, at, end, 91) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        if at < end && vec_get_copy(&st.raw, at) == 93 {
+            at = at + 1;
+        } else {
+            let mut first_m = true;
+            while at < end && vec_get_copy(&st.raw, at) != 93 {
+                if !first_m {
+                    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+                }
+                first_m = false;
+                match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+                // member
+                match expect_key_lit(&mut *st, at, end, b"member") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+                let mmr = scan_json_string(&mut *st, at, end);
+                if !mmr.ok || !is_ident_slice(&st.pool, mmr.slice) { return fail_fmt(st, 12, line_no, 1); }
+                at = mmr.next;
+                match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+                // name: str | null
+                match expect_key_lit(&mut *st, at, end, b"name") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+                let mut has_pname = false;
+                let mut pname_s = empty_slice();
+                if is_null_raw(&st.raw, at, end) {
+                    at = at + 4;
+                } else {
+                    let pnr = scan_json_string(&mut *st, at, end);
+                    if !pnr.ok || !is_ident_slice(&st.pool, pnr.slice) { return fail_fmt(st, 12, line_no, 1); }
+                    has_pname = true;
+                    pname_s = pnr.slice;
+                    at = pnr.next;
+                }
+                match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+                // tag_value: exact signed int
+                match expect_key_lit(&mut *st, at, end, b"tag_value") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+                let tvr = scan_exact_int(&st.raw, at, end);
+                if !tvr.ok { return fail_fmt(st, 12, line_no, 1); }
+                at = tvr.next;
+                match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+                if !push_tag_member(&mut st.tag_members, TagMember {
+                    member_s: mmr.slice,
+                    has_pub_name: has_pname,
+                    pub_name_s: pname_s,
+                    tag_val_neg: tvr.is_neg,
+                    tag_val_mag: tvr.val,
+                }) {
+                    return fail_fmt(st, 99, line_no, 1);
+                }
+                tag_mem_count = tag_mem_count + 1;
+            }
+            match expect_byte(&st.raw, at, end, 93) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        }
+        match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        // payload
+        match expect_key_lit(&mut *st, at, end, b"payload") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        let tpr = scan_json_string(&mut *st, at, end);
+        if !tpr.ok || !is_ident_slice(&st.pool, tpr.slice) { return fail_fmt(st, 12, line_no, 1); }
+        tag_payload_s = tpr.slice;
+        at = tpr.next;
+        match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    } else {
+        return fail_fmt(st, 12, line_no, 1);
+    }
     match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
     // 11. visibility == "pub"
@@ -1830,39 +2229,142 @@ fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> 
     match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     if at != end { return fail_fmt(st, 12, line_no, 1); }
 
-    // Semantic validation of transparent shape properties and C11 layout.
-    if !allow_drop_val || !copy_val || has_priv {
-        return fail_sem(st, 11, line_no, 1);
-    }
-    let mut shape_ty = 0usize;
-    match build_shape(&mut *st, is_union, &fnames, &ftys) {
-        Some(tid) => { shape_ty = tid; },
-        None => { return fail_fmt(st, 99, line_no, 1); },
-    };
-    let sd = vec_get_copy(&st.shapes, shape_ty - 7);
-    if sd.align != la_r.val || sd.size != ls_r.val {
-        return fail_sem(st, 12, line_no, 1);
-    }
-    let mut fi = 0usize;
-    while fi < sd.field_count {
-        let sf = vec_get_copy(&st.shape_fields, sd.field_start + fi);
-        if sf.align != vec_get_copy(&faligns, fi)
-            || sf.offset != vec_get_copy(&foffsets, fi)
-            || sf.size != vec_get_copy(&fsizes, fi) {
-            return fail_sem(st, 12, line_no, 1);
-        }
-        fi = fi + 1;
-    }
-    if !push_type_export(&mut st.type_exports, TypeExport {
+    if !push_raw_type_rec(&mut st.raw_types, RawTypeRec {
         name_s: nr.slice,
-        shape_ty: shape_ty,
+        shape_kind: shape_kind,
+        allow_drop: allow_drop_val,
+        copy_val: copy_val,
+        layout_align: la_r.val,
+        layout_size: ls_r.val,
+        field_start: rf_start,
+        field_count: rf_count,
+        has_tag: has_tag,
+        tag_field_s: tag_field_s,
+        tag_payload_s: tag_payload_s,
+        tag_mem_start: tag_mem_start,
+        tag_mem_count: tag_mem_count,
+        line_no: line_no,
+        resolved_ty: 0,
     }) {
         return fail_fmt(st, 99, line_no, 1);
     }
     return true;
 }
 
+fn resolve_raw_types(st: &mut State) -> bool {
+    if st.types_resolved { return true; }
+    let total = vec_len(&st.raw_types);
+    let mut resolved = 0usize;
+    while resolved < total {
+        let mut progress = false;
+        let mut idx = 0usize;
+        while idx < total {
+            let mut rt = vec_get_copy(&st.raw_types, idx);
+            if rt.resolved_ty == 0 {
+                let mut ready = true;
+                let mut fnames = vec_new::<Slice>();
+                let mut ftys = vec_new::<usize>();
+                let mut fprivs = vec_new::<bool>();
+                let mut has_priv = false;
+                let mut all_copy = true;
+                let mut fi = 0usize;
+                while fi < rt.field_count && ready {
+                    let rf = vec_get_copy(&st.raw_tfields, rt.field_start + fi);
+                    let sp = parse_shape_str(&mut *st, rf.ty_s, false);
+                    if sp.status == 1 { return fail_fmt(st, 15, rt.line_no, 1); }
+                    if sp.status == 2 { return fail_unsup(st, 4, rt.line_no, 1); }
+                    if sp.status == 3 { return fail_sem(st, 15, rt.line_no, 1); }
+                    if sp.status == 4 {
+                        ready = false;
+                    } else {
+                        if rf.is_priv { has_priv = true; }
+                        if !type_is_copy(&*st, sp.ty) { all_copy = false; }
+                        if !push_slice(&mut fnames, rf.name_s) || !push_usize(&mut ftys, sp.ty) {
+                            return fail_fmt(st, 99, rt.line_no, 1);
+                        }
+                        match vec_try_push(&mut fprivs, rf.is_priv) {
+                            Some(_) => { return fail_fmt(st, 99, rt.line_no, 1); },
+                            None => {},
+                        };
+                    }
+                    fi = fi + 1;
+                }
+                if ready {
+                    if !rt.allow_drop { return fail_sem(st, 11, rt.line_no, 1); }
+                    let is_class = rt.shape_kind == 2;
+                    let is_union = rt.shape_kind == 1;
+                    if !is_class {
+                        if has_priv || rt.has_tag || rt.copy_val != all_copy {
+                            return fail_sem(st, 11, rt.line_no, 1);
+                        }
+                    } else {
+                        if rt.field_count == 0 {
+                            if rt.copy_val { return fail_sem(st, 11, rt.line_no, 1); }
+                        } else if rt.copy_val && !all_copy {
+                            return fail_sem(st, 11, rt.line_no, 1);
+                        }
+                    }
+                    let mut shape_ty = 0usize;
+                    let p_mod = st.p_mod;
+                    match build_shape_ex(
+                        &mut *st, is_union, is_class, rt.copy_val, rt.name_s, p_mod,
+                        &fnames, &ftys, &fprivs,
+                        rt.has_tag, rt.tag_field_s, rt.tag_payload_s, rt.tag_mem_start, rt.tag_mem_count,
+                    ) {
+                        Some(tid) => { shape_ty = tid; },
+                        None => { return fail_fmt(st, 99, rt.line_no, 1); },
+                    };
+                    let sd = vec_get_copy(&st.shapes, shape_ty - 7);
+                    if sd.align != rt.layout_align || sd.size != rt.layout_size {
+                        return fail_sem(st, 12, rt.line_no, 1);
+                    }
+                    fi = 0;
+                    while fi < sd.field_count {
+                        let sf = vec_get_copy(&st.shape_fields, sd.field_start + fi);
+                        let rf = vec_get_copy(&st.raw_tfields, rt.field_start + fi);
+                        if sf.align != rf.align || sf.offset != rf.offset || sf.size != rf.size {
+                            return fail_sem(st, 12, rt.line_no, 1);
+                        }
+                        fi = fi + 1;
+                    }
+                    if rt.has_tag && !validate_tag_table(&*st, shape_ty, rt.tag_field_s, rt.tag_payload_s, rt.tag_mem_start, rt.tag_mem_count) {
+                        return fail_sem(st, 10, rt.line_no, 1);
+                    }
+                    if !push_type_export(&mut st.type_exports, TypeExport {
+                        name_s: rt.name_s,
+                        shape_ty: shape_ty,
+                    }) {
+                        return fail_fmt(st, 99, rt.line_no, 1);
+                    }
+                    rt.resolved_ty = shape_ty;
+                    vec_set_copy(&mut st.raw_types, idx, rt);
+                    resolved = resolved + 1;
+                    progress = true;
+                }
+            }
+            idx = idx + 1;
+        }
+        if !progress {
+            let mut ci = 0usize;
+            while ci < total {
+                let rt = vec_get_copy(&st.raw_types, ci);
+                if rt.resolved_ty == 0 {
+                    return fail_sem(st, 15, rt.line_no, 1); // cyclic or unknown own class reference
+                }
+                ci = ci + 1;
+            }
+            return fail_sem(st, 15, 1, 1);
+        }
+    }
+    sort_type_exports(&st.pool, &mut st.type_exports);
+    st.types_resolved = true;
+    return true;
+}
+
 fn parse_fn_line(st: &mut State, start: usize, end: usize, line_no: usize) -> bool {
+    if !st.types_resolved {
+        if !resolve_raw_types(st) { return false; }
+    }
     st.seen_fn = true;
     let mut at = start;
     match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
@@ -1934,6 +2436,7 @@ fn parse_fn_line(st: &mut State, start: usize, end: usize, line_no: usize) -> bo
                 let sp = parse_shape_str(&mut *st, tr.slice, false);
                 if sp.status == 1 { return fail_fmt(st, 15, line_no, 1); }
                 if sp.status == 2 { return fail_unsup(st, 4, line_no, 1); }
+                if sp.status == 3 || sp.status == 4 { return fail_sem(st, 15, line_no, 1); }
                 pty = sp.ty;
             } else {
                 let tag = scalar_type_tag(&st.pool, tr.slice, false);
@@ -1965,6 +2468,7 @@ fn parse_fn_line(st: &mut State, start: usize, end: usize, line_no: usize) -> bo
         let sp = parse_shape_str(&mut *st, rr.slice, true);
         if sp.status == 1 { return fail_fmt(st, 15, line_no, 1); }
         if sp.status == 2 { return fail_unsup(st, 4, line_no, 1); }
+        if sp.status == 3 || sp.status == 4 { return fail_sem(st, 15, line_no, 1); }
         ret_ty = sp.ty;
     } else {
         let ret_tag = scalar_type_tag(&st.pool, rr.slice, true);
@@ -2061,6 +2565,9 @@ fn parse_cappui_bytes(st: &mut State) -> bool {
         }
         at = l_end + 1;
         line_no = line_no + 1;
+    }
+    if !st.types_resolved {
+        if !resolve_raw_types(st) { return false; }
     }
     return true;
 }
@@ -2195,6 +2702,7 @@ fn validate_check_record(st: &mut State, computed_iface_sha: Slice) -> bool {
 type ModTypeField = {
     name_s: Slice,
     ty_name_s: Slice,
+    is_priv: bool,
     line: usize,
     column: usize,
 };
@@ -2202,9 +2710,16 @@ type ModTypeField = {
 type ModTypeDecl = {
     is_pub: bool,
     is_union: bool,
+    is_class: bool,
+    decl_copy: bool,
     name_s: Slice,
     field_start: usize,
     field_count: usize,
+    has_tag: bool,
+    tag_field_s: Slice,
+    tag_payload_s: Slice,
+    tag_mem_start: usize,
+    tag_mem_count: usize,
     resolved_ty: usize, // 0=unresolved, 1=visiting, >=7=ShapeDef
     line: usize,
     column: usize,
@@ -2236,6 +2751,7 @@ type LocalSlot = {
     name_s: Slice,
     ty: usize,
     is_mut: bool,
+    moved: bool,
 };
 
 type ChkVal = {
@@ -2243,6 +2759,24 @@ type ChkVal = {
     int_val: usize,
     int_mask: u8,   // bitmask: +1=i32, +2=u8, +4=u32, +8=usize
     const_bool: u8, // 0=unknown, 1=known_false, 2=known_true
+    has_src_local: bool,
+    src_local: usize,
+    const_int_known: bool,
+    const_int_neg: bool,
+    const_int_mag: usize,
+    union_mem_known: bool,
+    union_mem_s: Slice,
+};
+
+type LitTagState = {
+    cur_fname: Slice,
+    has_tag: bool,
+    tag_const: bool,
+    tag_neg: bool,
+    tag_mag: usize,
+    has_pay: bool,
+    pay_known: bool,
+    pay_mem_s: Slice,
 };
 
 type ChkOp = {
@@ -2255,12 +2789,34 @@ type ChkOp = {
 };
 
 type ChkBlock = {
-    kind: u8, // 1=fn, 2=if, 3=else, 4=while
+    kind: u8, // 1=fn, 2=if, 3=else, 4=while, 5=match_arm
     saved_locals: usize,
+    saved_moved_start: usize,
+    then_moved_start: usize,
     always_returns: bool,
     then_returns: bool,
     cond_known: u8, // 0=unknown, 1=known_false, 2=known_true
 };
+
+fn mk_val(ty: usize) -> ChkVal {
+    return ChkVal {
+        ty: ty,
+        int_val: 0,
+        int_mask: 0,
+        const_bool: 0,
+        has_src_local: false,
+        src_local: 0,
+        const_int_known: false,
+        const_int_neg: false,
+        const_int_mag: 0,
+        union_mem_known: false,
+        union_mem_s: empty_slice(),
+    };
+}
+
+fn push_lit_tag_state(v: &mut Vec<LitTagState>, item: LitTagState) -> bool {
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
+}
 
 type ChkExprRes = {
     ok: bool,
@@ -2493,7 +3049,12 @@ fn parse_int_lit_chk(src: &text::Source, t: lex::Token) -> Option<ChkVal> {
     }
     if digits == 0 { return None; }
     if i == t.end {
-        return Some(ChkVal { ty: 0, int_val: val, int_mask: mask_for_val(val), const_bool: 0 });
+        let mut v = mk_val(0);
+        v.int_val = val;
+        v.int_mask = mask_for_val(val);
+        v.const_int_known = true;
+        v.const_int_mag = val;
+        return Some(v);
     }
     let rem = t.end - i;
     let mut ty = 0usize;
@@ -2509,7 +3070,11 @@ fn parse_int_lit_chk(src: &text::Source, t: lex::Token) -> Option<ChkVal> {
         return None;
     }
     if !int_fits_type(val, ty) { return None; }
-    return Some(ChkVal { ty: ty, int_val: val, int_mask: 0, const_bool: 0 });
+    let mut sv = mk_val(ty);
+    sv.int_val = val;
+    sv.const_int_known = true;
+    sv.const_int_mag = val;
+    return Some(sv);
 }
 
 fn resolve_local_slot(pool: &Vec<u8>, locals: &Vec<LocalSlot>, name_s: Slice) -> Option<usize> {
@@ -2617,6 +3182,8 @@ fn resolve_all_mod_types(
                 let mut ready = true;
                 let mut fnames = vec_new::<Slice>();
                 let mut ftys = vec_new::<usize>();
+                let mut fprivs = vec_new::<bool>();
+                let mut all_copy = true;
                 let mut fi = 0usize;
                 while fi < td.field_count && ready {
                     let tf = vec_get_copy(mod_tfields, td.field_start + fi);
@@ -2634,15 +3201,38 @@ fn resolve_all_mod_types(
                         };
                     }
                     if ready {
+                        if !type_is_copy(&*st, fty) { all_copy = false; }
                         if !push_slice(&mut fnames, tf.name_s) || !push_usize(&mut ftys, fty) {
                             return fail_fmt(st, 99, td.line, td.column);
                         }
+                        match vec_try_push(&mut fprivs, tf.is_priv) {
+                            Some(_) => { return fail_fmt(st, 99, td.line, td.column); },
+                            None => {},
+                        };
                     }
                     fi = fi + 1;
                 }
                 if ready {
-                    match build_shape(&mut *st, td.is_union, &fnames, &ftys) {
+                    let mut eff_copy = all_copy;
+                    if td.is_class {
+                        if td.field_count == 0 && td.decl_copy {
+                            return fail_unsup(st, 9, td.line, td.column);
+                        }
+                        if td.decl_copy && !all_copy {
+                            return fail_sem(st, 22, td.line, td.column);
+                        }
+                        eff_copy = td.decl_copy;
+                    }
+                    let exp_mod = st.exp_mod;
+                    match build_shape_ex(
+                        &mut *st, td.is_union, td.is_class, eff_copy, td.name_s, exp_mod,
+                        &fnames, &ftys, &fprivs,
+                        td.has_tag, td.tag_field_s, td.tag_payload_s, td.tag_mem_start, td.tag_mem_count,
+                    ) {
                         Some(tid) => {
+                            if td.has_tag && !validate_tag_table(&*st, tid, td.tag_field_s, td.tag_payload_s, td.tag_mem_start, td.tag_mem_count) {
+                                return fail_sem(st, 22, td.line, td.column);
+                            }
                             td.resolved_ty = tid;
                             vec_set_copy(mod_types, idx, td);
                             resolved = resolved + 1;
@@ -2669,8 +3259,38 @@ fn resolve_all_mod_types(
     return true;
 }
 
+fn ty_contains_priv_class(st: &State, mod_types: &Vec<ModTypeDecl>, root_ty: usize) -> bool {
+    if root_ty < 7 { return false; }
+    let mut work = vec_new::<usize>();
+    match vec_try_push(&mut work, root_ty) { Some(_) => { return true; }, None => {} };
+    while vec_len(&work) > 0 {
+        let mut ty = 0usize;
+        match vec_pop(&mut work) { Some(t) => { ty = t; }, None => { return false; } };
+        if ty >= 7 {
+            let sd = vec_get_copy(&st.shapes, ty - 7);
+            if sd.is_class {
+                let mut mi = 0usize;
+                while mi < vec_len(mod_types) {
+                    let td = vec_get_copy(mod_types, mi);
+                    if td.resolved_ty == ty && !td.is_pub { return true; }
+                    mi = mi + 1;
+                }
+            } else {
+                let mut fi = 0usize;
+                while fi < sd.field_count {
+                    let fty = vec_get_copy(&st.shape_fields, sd.field_start + fi).ty;
+                    if fty >= 7 {
+                        match vec_try_push(&mut work, fty) { Some(_) => { return true; }, None => {} };
+                    }
+                    fi = fi + 1;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 fn find_shape_field(st: &State, shape_ty: usize, fname_s: Slice) -> Option<usize> {
-    if shape_ty < 7 { return None; }
     let sd = vec_get_copy(&st.shapes, shape_ty - 7);
     let mut i = 0usize;
     while i < sd.field_count {
@@ -2691,38 +3311,107 @@ fn unify_chk_val(st: &State, v: ChkVal, expected_ty: usize) -> Option<ChkVal> {
     let mut target = expected_ty;
     if target == 0 { target = 2usize; } // default unsuffixed int to i32
     if !is_int_type(target) || !mask_has(v.int_mask, target) { return None; }
-    return Some(ChkVal { ty: target, int_val: v.int_val, int_mask: 0, const_bool: 0 });
+    let mut out = v;
+    out.ty = target;
+    out.int_mask = 0;
+    return Some(out);
+}
+
+fn consume_chk_val(st: &State, locals: &mut Vec<LocalSlot>, v: ChkVal) {
+    if v.has_src_local && !type_is_copy(st, v.ty) && v.src_local < vec_len(locals) {
+        let mut slot = vec_get_copy(locals, v.src_local);
+        slot.moved = true;
+        vec_set_copy(locals, v.src_local, slot);
+    }
+}
+
+fn record_lit_field_tag(st: &State, shape_ty: usize, fname_s: Slice, av: ChkVal, ls: LitTagState) -> LitTagState {
+    let mut out = ls;
+    let sd = vec_get_copy(&st.shapes, shape_ty - 7);
+    if sd.is_class && sd.has_tag {
+        if pool_eq(&st.pool, fname_s, sd.tag_field_s) {
+            out.has_tag = true;
+            out.tag_const = av.const_int_known;
+            out.tag_neg = av.const_int_neg;
+            out.tag_mag = av.const_int_mag;
+        }
+        if pool_eq(&st.pool, fname_s, sd.tag_payload_s) {
+            out.has_pay = true;
+            out.pay_known = av.union_mem_known;
+            out.pay_mem_s = av.union_mem_s;
+        }
+    }
+    return out;
+}
+
+fn verify_tagged_lit_close(st: &mut State, shape_ty: usize, ls: LitTagState, line: usize, col: usize) -> bool {
+    let sd = vec_get_copy(&st.shapes, shape_ty - 7);
+    if !sd.is_class || !sd.has_tag { return true; }
+    if !ls.has_tag || !ls.has_pay || !ls.tag_const || !ls.pay_known {
+        return fail_unsup(st, 9, line, col);
+    }
+    let mut mi = 0usize;
+    while mi < sd.tag_mem_count {
+        let tm = vec_get_copy(&st.tag_members, sd.tag_mem_start + mi);
+        if tm.tag_val_neg == ls.tag_neg && tm.tag_val_mag == ls.tag_mag {
+            if pool_eq(&st.pool, tm.member_s, ls.pay_mem_s) {
+                return true;
+            }
+            return fail_sem(st, 22, line, col);
+        }
+        mi = mi + 1;
+    }
+    return fail_sem(st, 22, line, col);
 }
 
 fn reduce_chk_op(st: &mut State, ops: &mut Vec<ChkOp>, vals: &mut Vec<ChkVal>, line: usize, col: usize) -> bool {
     let mut top = ChkOp { kind: 0, op: 0, prec: 0, fn_idx: 0, arg_count: 0, exp_ty: 0 };
     match vec_pop(ops) { Some(o) => { top = o; }, None => { return fail_fmt(st, 22, line, col); } };
     if top.kind == 2 {
-        let mut v = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+        let mut v = mk_val(0);
         match vec_pop(vals) { Some(x) => { v = x; }, None => { return fail_fmt(st, 22, line, col); } };
         if top.op == 1 {
             // unary '-'
             if v.ty == 0 {
                 if v.int_val == 0 && mask_has(v.int_mask, 2) {
-                    return push_chk_val(vals, ChkVal { ty: 0, int_val: 0, int_mask: v.int_mask, const_bool: 0 });
+                    let mut z = mk_val(0);
+                    z.int_mask = v.int_mask;
+                    z.const_int_known = v.const_int_known;
+                    return push_chk_val(vals, z);
                 }
                 if !mask_has(v.int_mask, 2) && v.int_val != 2147483648usize { return fail_sem(st, 20, line, col); }
-                return push_chk_val(vals, ChkVal { ty: 2, int_val: 1, int_mask: 0, const_bool: 0 });
+                let mut nv = mk_val(2);
+                nv.int_val = 1;
+                if v.const_int_known {
+                    nv.const_int_known = true;
+                    nv.const_int_neg = !v.const_int_neg && v.const_int_mag > 0;
+                    nv.const_int_mag = v.const_int_mag;
+                }
+                return push_chk_val(vals, nv);
             }
             if v.ty != 2 { return fail_sem(st, 20, line, col); }
-            return push_chk_val(vals, ChkVal { ty: 2, int_val: 1, int_mask: 0, const_bool: 0 });
+            let mut nv = mk_val(2);
+            nv.int_val = 1;
+            if v.const_int_known {
+                nv.const_int_known = true;
+                nv.const_int_neg = !v.const_int_neg && v.const_int_mag > 0;
+                nv.const_int_mag = v.const_int_mag;
+            }
+            return push_chk_val(vals, nv);
         } else {
             // unary '!'
             if v.ty != 1 { return fail_sem(st, 20, line, col); }
             let mut kb = 0u8;
             if v.const_bool == 1 { kb = 2u8; }
             else if v.const_bool == 2 { kb = 1u8; }
-            return push_chk_val(vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: kb });
+            let mut bv = mk_val(1);
+            bv.const_bool = kb;
+            return push_chk_val(vals, bv);
         }
     }
     // Binary op
-    let mut rv = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
-    let mut lv = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+    let mut rv = mk_val(0);
+    let mut lv = mk_val(0);
     match vec_pop(vals) { Some(x) => { rv = x; }, None => { return fail_fmt(st, 22, line, col); } };
     match vec_pop(vals) { Some(x) => { lv = x; }, None => { return fail_fmt(st, 22, line, col); } };
 
@@ -2737,7 +3426,9 @@ fn reduce_chk_op(st: &mut State, ops: &mut Vec<ChkOp>, vals: &mut Vec<ChkVal>, l
             if lv.const_bool == 1 || rv.const_bool == 1 { kb = 1u8; }
             else if lv.const_bool == 2 && rv.const_bool == 2 { kb = 2u8; }
         }
-        return push_chk_val(vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: kb });
+        let mut bv = mk_val(1);
+        bv.const_bool = kb;
+        return push_chk_val(vals, bv);
     }
     let mut ty = 0usize;
     if lv.ty != 0 && rv.ty != 0 {
@@ -2753,21 +3444,24 @@ fn reduce_chk_op(st: &mut State, ops: &mut Vec<ChkOp>, vals: &mut Vec<ChkVal>, l
         if both == 0 { return fail_sem(st, 21, line, col); }
         if top.op <= 8 {
             if !mask_has(both, 2) { return fail_sem(st, 21, line, col); }
-            return push_chk_val(vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 0 });
+            return push_chk_val(vals, mk_val(1));
         }
-        return push_chk_val(vals, ChkVal { ty: 0, int_val: 1, int_mask: both, const_bool: 0 });
+        let mut uv = mk_val(0);
+        uv.int_val = 1;
+        uv.int_mask = both;
+        return push_chk_val(vals, uv);
     }
 
     if top.op == 3 || top.op == 4 {
         // ==, !=
         if ty == 6 || ty >= 7 { return fail_sem(st, 21, line, col); }
-        return push_chk_val(vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 0 });
+        return push_chk_val(vals, mk_val(1));
     }
     if !is_int_type(ty) { return fail_sem(st, 21, line, col); }
     if top.op >= 5 && top.op <= 8 {
-        return push_chk_val(vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 0 });
+        return push_chk_val(vals, mk_val(1));
     }
-    return push_chk_val(vals, ChkVal { ty: ty, int_val: 0, int_mask: 0, const_bool: 0 });
+    return push_chk_val(vals, mk_val(ty));
 }
 
 fn check_expr_until(
@@ -2781,13 +3475,14 @@ fn check_expr_until(
     mod_types: &Vec<ModTypeDecl>,
     mod_fns: &Vec<ModFn>,
     mod_params: &Vec<ModParam>,
-    locals: &Vec<LocalSlot>,
+    locals: &mut Vec<LocalSlot>,
     expected_ty: usize,
 ) -> ChkExprRes {
-    let fail_e = ChkExprRes { ok: false, next: start, val: ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 } };
+    let fail_e = ChkExprRes { ok: false, next: start, val: mk_val(0) };
     let mut ops = vec_new::<ChkOp>();
     let mut vals = vec_new::<ChkVal>();
     let mut lit_seen = vec_new::<Slice>();
+    let mut lit_tags = vec_new::<LitTagState>();
     let mut i = start;
     let mut expect_atom = true;
     let mut paren_depth = 0usize;
@@ -2805,7 +3500,10 @@ fn check_expr_until(
             if vec_len(&vals) != 1 { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
             let raw_v = vec_get_copy(&vals, 0);
             match unify_chk_val(&*st, raw_v, expected_ty) {
-                Some(v) => { return ChkExprRes { ok: true, next: i, val: v }; },
+                Some(v) => {
+                    consume_chk_val(&*st, locals, v);
+                    return ChkExprRes { ok: true, next: i, val: v };
+                },
                 None => { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; },
             };
         }
@@ -2831,7 +3529,7 @@ fn check_expr_until(
             } else if t.kind == 4 {
                 // Byte literal `b'c'` (L92 / D049): fixed scalar type u8 (ty = 3).
                 let _ = lex::byte_value(src, t);
-                if !push_chk_val(&mut vals, ChkVal { ty: 3, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                if !push_chk_val(&mut vals, mk_val(3)) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 expect_atom = false;
                 i = i + 1;
             } else if t.kind == 5 {
@@ -2839,11 +3537,15 @@ fn check_expr_until(
                 let _ = fail_unsup(st, 7, pos.line, pos.column);
                 return fail_e;
             } else if t.kind == 1 && tok_eq_4(src, t, 116, 114, 117, 101) {
-                if !push_chk_val(&mut vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 2 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                let mut tv = mk_val(1);
+                tv.const_bool = 2;
+                if !push_chk_val(&mut vals, tv) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 expect_atom = false;
                 i = i + 1;
             } else if t.kind == 1 && tok_eq_5(src, t, 102, 97, 108, 115, 101) {
-                if !push_chk_val(&mut vals, ChkVal { ty: 1, int_val: 0, int_mask: 0, const_bool: 1 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                let mut fv = mk_val(1);
+                fv.const_bool = 1;
+                if !push_chk_val(&mut vals, fv) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 expect_atom = false;
                 i = i + 1;
             } else if t.kind == 1 {
@@ -2884,7 +3586,7 @@ fn check_expr_until(
                     let cf = vec_get_copy(mod_fns, callee_idx);
                     if i + 2 < limit && tok_is_byte(src, lex::get(tokens, i + 2), 41) {
                         if cf.param_count != 0 { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
-                        if !push_chk_val(&mut vals, ChkVal { ty: cf.ret_ty, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                        if !push_chk_val(&mut vals, mk_val(cf.ret_ty)) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         expect_atom = false;
                         i = i + 3;
                     } else {
@@ -2895,7 +3597,7 @@ fn check_expr_until(
                     }
                 } else if i + 1 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 123)
                     && (paren_depth > 0 || stop_byte != 123 || match resolve_mod_type_decl(&st.pool, mod_types, name_s) { Some(_) => true, None => false }) {
-                    // Record / union literal: TypeName { f0: e0, ... }
+                    // Record / union / class literal: TypeName { f0: e0, ... }
                     let mut shape_ty = 0usize;
                     match resolve_mod_type_decl(&st.pool, mod_types, name_s) {
                         Some(ti) => { shape_ty = vec_get_copy(mod_types, ti).resolved_ty; },
@@ -2911,8 +3613,9 @@ fn check_expr_until(
                     if shape_ty < 7 { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
                     let sd = vec_get_copy(&st.shapes, shape_ty - 7);
                     if i + 2 < limit && tok_is_byte(src, lex::get(tokens, i + 2), 125) {
-                        if sd.is_union || sd.field_count != 0 { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; }
-                        if !push_chk_val(&mut vals, ChkVal { ty: shape_ty, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                        // Empty nominal class (resource handle) cannot be forged via `H {}`; only empty transparent record `E {}` is allowed.
+                        if sd.is_union || sd.is_class || sd.field_count != 0 { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; }
+                        if !push_chk_val(&mut vals, mk_val(shape_ty)) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         expect_atom = false;
                         i = i + 3;
                     } else {
@@ -2933,6 +3636,19 @@ fn check_expr_until(
                         let exp_fty = vec_get_copy(&st.shape_fields, sd.field_start + fidx).ty;
                         let seen_start = vec_len(&lit_seen);
                         if !push_slice(&mut lit_seen, fn_s) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                        if !push_lit_tag_state(&mut lit_tags, LitTagState {
+                            cur_fname: fn_s,
+                            has_tag: false,
+                            tag_const: false,
+                            tag_neg: false,
+                            tag_mag: 0,
+                            has_pay: false,
+                            pay_known: false,
+                            pay_mem_s: empty_slice(),
+                        }) {
+                            let _ = fail_fmt(st, 99, 0, 0);
+                            return fail_e;
+                        }
                         if !push_chk_op(&mut ops, ChkOp { kind: 5, op: 0, prec: 0, fn_idx: shape_ty, arg_count: seen_start, exp_ty: exp_fty }) {
                             let _ = fail_fmt(st, 99, 0, 0);
                             return fail_e;
@@ -2946,7 +3662,11 @@ fn check_expr_until(
                     match resolve_local_slot(&st.pool, locals, name_s) {
                         Some(li) => {
                             let lv = vec_get_copy(locals, li);
-                            if !push_chk_val(&mut vals, ChkVal { ty: lv.ty, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                            if lv.moved { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
+                            let mut rv = mk_val(lv.ty);
+                            rv.has_src_local = true;
+                            rv.src_local = li;
+                            if !push_chk_val(&mut vals, rv) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         },
                         None => { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; },
                     };
@@ -2969,17 +3689,22 @@ fn check_expr_until(
                 if ft.kind != 1 || is_reserved_tok(src, ft) { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
                 let mut fn_s = empty_slice();
                 match copy_tok_to_pool(&mut *st, src, ft) { Some(sl) => { fn_s = sl; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; } };
-                let mut base_v = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+                let mut base_v = mk_val(0);
                 match vec_pop(&mut vals) { Some(x) => { base_v = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
                 if base_v.ty < 7 { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; }
                 let sd = vec_get_copy(&st.shapes, base_v.ty - 7);
+                // Direct union field read requires active-member proof (unproven in expression position -> E1012).
+                if sd.is_union { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; }
                 let mut fidx = 0usize;
                 match find_shape_field(&*st, base_v.ty, fn_s) {
                     Some(fi) => { fidx = fi; },
                     None => { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; },
                 };
                 let fty = vec_get_copy(&st.shape_fields, sd.field_start + fidx).ty;
-                if !push_chk_val(&mut vals, ChkVal { ty: fty, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                let mut fv = mk_val(fty);
+                fv.has_src_local = base_v.has_src_local;
+                fv.src_local = base_v.src_local;
+                if !push_chk_val(&mut vals, fv) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 expect_atom = false;
                 i = i + 2;
             } else if tok_is_byte(src, t, 44) {
@@ -2997,11 +3722,11 @@ fn check_expr_until(
                 if ce.kind == 4 {
                     let cf = vec_get_copy(mod_fns, ce.fn_idx);
                     if ce.arg_count >= cf.param_count { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
-                    let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+                    let mut av = mk_val(0);
                     match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
                     let exp_p = vec_get_copy(mod_params, cf.param_start + ce.arg_count).ty;
                     match unify_chk_val(&*st, av, exp_p) {
-                        Some(_) => {},
+                        Some(uv) => { consume_chk_val(&*st, locals, uv); },
                         None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
                     };
                     ce.arg_count = ce.arg_count + 1;
@@ -3009,26 +3734,40 @@ fn check_expr_until(
                     expect_atom = true;
                     i = i + 1;
                 } else {
-                    // Record / union literal field separator
-                    let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+                    // Record / union / class literal field separator
+                    let mut av = mk_val(0);
                     match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
+                    let mut uav = av;
                     match unify_chk_val(&*st, av, ce.exp_ty) {
-                        Some(_) => {},
+                        Some(uv) => { uav = uv; consume_chk_val(&*st, locals, uv); },
                         None => { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; },
                     };
+                    let lt_idx = vec_len(&lit_tags) - 1;
+                    let mut ls = vec_get_copy(&lit_tags, lt_idx);
+                    ls = record_lit_field_tag(&*st, ce.fn_idx, ls.cur_fname, uav, ls);
+                    vec_set_copy(&mut lit_tags, lt_idx, ls);
                     let sd = vec_get_copy(&st.shapes, ce.fn_idx - 7);
                     if i + 1 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 125) {
                         // Trailing comma before '}'
                         let _ = vec_pop(&mut ops);
+                        let _ = vec_pop(&mut lit_tags);
                         paren_depth = paren_depth - 1;
                         let count_seen = vec_len(&lit_seen) - ce.arg_count;
+                        let mut single_mem = empty_slice();
+                        if count_seen == 1 { single_mem = vec_get_copy(&lit_seen, ce.arg_count); }
                         while vec_len(&lit_seen) > ce.arg_count { let _ = vec_pop(&mut lit_seen); }
                         if sd.is_union {
                             if count_seen != 1 { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; }
                         } else {
                             if count_seen != sd.field_count { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; }
+                            if !verify_tagged_lit_close(&mut *st, ce.fn_idx, ls, pos.line, pos.column) { return fail_e; }
                         }
-                        if !push_chk_val(&mut vals, ChkVal { ty: ce.fn_idx, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                        let mut rv = mk_val(ce.fn_idx);
+                        if sd.is_union {
+                            rv.union_mem_known = true;
+                            rv.union_mem_s = single_mem;
+                        }
+                        if !push_chk_val(&mut vals, rv) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         expect_atom = false;
                         i = i + 2;
                     } else {
@@ -3053,6 +3792,8 @@ fn check_expr_until(
                         };
                         let exp_fty = vec_get_copy(&st.shape_fields, sd.field_start + fidx).ty;
                         if !push_slice(&mut lit_seen, fn_s) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                        ls.cur_fname = fn_s;
+                        vec_set_copy(&mut lit_tags, lt_idx, ls);
                         ce.exp_ty = exp_fty;
                         vec_set_copy(&mut ops, cidx, ce);
                         expect_atom = true;
@@ -3071,22 +3812,34 @@ fn check_expr_until(
                 if !found_lit { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
                 let mut open_lit = ChkOp { kind: 0, op: 0, prec: 0, fn_idx: 0, arg_count: 0, exp_ty: 0 };
                 match vec_pop(&mut ops) { Some(o) => { open_lit = o; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
+                let mut ls = LitTagState { cur_fname: empty_slice(), has_tag: false, tag_const: false, tag_neg: false, tag_mag: 0, has_pay: false, pay_known: false, pay_mem_s: empty_slice() };
+                match vec_pop(&mut lit_tags) { Some(x) => { ls = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
                 paren_depth = paren_depth - 1;
-                let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+                let mut av = mk_val(0);
                 match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
+                let mut uav = av;
                 match unify_chk_val(&*st, av, open_lit.exp_ty) {
-                    Some(_) => {},
+                    Some(uv) => { uav = uv; consume_chk_val(&*st, locals, uv); },
                     None => { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; },
                 };
+                ls = record_lit_field_tag(&*st, open_lit.fn_idx, ls.cur_fname, uav, ls);
                 let sd = vec_get_copy(&st.shapes, open_lit.fn_idx - 7);
                 let count_seen = vec_len(&lit_seen) - open_lit.arg_count;
+                let mut single_mem = empty_slice();
+                if count_seen == 1 { single_mem = vec_get_copy(&lit_seen, open_lit.arg_count); }
                 while vec_len(&lit_seen) > open_lit.arg_count { let _ = vec_pop(&mut lit_seen); }
                 if sd.is_union {
                     if count_seen != 1 { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; }
                 } else {
                     if count_seen != sd.field_count { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; }
+                    if !verify_tagged_lit_close(&mut *st, open_lit.fn_idx, ls, pos.line, pos.column) { return fail_e; }
                 }
-                if !push_chk_val(&mut vals, ChkVal { ty: open_lit.fn_idx, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                let mut rv = mk_val(open_lit.fn_idx);
+                if sd.is_union {
+                    rv.union_mem_known = true;
+                    rv.union_mem_s = single_mem;
+                }
+                if !push_chk_val(&mut vals, rv) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 expect_atom = false;
                 i = i + 1;
             } else if tok_is_byte(src, t, 41) {
@@ -3105,14 +3858,14 @@ fn check_expr_until(
                 if open_op.kind == 4 {
                     let cf = vec_get_copy(mod_fns, open_op.fn_idx);
                     if open_op.arg_count + 1 != cf.param_count { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
-                    let mut av = ChkVal { ty: 0, int_val: 0, int_mask: 0, const_bool: 0 };
+                    let mut av = mk_val(0);
                     match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
                     let exp_p = vec_get_copy(mod_params, cf.param_start + open_op.arg_count).ty;
                     match unify_chk_val(&*st, av, exp_p) {
-                        Some(_) => {},
+                        Some(uv) => { consume_chk_val(&*st, locals, uv); },
                         None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
                     };
-                    if !push_chk_val(&mut vals, ChkVal { ty: cf.ret_ty, int_val: 0, int_mask: 0, const_bool: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                    if !push_chk_val(&mut vals, mk_val(cf.ret_ty)) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 }
                 expect_atom = false;
                 i = i + 1;
@@ -3158,6 +3911,226 @@ fn check_expr_until(
     return fail_e;
 }
 
+type MatchFrame = {
+    scrut_ty: usize,
+    pay_ty: usize,
+    all_arms_return: bool,
+    cov_start: usize,
+    cov_count: usize,
+};
+
+fn push_match_frame(v: &mut Vec<MatchFrame>, item: MatchFrame) -> bool {
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
+}
+
+type MatchArmHead = {
+    ok: bool,
+    next: usize,
+    mem_idx: usize,
+    arm_ty: usize,
+    has_bind: bool,
+    bind_s: Slice,
+};
+
+fn find_tag_member_by_pat(st: &State, sd: ShapeDef, pat_s: Slice) -> Option<usize> {
+    let mut mi = 0usize;
+    while mi < sd.tag_mem_count {
+        let tm = vec_get_copy(&st.tag_members, sd.tag_mem_start + mi);
+        if tm.has_pub_name {
+            if pool_eq(&st.pool, tm.pub_name_s, pat_s) { return Some(mi); }
+        } else {
+            if pool_eq(&st.pool, tm.member_s, pat_s) { return Some(mi); }
+        }
+        mi = mi + 1;
+    }
+    return None;
+}
+
+fn parse_match_arm_head(
+    st: &mut State,
+    src: &text::Source,
+    tokens: &lex::Tokens,
+    start: usize,
+    limit: usize,
+    scrut_ty: usize,
+    pay_ty: usize,
+) -> MatchArmHead {
+    let fail_h = MatchArmHead { ok: false, next: start, mem_idx: 0, arm_ty: 0, has_bind: false, bind_s: empty_slice() };
+    let mut i = start;
+    if i >= limit { let _ = fail_fmt(st, 22, 0, 0); return fail_h; }
+    let pt = lex::get(tokens, i);
+    let pos = text::position(src, pt.start);
+    if pt.kind != 1 || is_discard_tok(src, pt) { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_h; }
+    let mut pat_s = empty_slice();
+    match copy_tok_to_pool(&mut *st, src, pt) { Some(sl) => { pat_s = sl; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_h; } };
+    let sd = vec_get_copy(&st.shapes, scrut_ty - 7);
+    let mut mem_idx = 0usize;
+    match find_tag_member_by_pat(&*st, sd, pat_s) {
+        Some(mi) => { mem_idx = mi; },
+        None => { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_h; },
+    };
+    let tm = vec_get_copy(&st.tag_members, sd.tag_mem_start + mem_idx);
+    let pay_sd = vec_get_copy(&st.shapes, pay_ty - 7);
+    let mut arm_ty = 0usize;
+    match find_shape_field(&*st, pay_ty, tm.member_s) {
+        Some(pf) => { arm_ty = vec_get_copy(&st.shape_fields, pay_sd.field_start + pf).ty; },
+        None => { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_h; },
+    };
+    i = i + 1;
+    let mut has_bind = false;
+    let mut bind_s = empty_slice();
+    if i < limit && tok_is_byte(src, lex::get(tokens, i), 40) {
+        i = i + 1;
+        if i >= limit { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_h; }
+        let bt = lex::get(tokens, i);
+        if bt.kind != 1 { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_h; }
+        if !is_discard_tok(src, bt) {
+            if is_reserved_tok(src, bt) { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_h; }
+            match copy_tok_to_pool(&mut *st, src, bt) { Some(sl) => { bind_s = sl; has_bind = true; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_h; } };
+        }
+        i = i + 1;
+        if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 41) { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_h; }
+        i = i + 1;
+    } else if arm_ty != 6 {
+        // Non-void variant payload requires explicit `(x)` or `(_)` binding (E2004 / E1012).
+        let _ = fail_sem(st, 22, pos.line, pos.column);
+        return fail_h;
+    }
+    if i >= limit || !tok_eq_2(src, lex::get(tokens, i), 61, 62) {
+        let _ = fail_fmt(st, 22, pos.line, pos.column);
+        return fail_h;
+    }
+    return MatchArmHead { ok: true, next: i + 1, mem_idx: mem_idx, arm_ty: arm_ty, has_bind: has_bind, bind_s: bind_s };
+}
+
+fn check_match_value_expr(
+    st: &mut State,
+    src: &text::Source,
+    tokens: &lex::Tokens,
+    start: usize,
+    limit: usize,
+    mod_types: &Vec<ModTypeDecl>,
+    mod_fns: &Vec<ModFn>,
+    mod_params: &Vec<ModParam>,
+    locals: &mut Vec<LocalSlot>,
+    expected_ty: usize,
+) -> ChkExprRes {
+    let fail_e = ChkExprRes { ok: false, next: start, val: mk_val(0) };
+    // start points right after `match` keyword
+    let er = check_expr_until(&mut *st, src, tokens, start, limit, 123, 0, mod_types, mod_fns, mod_params, locals, 0);
+    if !er.ok { return fail_e; }
+    let scrut_ty = er.val.ty;
+    if scrut_ty < 7 { let _ = fail_sem(st, 22, 0, 0); return fail_e; }
+    let sd = vec_get_copy(&st.shapes, scrut_ty - 7);
+    if !sd.is_class || !sd.has_tag { let _ = fail_sem(st, 22, 0, 0); return fail_e; }
+    let mut pay_ty = 0usize;
+    match find_shape_field(&*st, scrut_ty, sd.tag_payload_s) {
+        Some(pf) => { pay_ty = vec_get_copy(&st.shape_fields, sd.field_start + pf).ty; },
+        None => { let _ = fail_sem(st, 22, 0, 0); return fail_e; },
+    };
+    let mut i = er.next + 1; // past '{'
+    let mut covered = vec_new::<bool>();
+    let mut ci = 0usize;
+    while ci < sd.tag_mem_count {
+        match vec_try_push(&mut covered, false) { Some(_) => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }, None => {} };
+        ci = ci + 1;
+    }
+    let pre_n = vec_len(locals);
+    let mut pre_moved = vec_new::<bool>();
+    let mut join_moved = vec_new::<bool>();
+    let mut mi = 0usize;
+    while mi < pre_n {
+        let mv = vec_get_copy(locals, mi).moved;
+        match vec_try_push(&mut pre_moved, mv) { Some(_) => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }, None => {} };
+        match vec_try_push(&mut join_moved, mv) { Some(_) => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }, None => {} };
+        mi = mi + 1;
+    }
+    let mut res_ty = expected_ty;
+    let mut got_arm = false;
+    let mut done = false;
+    while i < limit && !done {
+        if tok_is_byte(src, lex::get(tokens, i), 125) {
+            i = i + 1;
+            done = true;
+        } else {
+            let ah = parse_match_arm_head(&mut *st, src, tokens, i, limit, scrut_ty, pay_ty);
+            if !ah.ok { return fail_e; }
+            if vec_get_copy(&covered, ah.mem_idx) { let _ = fail_sem(st, 22, 0, 0); return fail_e; }
+            vec_set_copy(&mut covered, ah.mem_idx, true);
+            mi = 0;
+            while mi < pre_n {
+                let mut sl = vec_get_copy(locals, mi);
+                sl.moved = vec_get_copy(&pre_moved, mi);
+                vec_set_copy(locals, mi, sl);
+                mi = mi + 1;
+            }
+            let saved = vec_len(locals);
+            if ah.has_bind {
+                if !push_local_slot(locals, LocalSlot { name_s: ah.bind_s, ty: ah.arm_ty, is_mut: false, moved: false }) {
+                    let _ = fail_fmt(st, 99, 0, 0);
+                    return fail_e;
+                }
+            }
+            let arm_er = check_expr_until(&mut *st, src, tokens, ah.next, limit, 44, 125, mod_types, mod_fns, mod_params, locals, res_ty);
+            while vec_len(locals) > saved { let _ = vec_pop(locals); }
+            if !arm_er.ok { return fail_e; }
+            mi = 0;
+            while mi < pre_n {
+                if vec_get_copy(locals, mi).moved { vec_set_copy(&mut join_moved, mi, true); }
+                mi = mi + 1;
+            }
+            if !got_arm {
+                res_ty = arm_er.val.ty;
+                got_arm = true;
+            } else if !types_equal(&*st, arm_er.val.ty, res_ty) {
+                let _ = fail_sem(st, 22, 0, 0);
+                return fail_e;
+            }
+            i = arm_er.next;
+            if i < limit && tok_is_byte(src, lex::get(tokens, i), 44) {
+                i = i + 1;
+            } else if i < limit && tok_is_byte(src, lex::get(tokens, i), 125) {
+                i = i + 1;
+                done = true;
+            } else {
+                let _ = fail_fmt(st, 22, 0, 0);
+                return fail_e;
+            }
+        }
+    }
+    if !done || !got_arm { let _ = fail_fmt(st, 22, 0, 0); return fail_e; }
+    ci = 0;
+    while ci < sd.tag_mem_count {
+        if !vec_get_copy(&covered, ci) { let _ = fail_sem(st, 22, 0, 0); return fail_e; }
+        ci = ci + 1;
+    }
+    mi = 0;
+    while mi < pre_n {
+        let mut sl = vec_get_copy(locals, mi);
+        sl.moved = vec_get_copy(&join_moved, mi);
+        vec_set_copy(locals, mi, sl);
+        mi = mi + 1;
+    }
+    if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 59) {
+        let _ = fail_fmt(st, 22, 0, 0);
+        return fail_e;
+    }
+    return ChkExprRes { ok: true, next: i, val: mk_val(res_ty) };
+}
+
+fn push_moved_snapshot(locals: &Vec<LocalSlot>, moved_stack: &mut Vec<bool>) -> Option<usize> {
+    let start = vec_len(moved_stack);
+    let mut k = 0usize;
+    while k < vec_len(locals) {
+        match vec_try_push(moved_stack, vec_get_copy(locals, k).moved) {
+            Some(_) => { return None; },
+            None => {},
+        };
+        k = k + 1;
+    }
+    return Some(start);
+}
+
 fn check_fn_body(
     st: &mut State,
     src: &text::Source,
@@ -3172,14 +4145,17 @@ fn check_fn_body(
     let mut pi = 0usize;
     while pi < f.param_count {
         let pr = vec_get_copy(mod_params, f.param_start + pi);
-        if !push_local_slot(&mut locals, LocalSlot { name_s: pr.name_s, ty: pr.ty, is_mut: false }) {
+        if !push_local_slot(&mut locals, LocalSlot { name_s: pr.name_s, ty: pr.ty, is_mut: false, moved: false }) {
             return fail_fmt(st, 99, 0, 0);
         }
         pi = pi + 1;
     }
 
     let mut blocks = vec_new::<ChkBlock>();
-    if !push_chk_blk(&mut blocks, ChkBlock { kind: 1, saved_locals: vec_len(&locals), always_returns: false, then_returns: false, cond_known: 0 }) {
+    let mut mframes = vec_new::<MatchFrame>();
+    let mut mcov = vec_new::<bool>();
+    let mut moved_stack = vec_new::<bool>();
+    if !push_chk_blk(&mut blocks, ChkBlock { kind: 1, saved_locals: vec_len(&locals), saved_moved_start: 0, then_moved_start: 0, always_returns: false, then_returns: false, cond_known: 0 }) {
         return fail_fmt(st, 99, 0, 0);
     }
     let mut fn_returns = false;
@@ -3190,38 +4166,156 @@ fn check_fn_body(
         let t = lex::get(tokens, i);
         let pos = text::position(src, t.start);
         if tok_is_byte(src, t, 125) {
-            let mut popped = ChkBlock { kind: 1, saved_locals: 0, always_returns: false, then_returns: false, cond_known: 0 };
+            let mut popped = ChkBlock { kind: 1, saved_locals: 0, saved_moved_start: 0, then_moved_start: 0, always_returns: false, then_returns: false, cond_known: 0 };
             match vec_pop(&mut blocks) { Some(bf) => { popped = bf; }, None => { return fail_fmt(st, 22, pos.line, pos.column); } };
             while vec_len(&locals) > popped.saved_locals { let _ = vec_pop(&mut locals); }
             i = i + 1;
             if popped.kind == 2 && i < limit && lex::get(tokens, i).kind == 1 && tok_eq_4(src, lex::get(tokens, i), 101, 108, 115, 101) {
+                // Save then-branch moved state and restore pre-if moved state for else-branch
+                let mut then_start = 0usize;
+                match push_moved_snapshot(&locals, &mut moved_stack) { Some(s) => { then_start = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                let mut k = 0usize;
+                while k < popped.saved_locals {
+                    let mut sl = vec_get_copy(&locals, k);
+                    sl.moved = vec_get_copy(&moved_stack, popped.saved_moved_start + k);
+                    vec_set_copy(&mut locals, k, sl);
+                    k = k + 1;
+                }
                 i = i + 1;
                 if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 123) { return fail_fmt(st, 22, pos.line, pos.column); }
                 i = i + 1;
-                if !push_chk_blk(&mut blocks, ChkBlock { kind: 3, saved_locals: vec_len(&locals), always_returns: false, then_returns: popped.always_returns, cond_known: popped.cond_known }) {
+                if !push_chk_blk(&mut blocks, ChkBlock { kind: 3, saved_locals: vec_len(&locals), saved_moved_start: popped.saved_moved_start, then_moved_start: then_start, always_returns: false, then_returns: popped.always_returns, cond_known: popped.cond_known }) {
                     return fail_fmt(st, 99, 0, 0);
                 }
             } else if popped.kind == 1 {
                 fn_returns = popped.always_returns;
-            } else if popped.kind == 2 && popped.cond_known == 2 && popped.always_returns && vec_len(&blocks) > 0 {
-                let parent_idx = vec_len(&blocks) - 1;
-                let mut pbf = vec_get_copy(&blocks, parent_idx);
-                pbf.always_returns = true;
-                vec_set_copy(&mut blocks, parent_idx, pbf);
-            } else if popped.kind == 4 && popped.cond_known == 2 && vec_len(&blocks) > 0 {
-                let parent_idx = vec_len(&blocks) - 1;
-                let mut pbf = vec_get_copy(&blocks, parent_idx);
-                pbf.always_returns = true;
-                vec_set_copy(&mut blocks, parent_idx, pbf);
-            } else if popped.kind == 3 && vec_len(&blocks) > 0 {
-                let both_ret = (popped.then_returns && popped.always_returns)
-                    || (popped.cond_known == 2 && popped.then_returns)
-                    || (popped.cond_known == 1 && popped.always_returns);
-                if both_ret {
+            } else if popped.kind == 2 {
+                // if without else: join pre-if and then-branch (unless then always returns)
+                let mut k = 0usize;
+                while k < popped.saved_locals {
+                    let pre_m = vec_get_copy(&moved_stack, popped.saved_moved_start + k);
+                    let mut sl = vec_get_copy(&locals, k);
+                    if popped.always_returns { sl.moved = pre_m; } else { sl.moved = pre_m || sl.moved; }
+                    vec_set_copy(&mut locals, k, sl);
+                    k = k + 1;
+                }
+                while vec_len(&moved_stack) > popped.saved_moved_start { let _ = vec_pop(&mut moved_stack); }
+                if popped.cond_known == 2 && popped.always_returns && vec_len(&blocks) > 0 {
                     let parent_idx = vec_len(&blocks) - 1;
                     let mut pbf = vec_get_copy(&blocks, parent_idx);
                     pbf.always_returns = true;
                     vec_set_copy(&mut blocks, parent_idx, pbf);
+                }
+            } else if popped.kind == 4 {
+                // while: check back-edge validity (if reachable) and compute post-loop exit moved state.
+                let back_edge = !popped.always_returns && popped.cond_known != 1;
+                let mut k = 0usize;
+                while k < popped.saved_locals {
+                    let pre_m = vec_get_copy(&moved_stack, popped.saved_moved_start + k);
+                    let post_c = vec_get_copy(&moved_stack, popped.then_moved_start + k);
+                    let mut sl = vec_get_copy(&locals, k);
+                    if back_edge && !pre_m && sl.moved {
+                        return fail_sem(st, 26, pos.line, pos.column);
+                    }
+                    // Loop exit is always immediately after `cond == false` (0-iteration path has state `post_c`).
+                    sl.moved = post_c || (back_edge && sl.moved);
+                    vec_set_copy(&mut locals, k, sl);
+                    k = k + 1;
+                }
+                while vec_len(&moved_stack) > popped.saved_moved_start { let _ = vec_pop(&mut moved_stack); }
+                if popped.cond_known == 2 && vec_len(&blocks) > 0 {
+                    let parent_idx = vec_len(&blocks) - 1;
+                    let mut pbf = vec_get_copy(&blocks, parent_idx);
+                    pbf.always_returns = true;
+                    vec_set_copy(&mut blocks, parent_idx, pbf);
+                }
+            } else if popped.kind == 5 {
+                let midx = vec_len(&mframes) - 1;
+                let mut mf = vec_get_copy(&mframes, midx);
+                mf.all_arms_return = mf.all_arms_return && popped.always_returns;
+                vec_set_copy(&mut mframes, midx, mf);
+                // Accumulate moved flags from non-returning arm into then_moved_start, then restore pre-match
+                let mut k = 0usize;
+                while k < popped.saved_locals {
+                    let cur_m = vec_get_copy(&locals, k).moved;
+                    if !popped.always_returns && cur_m {
+                        vec_set_copy(&mut moved_stack, popped.then_moved_start + k, true);
+                    }
+                    let mut sl = vec_get_copy(&locals, k);
+                    sl.moved = vec_get_copy(&moved_stack, popped.saved_moved_start + k);
+                    vec_set_copy(&mut locals, k, sl);
+                    k = k + 1;
+                }
+                if i < limit && tok_is_byte(src, lex::get(tokens, i), 44) { i = i + 1; }
+                if i < limit && tok_is_byte(src, lex::get(tokens, i), 125) {
+                    i = i + 1;
+                    if i < limit && tok_is_byte(src, lex::get(tokens, i), 59) { i = i + 1; }
+                    let _ = vec_pop(&mut mframes);
+                    let mut ci = 0usize;
+                    while ci < mf.cov_count {
+                        if !vec_get_copy(&mcov, mf.cov_start + ci) { return fail_sem(st, 22, pos.line, pos.column); }
+                        ci = ci + 1;
+                    }
+                    while vec_len(&mcov) > mf.cov_start { let _ = vec_pop(&mut mcov); }
+                    k = 0;
+                    while k < popped.saved_locals {
+                        let mut sl = vec_get_copy(&locals, k);
+                        sl.moved = vec_get_copy(&moved_stack, popped.then_moved_start + k);
+                        vec_set_copy(&mut locals, k, sl);
+                        k = k + 1;
+                    }
+                    while vec_len(&moved_stack) > popped.saved_moved_start { let _ = vec_pop(&mut moved_stack); }
+                    if mf.all_arms_return && vec_len(&blocks) > 0 {
+                        let parent_idx = vec_len(&blocks) - 1;
+                        let mut pbf = vec_get_copy(&blocks, parent_idx);
+                        pbf.always_returns = true;
+                        vec_set_copy(&mut blocks, parent_idx, pbf);
+                    }
+                } else {
+                    let ah = parse_match_arm_head(&mut *st, src, tokens, i, limit, mf.scrut_ty, mf.pay_ty);
+                    if !ah.ok { return false; }
+                    if vec_get_copy(&mcov, mf.cov_start + ah.mem_idx) { return fail_sem(st, 22, pos.line, pos.column); }
+                    vec_set_copy(&mut mcov, mf.cov_start + ah.mem_idx, true);
+                    let saved = vec_len(&locals);
+                    if ah.has_bind {
+                        if !push_local_slot(&mut locals, LocalSlot { name_s: ah.bind_s, ty: ah.arm_ty, is_mut: false, moved: false }) {
+                            return fail_fmt(st, 99, 0, 0);
+                        }
+                    }
+                    i = ah.next;
+                    if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 123) { return fail_fmt(st, 22, pos.line, pos.column); }
+                    i = i + 1;
+                    if !push_chk_blk(&mut blocks, ChkBlock { kind: 5, saved_locals: saved, saved_moved_start: popped.saved_moved_start, then_moved_start: popped.then_moved_start, always_returns: false, then_returns: false, cond_known: 0 }) {
+                        return fail_fmt(st, 99, 0, 0);
+                    }
+                }
+            } else if popped.kind == 3 {
+                // else closes: join then_moved and else_moved
+                let mut k = 0usize;
+                while k < popped.saved_locals {
+                    let tm = vec_get_copy(&moved_stack, popped.then_moved_start + k);
+                    let mut sl = vec_get_copy(&locals, k);
+                    if popped.then_returns && !popped.always_returns {
+                        sl.moved = sl.moved;
+                    } else if !popped.then_returns && popped.always_returns {
+                        sl.moved = tm;
+                    } else {
+                        sl.moved = tm || sl.moved;
+                    }
+                    vec_set_copy(&mut locals, k, sl);
+                    k = k + 1;
+                }
+                while vec_len(&moved_stack) > popped.saved_moved_start { let _ = vec_pop(&mut moved_stack); }
+                if vec_len(&blocks) > 0 {
+                    let both_ret = (popped.then_returns && popped.always_returns)
+                        || (popped.cond_known == 2 && popped.then_returns)
+                        || (popped.cond_known == 1 && popped.always_returns);
+                    if both_ret {
+                        let parent_idx = vec_len(&blocks) - 1;
+                        let mut pbf = vec_get_copy(&blocks, parent_idx);
+                        pbf.always_returns = true;
+                        vec_set_copy(&mut blocks, parent_idx, pbf);
+                    }
                 }
             }
         } else if t.kind == 1 && tok_eq_3(src, t, 108, 101, 116) {
@@ -3257,12 +4351,17 @@ fn check_fn_body(
             }
             if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 61) { return fail_fmt(st, 22, pos.line, pos.column); }
             i = i + 1;
-            let er = check_expr_until(&mut *st, src, tokens, i, limit, 59, 0, mod_types, mod_fns, mod_params, &locals, ann_ty);
+            let mut er = ChkExprRes { ok: false, next: i, val: mk_val(0) };
+            if i < limit && lex::get(tokens, i).kind == 1 && tok_eq_5(src, lex::get(tokens, i), 109, 97, 116, 99, 104) {
+                er = check_match_value_expr(&mut *st, src, tokens, i + 1, limit, mod_types, mod_fns, mod_params, &mut locals, ann_ty);
+            } else {
+                er = check_expr_until(&mut *st, src, tokens, i, limit, 59, 0, mod_types, mod_fns, mod_params, &mut locals, ann_ty);
+            }
             if !er.ok { return false; }
             if ann_ty != 0 && !types_equal(&*st, er.val.ty, ann_ty) { return fail_sem(st, 28, pos.line, pos.column); }
             if !is_discard {
                 if er.val.ty == 6 { return fail_sem(st, 28, pos.line, pos.column); }
-                if !push_local_slot(&mut locals, LocalSlot { name_s: vname, ty: er.val.ty, is_mut: is_mut }) {
+                if !push_local_slot(&mut locals, LocalSlot { name_s: vname, ty: er.val.ty, is_mut: is_mut, moved: false }) {
                     return fail_fmt(st, 99, 0, 0);
                 }
             }
@@ -3274,7 +4373,12 @@ fn check_fn_body(
                 if f.ret_ty != 6 { return fail_sem(st, 29, pos.line, pos.column); }
                 i = i + 1;
             } else {
-                let er = check_expr_until(&mut *st, src, tokens, i, limit, 59, 0, mod_types, mod_fns, mod_params, &locals, f.ret_ty);
+                let mut er = ChkExprRes { ok: false, next: i, val: mk_val(0) };
+                if i < limit && lex::get(tokens, i).kind == 1 && tok_eq_5(src, lex::get(tokens, i), 109, 97, 116, 99, 104) {
+                    er = check_match_value_expr(&mut *st, src, tokens, i + 1, limit, mod_types, mod_fns, mod_params, &mut locals, f.ret_ty);
+                } else {
+                    er = check_expr_until(&mut *st, src, tokens, i, limit, 59, 0, mod_types, mod_fns, mod_params, &mut locals, f.ret_ty);
+                }
                 if !er.ok { return false; }
                 if !types_equal(&*st, er.val.ty, f.ret_ty) { return fail_sem(st, 29, pos.line, pos.column); }
                 i = er.next + 1;
@@ -3288,20 +4392,74 @@ fn check_fn_body(
         } else if t.kind == 1 && tok_eq_2(src, t, 105, 102) {
             // if cond {
             i = i + 1;
-            let er = check_expr_until(&mut *st, src, tokens, i, limit, 123, 0, mod_types, mod_fns, mod_params, &locals, 1);
+            let er = check_expr_until(&mut *st, src, tokens, i, limit, 123, 0, mod_types, mod_fns, mod_params, &mut locals, 1);
             if !er.ok { return false; }
             if er.val.ty != 1 { return fail_sem(st, 30, pos.line, pos.column); }
-            if !push_chk_blk(&mut blocks, ChkBlock { kind: 2, saved_locals: vec_len(&locals), always_returns: false, then_returns: false, cond_known: er.val.const_bool }) {
+            let mut mstart = 0usize;
+            match push_moved_snapshot(&locals, &mut moved_stack) { Some(s) => { mstart = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
+            if !push_chk_blk(&mut blocks, ChkBlock { kind: 2, saved_locals: vec_len(&locals), saved_moved_start: mstart, then_moved_start: 0, always_returns: false, then_returns: false, cond_known: er.val.const_bool }) {
                 return fail_fmt(st, 99, 0, 0);
             }
             i = er.next + 1;
+        } else if t.kind == 1 && tok_eq_5(src, t, 109, 97, 116, 99, 104) {
+            // Statement match expr { Pat(x) => { ... }, ... } [;]
+            let er = check_expr_until(&mut *st, src, tokens, i + 1, limit, 123, 0, mod_types, mod_fns, mod_params, &mut locals, 0);
+            if !er.ok { return false; }
+            let scrut_ty = er.val.ty;
+            if scrut_ty < 7 { return fail_sem(st, 22, pos.line, pos.column); }
+            let sd = vec_get_copy(&st.shapes, scrut_ty - 7);
+            if !sd.is_class || !sd.has_tag || sd.tag_mem_count == 0 { return fail_sem(st, 22, pos.line, pos.column); }
+            let mut pay_ty = 0usize;
+            match find_shape_field(&*st, scrut_ty, sd.tag_payload_s) {
+                Some(pf) => { pay_ty = vec_get_copy(&st.shape_fields, sd.field_start + pf).ty; },
+                None => { return fail_sem(st, 22, pos.line, pos.column); },
+            };
+            i = er.next + 1; // past '{'
+            let cov_start = vec_len(&mcov);
+            let mut ci = 0usize;
+            while ci < sd.tag_mem_count {
+                match vec_try_push(&mut mcov, false) { Some(_) => { return fail_fmt(st, 99, 0, 0); }, None => {} };
+                ci = ci + 1;
+            }
+            let mut m_pre = 0usize;
+            let mut m_join = 0usize;
+            match push_moved_snapshot(&locals, &mut moved_stack) { Some(s) => { m_pre = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
+            match push_moved_snapshot(&locals, &mut moved_stack) { Some(s) => { m_join = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
+            if !push_match_frame(&mut mframes, MatchFrame {
+                scrut_ty: scrut_ty,
+                pay_ty: pay_ty,
+                all_arms_return: true,
+                cov_start: cov_start,
+                cov_count: sd.tag_mem_count,
+            }) {
+                return fail_fmt(st, 99, 0, 0);
+            }
+            let ah = parse_match_arm_head(&mut *st, src, tokens, i, limit, scrut_ty, pay_ty);
+            if !ah.ok { return false; }
+            vec_set_copy(&mut mcov, cov_start + ah.mem_idx, true);
+            let saved = vec_len(&locals);
+            if ah.has_bind {
+                if !push_local_slot(&mut locals, LocalSlot { name_s: ah.bind_s, ty: ah.arm_ty, is_mut: false, moved: false }) {
+                    return fail_fmt(st, 99, 0, 0);
+                }
+            }
+            i = ah.next;
+            if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 123) { return fail_fmt(st, 22, pos.line, pos.column); }
+            i = i + 1;
+            if !push_chk_blk(&mut blocks, ChkBlock { kind: 5, saved_locals: saved, saved_moved_start: m_pre, then_moved_start: m_join, always_returns: false, then_returns: false, cond_known: 0 }) {
+                return fail_fmt(st, 99, 0, 0);
+            }
         } else if t.kind == 1 && tok_eq_5(src, t, 119, 104, 105, 108, 101) {
             // while cond {
             i = i + 1;
-            let er = check_expr_until(&mut *st, src, tokens, i, limit, 123, 0, mod_types, mod_fns, mod_params, &locals, 1);
+            let mut pre_cond = 0usize;
+            match push_moved_snapshot(&locals, &mut moved_stack) { Some(s) => { pre_cond = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
+            let er = check_expr_until(&mut *st, src, tokens, i, limit, 123, 0, mod_types, mod_fns, mod_params, &mut locals, 1);
             if !er.ok { return false; }
             if er.val.ty != 1 { return fail_sem(st, 30, pos.line, pos.column); }
-            if !push_chk_blk(&mut blocks, ChkBlock { kind: 4, saved_locals: vec_len(&locals), always_returns: false, then_returns: false, cond_known: er.val.const_bool }) {
+            let mut post_cond = 0usize;
+            match push_moved_snapshot(&locals, &mut moved_stack) { Some(s) => { post_cond = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
+            if !push_chk_blk(&mut blocks, ChkBlock { kind: 4, saved_locals: vec_len(&locals), saved_moved_start: pre_cond, then_moved_start: post_cond, always_returns: false, then_returns: false, cond_known: er.val.const_bool }) {
                 return fail_fmt(st, 99, 0, 0);
             }
             i = er.next + 1;
@@ -3322,12 +4480,14 @@ fn check_fn_body(
             if is_assign {
                 let mut vname = empty_slice();
                 match copy_tok_to_pool(&mut *st, src, t) { Some(sl) => { vname = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
-                let mut lv = LocalSlot { name_s: empty_slice(), ty: 0, is_mut: false };
+                let mut lv = LocalSlot { name_s: empty_slice(), ty: 0, is_mut: false, moved: false };
+                let mut lidx = 0usize;
                 match resolve_local_slot(&st.pool, &locals, vname) {
-                    Some(li) => { lv = vec_get_copy(&locals, li); },
+                    Some(li) => { lidx = li; lv = vec_get_copy(&locals, li); },
                     None => { return fail_sem(st, 26, pos.line, pos.column); },
                 };
                 if !lv.is_mut { return fail_sem(st, 31, pos.line, pos.column); }
+                if assign_eq > i + 1 && lv.moved { return fail_sem(st, 26, pos.line, pos.column); }
                 let mut target_ty = lv.ty;
                 let mut k = i + 1;
                 while k < assign_eq {
@@ -3336,19 +4496,29 @@ fn check_fn_body(
                     match copy_tok_to_pool(&mut *st, src, ft) { Some(sl) => { fn_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
                     if target_ty < 7 { return fail_sem(st, 31, pos.line, pos.column); }
                     let sd = vec_get_copy(&st.shapes, target_ty - 7);
+                    if sd.is_union { return fail_sem(st, 31, pos.line, pos.column); }
+                    if sd.is_class && sd.has_tag
+                        && (pool_eq(&st.pool, fn_s, sd.tag_field_s) || pool_eq(&st.pool, fn_s, sd.tag_payload_s)) {
+                        return fail_unsup(st, 9, pos.line, pos.column);
+                    }
                     match find_shape_field(&*st, target_ty, fn_s) {
                         Some(fidx) => { target_ty = vec_get_copy(&st.shape_fields, sd.field_start + fidx).ty; },
                         None => { return fail_sem(st, 31, pos.line, pos.column); },
                     };
                     k = k + 2;
                 }
-                let er = check_expr_until(&mut *st, src, tokens, assign_eq + 1, limit, 59, 0, mod_types, mod_fns, mod_params, &locals, target_ty);
+                let er = check_expr_until(&mut *st, src, tokens, assign_eq + 1, limit, 59, 0, mod_types, mod_fns, mod_params, &mut locals, target_ty);
                 if !er.ok { return false; }
                 if !types_equal(&*st, er.val.ty, target_ty) { return fail_sem(st, 31, pos.line, pos.column); }
+                if assign_eq == i + 1 {
+                    let mut sl = vec_get_copy(&locals, lidx);
+                    sl.moved = false;
+                    vec_set_copy(&mut locals, lidx, sl);
+                }
                 i = er.next + 1;
             } else {
                 // expression statement: expr;
-                let er = check_expr_until(&mut *st, src, tokens, i, limit, 59, 0, mod_types, mod_fns, mod_params, &locals, 0);
+                let er = check_expr_until(&mut *st, src, tokens, i, limit, 59, 0, mod_types, mod_fns, mod_params, &mut locals, 0);
                 if !er.ok { return false; }
                 i = er.next + 1;
             }
@@ -3573,6 +4743,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                         if !push_mod_type_field(&mut mod_tfields, ModTypeField {
                                             name_s: fn_s,
                                             ty_name_s: ft_s,
+                                            is_priv: false,
                                             line: fpos.line,
                                             column: fpos.column,
                                         }) {
@@ -3589,9 +4760,325 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 if !push_mod_type_decl(&mut mod_types, ModTypeDecl {
                                     is_pub: is_pub,
                                     is_union: is_union,
+                                    is_class: false,
+                                    decl_copy: false,
                                     name_s: tname_s,
                                     field_start: tf_start,
                                     field_count: tf_count,
+                                    has_tag: false,
+                                    tag_field_s: empty_slice(),
+                                    tag_payload_s: empty_slice(),
+                                    tag_mem_start: 0,
+                                    tag_mem_count: 0,
+                                    resolved_ty: 0,
+                                    line: posk.line,
+                                    column: posk.column,
+                                }) {
+                                    return fail_fmt(st, 99, 0, 0);
+                                }
+                            } else if tk.kind == 1 && tok_eq_5(&src, tk, 99, 108, 97, 115, 115) {
+                                // [pub] class Name { [pub|priv] field: Type, ..., [pub] copy, invariant(...), pub match { ... } }
+                                i = i + 1;
+                                if i >= count { return fail_fmt(st, 22, posk.line, posk.column); }
+                                let cn = lex::get(&tokens, i);
+                                if cn.kind != 1 || is_reserved_tok(&src, cn) { return fail_fmt(st, 22, posk.line, posk.column); }
+                                let mut cname_s = empty_slice();
+                                match copy_tok_to_pool(&mut *st, &src, cn) { Some(sl) => { cname_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                                match resolve_mod_type_decl(&st.pool, &mod_types, cname_s) {
+                                    Some(_) => { return fail_sem(st, 14, posk.line, posk.column); },
+                                    None => {},
+                                };
+                                i = i + 1;
+                                if i >= count { return fail_fmt(st, 22, posk.line, posk.column); }
+                                if tok_is_byte(&src, lex::get(&tokens, i), 60) {
+                                    return fail_unsup(st, 6, posk.line, posk.column); // generic class unsupported
+                                }
+                                if !tok_is_byte(&src, lex::get(&tokens, i), 123) {
+                                    return fail_fmt(st, 22, posk.line, posk.column);
+                                }
+                                i = i + 1;
+                                let cf_start = vec_len(&mod_tfields);
+                                let mut cf_count = 0usize;
+                                let mut decl_copy = false;
+                                let mut has_tag = false;
+                                let mut tag_field_s = empty_slice();
+                                let mut tag_payload_s = empty_slice();
+                                let tag_mem_start = vec_len(&st.tag_members);
+                                let mut tag_mem_count = 0usize;
+                                let mut has_pub_match = false;
+                                let mut pm_pubs = vec_new::<Slice>();
+                                let mut pm_mems = vec_new::<Slice>();
+                                let mut done_cls = false;
+                                while i < count && !done_cls {
+                                    let ct = lex::get(&tokens, i);
+                                    let cpos = text::position(&src, ct.start);
+                                    if tok_is_byte(&src, ct, 125) {
+                                        i = i + 1;
+                                        done_cls = true;
+                                    } else if ct.kind == 1 && tok_eq_4(&src, ct, 100, 114, 111, 112) {
+                                        return fail_unsup(st, 9, cpos.line, cpos.column); // drop(...) in Slice 3
+                                    } else if ct.kind == 1 && tok_eq_4(&src, ct, 99, 111, 112, 121) {
+                                        // copy [where ...]
+                                        decl_copy = true;
+                                        i = i + 1;
+                                        if i < count && lex::get(&tokens, i).kind == 1 && tok_eq_5(&src, lex::get(&tokens, i), 119, 104, 101, 114, 101) {
+                                            return fail_unsup(st, 9, cpos.line, cpos.column);
+                                        }
+                                        if i < count && tok_is_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
+                                    } else if ct.kind == 1 && (ct.end - ct.start == 9)
+                                        && text::byte_at(&src, ct.start) == 105 && text::byte_at(&src, ct.start + 1) == 110
+                                        && text::byte_at(&src, ct.start + 2) == 118 && text::byte_at(&src, ct.start + 3) == 97
+                                        && text::byte_at(&src, ct.start + 4) == 114 && text::byte_at(&src, ct.start + 5) == 105
+                                        && text::byte_at(&src, ct.start + 6) == 97 && text::byte_at(&src, ct.start + 7) == 110
+                                        && text::byte_at(&src, ct.start + 8) == 116 {
+                                        // invariant((self.<f> == [-]<int> && active(self.<p>.<m>)) || ...)
+                                        if has_tag { return fail_sem(st, 22, cpos.line, cpos.column); }
+                                        has_tag = true;
+                                        i = i + 1;
+                                        if i >= count || !tok_is_byte(&src, lex::get(&tokens, i), 40) { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                        i = i + 1;
+                                        let mut more_br = true;
+                                        while more_br {
+                                            let mut has_bp = false;
+                                            if i < count && tok_is_byte(&src, lex::get(&tokens, i), 40) {
+                                                has_bp = true;
+                                                i = i + 1;
+                                            }
+                                            // self . <f> == [-]<int> && active ( self . <p> . <m> )
+                                            if i + 4 >= count { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                            if !tok_eq_4(&src, lex::get(&tokens, i), 115, 101, 108, 102)
+                                                || !tok_is_byte(&src, lex::get(&tokens, i + 1), 46) {
+                                                return fail_fmt(st, 22, cpos.line, cpos.column);
+                                            }
+                                            let f_tok = lex::get(&tokens, i + 2);
+                                            if f_tok.kind != 1 || is_reserved_tok(&src, f_tok) { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                            let mut bf_s = empty_slice();
+                                            match copy_tok_to_pool(&mut *st, &src, f_tok) { Some(sl) => { bf_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                                            if tag_mem_count == 0 {
+                                                tag_field_s = bf_s;
+                                            } else if !pool_eq(&st.pool, tag_field_s, bf_s) {
+                                                return fail_sem(st, 22, cpos.line, cpos.column);
+                                            }
+                                            if !tok_eq_2(&src, lex::get(&tokens, i + 3), 61, 61) { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                            i = i + 4;
+                                            let mut v_neg = false;
+                                            if i < count && tok_is_byte(&src, lex::get(&tokens, i), 45) {
+                                                v_neg = true;
+                                                i = i + 1;
+                                            }
+                                            if i >= count || lex::get(&tokens, i).kind != 2 { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                            let mut v_mag = 0usize;
+                                            match parse_int_lit_chk(&src, lex::get(&tokens, i)) {
+                                                Some(cv) => { v_mag = cv.int_val; },
+                                                None => { return fail_sem(st, 23, cpos.line, cpos.column); },
+                                            };
+                                            if v_mag == 0 { v_neg = false; }
+                                            i = i + 1;
+                                            if i + 8 >= count { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                            if !tok_eq_2(&src, lex::get(&tokens, i), 38, 38)
+                                                || !tok_eq_6(&src, lex::get(&tokens, i + 1), 97, 99, 116, 105, 118, 101)
+                                                || !tok_is_byte(&src, lex::get(&tokens, i + 2), 40)
+                                                || !tok_eq_4(&src, lex::get(&tokens, i + 3), 115, 101, 108, 102)
+                                                || !tok_is_byte(&src, lex::get(&tokens, i + 4), 46)
+                                                || !tok_is_byte(&src, lex::get(&tokens, i + 6), 46)
+                                                || !tok_is_byte(&src, lex::get(&tokens, i + 8), 41) {
+                                                return fail_fmt(st, 22, cpos.line, cpos.column);
+                                            }
+                                            let p_tok = lex::get(&tokens, i + 5);
+                                            let m_tok = lex::get(&tokens, i + 7);
+                                            if p_tok.kind != 1 || is_reserved_tok(&src, p_tok)
+                                                || m_tok.kind != 1 || is_reserved_tok(&src, m_tok) {
+                                                return fail_fmt(st, 22, cpos.line, cpos.column);
+                                            }
+                                            let mut bp_s = empty_slice();
+                                            let mut bm_s = empty_slice();
+                                            match copy_tok_to_pool(&mut *st, &src, p_tok) { Some(sl) => { bp_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                                            match copy_tok_to_pool(&mut *st, &src, m_tok) { Some(sl) => { bm_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                                            if tag_mem_count == 0 {
+                                                tag_payload_s = bp_s;
+                                            } else if !pool_eq(&st.pool, tag_payload_s, bp_s) {
+                                                return fail_sem(st, 22, cpos.line, cpos.column);
+                                            }
+                                            i = i + 9;
+                                            if has_bp {
+                                                if i >= count || !tok_is_byte(&src, lex::get(&tokens, i), 41) { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                                i = i + 1;
+                                            }
+                                            if !push_tag_member(&mut st.tag_members, TagMember {
+                                                member_s: bm_s,
+                                                has_pub_name: false,
+                                                pub_name_s: empty_slice(),
+                                                tag_val_neg: v_neg,
+                                                tag_val_mag: v_mag,
+                                            }) {
+                                                return fail_fmt(st, 99, 0, 0);
+                                            }
+                                            tag_mem_count = tag_mem_count + 1;
+                                            if i < count && tok_eq_2(&src, lex::get(&tokens, i), 124, 124) {
+                                                i = i + 1;
+                                            } else {
+                                                more_br = false;
+                                            }
+                                        }
+                                        if i >= count || !tok_is_byte(&src, lex::get(&tokens, i), 41) { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                        i = i + 1;
+                                        if i < count && tok_is_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
+                                    } else {
+                                        // Field or `pub copy` / `pub match` / `pub read` / `priv(C)`
+                                        let mut f_priv = true;
+                                        let mut handled_item = false;
+                                        if ct.kind == 1 && tok_eq_3(&src, ct, 112, 117, 98) {
+                                            i = i + 1;
+                                            if i >= count { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                            let nxt = lex::get(&tokens, i);
+                                            if nxt.kind == 1 && tok_eq_4(&src, nxt, 99, 111, 112, 121) {
+                                                decl_copy = true;
+                                                i = i + 1;
+                                                if i < count && lex::get(&tokens, i).kind == 1 && tok_eq_5(&src, lex::get(&tokens, i), 119, 104, 101, 114, 101) {
+                                                    return fail_unsup(st, 9, cpos.line, cpos.column);
+                                                }
+                                                if i < count && tok_is_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
+                                                handled_item = true;
+                                            } else if nxt.kind == 1 && tok_eq_5(&src, nxt, 109, 97, 116, 99, 104) {
+                                                // pub match { PubName: mem_name, ... }
+                                                if has_pub_match { return fail_sem(st, 22, cpos.line, cpos.column); }
+                                                has_pub_match = true;
+                                                i = i + 1;
+                                                if i >= count || !tok_is_byte(&src, lex::get(&tokens, i), 123) { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                                i = i + 1;
+                                                let mut done_pm = false;
+                                                while i < count && !done_pm {
+                                                    if tok_is_byte(&src, lex::get(&tokens, i), 125) {
+                                                        i = i + 1;
+                                                        done_pm = true;
+                                                    } else {
+                                                        if i + 2 >= count { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                                        let pn_t = lex::get(&tokens, i);
+                                                        let mn_t = lex::get(&tokens, i + 2);
+                                                        if pn_t.kind != 1 || is_discard_tok(&src, pn_t)
+                                                            || !tok_is_byte(&src, lex::get(&tokens, i + 1), 58)
+                                                            || mn_t.kind != 1 || is_reserved_tok(&src, mn_t) {
+                                                            return fail_fmt(st, 22, cpos.line, cpos.column);
+                                                        }
+                                                        let mut pn_s = empty_slice();
+                                                        let mut mn_s = empty_slice();
+                                                        match copy_tok_to_pool(&mut *st, &src, pn_t) { Some(sl) => { pn_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                                                        match copy_tok_to_pool(&mut *st, &src, mn_t) { Some(sl) => { mn_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                                                        if !push_slice(&mut pm_pubs, pn_s) || !push_slice(&mut pm_mems, mn_s) {
+                                                            return fail_fmt(st, 99, 0, 0);
+                                                        }
+                                                        i = i + 3;
+                                                        if i < count && tok_is_byte(&src, lex::get(&tokens, i), 44) {
+                                                            i = i + 1;
+                                                        } else if i < count && tok_is_byte(&src, lex::get(&tokens, i), 125) {
+                                                            i = i + 1;
+                                                            done_pm = true;
+                                                        } else {
+                                                            return fail_fmt(st, 22, cpos.line, cpos.column);
+                                                        }
+                                                    }
+                                                }
+                                                if !done_pm { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                                if i < count && tok_is_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
+                                                handled_item = true;
+                                            } else if nxt.kind == 1 && tok_eq_4(&src, nxt, 114, 101, 97, 100) {
+                                                return fail_unsup(st, 9, cpos.line, cpos.column); // pub read unsupported
+                                            } else {
+                                                f_priv = false;
+                                            }
+                                        } else if ct.kind == 1 && tok_eq_4(&src, ct, 112, 114, 105, 118) {
+                                            i = i + 1;
+                                            if i >= count { return fail_fmt(st, 22, cpos.line, cpos.column); }
+                                            if tok_is_byte(&src, lex::get(&tokens, i), 40) {
+                                                return fail_unsup(st, 9, cpos.line, cpos.column); // priv(C) unsupported
+                                            }
+                                            f_priv = true;
+                                        }
+                                        if !handled_item {
+                                            let fn_t = lex::get(&tokens, i);
+                                            let fpos = text::position(&src, fn_t.start);
+                                            if fn_t.kind != 1 || is_reserved_tok(&src, fn_t) {
+                                                return fail_fmt(st, 22, fpos.line, fpos.column);
+                                            }
+                                            let mut fn_s = empty_slice();
+                                            match copy_tok_to_pool(&mut *st, &src, fn_t) { Some(sl) => { fn_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                                            let mut dfi = cf_start;
+                                            while dfi < vec_len(&mod_tfields) {
+                                                if pool_eq(&st.pool, vec_get_copy(&mod_tfields, dfi).name_s, fn_s) {
+                                                    return fail_sem(st, 15, fpos.line, fpos.column);
+                                                }
+                                                dfi = dfi + 1;
+                                            }
+                                            i = i + 1;
+                                            if i >= count || !tok_is_byte(&src, lex::get(&tokens, i), 58) {
+                                                return fail_fmt(st, 22, fpos.line, fpos.column);
+                                            }
+                                            i = i + 1;
+                                            if i >= count { return fail_fmt(st, 22, fpos.line, fpos.column); }
+                                            let ft_t = lex::get(&tokens, i);
+                                            if ft_t.kind != 1 { return fail_unsup(st, 7, fpos.line, fpos.column); }
+                                            let mut ft_s = empty_slice();
+                                            match copy_tok_to_pool(&mut *st, &src, ft_t) { Some(sl) => { ft_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                                            i = i + 1;
+                                            if i < count && (tok_is_byte(&src, lex::get(&tokens, i), 60)
+                                                || tok_is_byte(&src, lex::get(&tokens, i), 58)
+                                                || tok_is_byte(&src, lex::get(&tokens, i), 43)
+                                                || tok_is_byte(&src, lex::get(&tokens, i), 126)) {
+                                                return fail_unsup(st, 7, fpos.line, fpos.column);
+                                            }
+                                            if i < count && tok_is_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
+                                            if !push_mod_type_field(&mut mod_tfields, ModTypeField {
+                                                name_s: fn_s,
+                                                ty_name_s: ft_s,
+                                                is_priv: f_priv,
+                                                line: fpos.line,
+                                                column: fpos.column,
+                                            }) {
+                                                return fail_fmt(st, 99, 0, 0);
+                                            }
+                                            cf_count = cf_count + 1;
+                                        }
+                                    }
+                                }
+                                if !done_cls { return fail_fmt(st, 22, posk.line, posk.column); }
+                                if has_pub_match {
+                                    if !has_tag || vec_len(&pm_pubs) != tag_mem_count {
+                                        return fail_sem(st, 22, posk.line, posk.column);
+                                    }
+                                    let mut pmi = 0usize;
+                                    while pmi < vec_len(&pm_pubs) {
+                                        let pub_s = vec_get_copy(&pm_pubs, pmi);
+                                        let mem_s = vec_get_copy(&pm_mems, pmi);
+                                        let mut matched_m = false;
+                                        let mut tmi = 0usize;
+                                        while tmi < tag_mem_count && !matched_m {
+                                            let mut tm = vec_get_copy(&st.tag_members, tag_mem_start + tmi);
+                                            if pool_eq(&st.pool, tm.member_s, mem_s) {
+                                                if tm.has_pub_name { return fail_sem(st, 22, posk.line, posk.column); }
+                                                tm.has_pub_name = true;
+                                                tm.pub_name_s = pub_s;
+                                                vec_set_copy(&mut st.tag_members, tag_mem_start + tmi, tm);
+                                                matched_m = true;
+                                            }
+                                            tmi = tmi + 1;
+                                        }
+                                        if !matched_m { return fail_sem(st, 22, posk.line, posk.column); }
+                                        pmi = pmi + 1;
+                                    }
+                                }
+                                if !push_mod_type_decl(&mut mod_types, ModTypeDecl {
+                                    is_pub: is_pub,
+                                    is_union: false,
+                                    is_class: true,
+                                    decl_copy: decl_copy,
+                                    name_s: cname_s,
+                                    field_start: cf_start,
+                                    field_count: cf_count,
+                                    has_tag: has_tag,
+                                    tag_field_s: tag_field_s,
+                                    tag_payload_s: tag_payload_s,
+                                    tag_mem_start: tag_mem_start,
+                                    tag_mem_count: tag_mem_count,
                                     resolved_ty: 0,
                                     line: posk.line,
                                     column: posk.column,
@@ -3751,11 +5238,20 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                         fi = fi + 1;
                     }
 
-                    // Pass 3: Project public types and public functions into canonical .cappui exports.
+                    // Pass 3: Reject private classes leaking into public API, then project exports.
                     let mut ti = 0usize;
                     while ti < vec_len(&mod_types) {
                         let td = vec_get_copy(&mod_types, ti);
                         if td.is_pub {
+                            let sd = vec_get_copy(&st.shapes, td.resolved_ty - 7);
+                            let mut sfi = 0usize;
+                            while sfi < sd.field_count {
+                                let fty = vec_get_copy(&st.shape_fields, sd.field_start + sfi).ty;
+                                if ty_contains_priv_class(&*st, &mod_types, fty) {
+                                    return fail_unsup(st, 9, td.line, td.column);
+                                }
+                                sfi = sfi + 1;
+                            }
                             if !push_type_export(&mut st.type_exports, TypeExport {
                                 name_s: td.name_s,
                                 shape_ty: td.resolved_ty,
@@ -3772,11 +5268,17 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                     while fi < vec_len(&mod_fns) {
                         let mf = vec_get_copy(&mod_fns, fi);
                         if mf.is_pub {
+                            if ty_contains_priv_class(&*st, &mod_types, mf.ret_ty) {
+                                return fail_unsup(st, 9, mf.line, mf.column);
+                            }
                             if mf.ret_ty >= 7 { need_v2 = true; }
                             let ep_start = vec_len(&st.param_tys);
                             let mut pi = 0usize;
                             while pi < mf.param_count {
                                 let pty = vec_get_copy(&mod_params, mf.param_start + pi).ty;
+                                if ty_contains_priv_class(&*st, &mod_types, pty) {
+                                    return fail_unsup(st, 9, mf.line, mf.column);
+                                }
                                 if pty >= 7 { need_v2 = true; }
                                 if !push_usize(&mut st.param_tys, pty) {
                                     return fail_fmt(st, 99, 0, 0);
@@ -3917,6 +5419,13 @@ fn put_deps_json(out: &mut Vec<u8>, pool: &Vec<u8>, deps: &Vec<DepEntry>) -> boo
     return put_b(out, 93);
 }
 
+fn put_signed_int(out: &mut Vec<u8>, neg: bool, mag: usize) -> bool {
+    if neg && mag > 0 {
+        if !put_b(out, 45) { return false; }
+    }
+    return put_uint(out, mag);
+}
+
 fn emit_canonical_cappui(st: &State, out: &mut Vec<u8>) -> bool {
     let v2 = st.p_format == 2;
     if !put_lit(out, b"{\"deps\":") { return false; }
@@ -3943,7 +5452,15 @@ fn emit_canonical_cappui(st: &State, out: &mut Vec<u8>) -> bool {
         while ti < vec_len(&st.type_exports) {
             let te = vec_get_copy(&st.type_exports, ti);
             let sd = vec_get_copy(&st.shapes, te.shape_ty - 7);
-            if !put_lit(out, b"{\"allow_drop\":true,\"capabilities\":[],\"copy\":true,\"destructor\":null,\"fields\":[") {
+            if !put_lit(out, b"{\"allow_drop\":true,\"capabilities\":[],\"copy\":") {
+                return false;
+            }
+            if sd.is_copy {
+                if !put_lit(out, b"true") { return false; }
+            } else {
+                if !put_lit(out, b"false") { return false; }
+            }
+            if !put_lit(out, b",\"destructor\":null,\"fields\":[") {
                 return false;
             }
             let mut fi = 0usize;
@@ -3954,9 +5471,13 @@ fn emit_canonical_cappui(st: &State, out: &mut Vec<u8>) -> bool {
                     || !put_lit(out, b",\"name\":") || !put_json_slice(out, &st.pool, sf.name_s)
                     || !put_lit(out, b",\"offset\":") || !put_uint(out, sf.offset)
                     || !put_lit(out, b",\"size\":") || !put_uint(out, sf.size)
-                    || !put_lit(out, b",\"ty\":") || !put_type_id(st, out, sf.ty)
-                    || !put_lit(out, b",\"visibility\":\"pub\"}") {
+                    || !put_lit(out, b",\"ty\":") || !put_type_id(st, out, sf.ty) {
                     return false;
+                }
+                if sf.is_priv {
+                    if !put_lit(out, b",\"visibility\":\"priv\"}") { return false; }
+                } else {
+                    if !put_lit(out, b",\"visibility\":\"pub\"}") { return false; }
                 }
                 fi = fi + 1;
             }
@@ -3965,12 +5486,45 @@ fn emit_canonical_cappui(st: &State, out: &mut Vec<u8>) -> bool {
                 || !put_lit(out, b"},\"name\":") || !put_json_slice(out, &st.pool, te.name_s) {
                 return false;
             }
-            if sd.is_union {
+            if sd.is_class {
+                if !put_lit(out, b",\"shape\":\"class\"") { return false; }
+            } else if sd.is_union {
                 if !put_lit(out, b",\"shape\":\"union\"") { return false; }
             } else {
                 if !put_lit(out, b",\"shape\":\"record\"") { return false; }
             }
-            if !put_lit(out, b",\"tag\":null,\"visibility\":\"pub\"}\n") { return false; }
+            if !sd.has_tag {
+                if !put_lit(out, b",\"tag\":null") { return false; }
+            } else {
+                if !put_lit(out, b",\"tag\":{\"field\":") || !put_json_slice(out, &st.pool, sd.tag_field_s)
+                    || !put_lit(out, b",\"members\":[") {
+                    return false;
+                }
+                let mut mi = 0usize;
+                while mi < sd.tag_mem_count {
+                    if mi > 0 && !put_b(out, 44) { return false; }
+                    let tm = vec_get_copy(&st.tag_members, sd.tag_mem_start + mi);
+                    if !put_lit(out, b"{\"member\":") || !put_json_slice(out, &st.pool, tm.member_s)
+                        || !put_lit(out, b",\"name\":") {
+                        return false;
+                    }
+                    if tm.has_pub_name {
+                        if !put_json_slice(out, &st.pool, tm.pub_name_s) { return false; }
+                    } else {
+                        if !put_lit(out, b"null") { return false; }
+                    }
+                    if !put_lit(out, b",\"tag_value\":") || !put_signed_int(out, tm.tag_val_neg, tm.tag_val_mag)
+                        || !put_b(out, 125) {
+                        return false;
+                    }
+                    mi = mi + 1;
+                }
+                if !put_lit(out, b"],\"payload\":") || !put_json_slice(out, &st.pool, sd.tag_payload_s)
+                    || !put_b(out, 125) {
+                    return false;
+                }
+            }
+            if !put_lit(out, b",\"visibility\":\"pub\"}\n") { return false; }
             ti = ti + 1;
         }
     }
@@ -4184,6 +5738,10 @@ pub fn run_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
         p_deps: vec_new(),
         shapes: vec_new(),
         shape_fields: vec_new(),
+        tag_members: vec_new(),
+        raw_types: vec_new(),
+        raw_tfields: vec_new(),
+        types_resolved: false,
         type_exports: vec_new(),
         exports: vec_new(),
         param_tys: vec_new(),
