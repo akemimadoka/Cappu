@@ -693,6 +693,15 @@ def accept(recorder, binary, cc):
          "pub class A { pub z: Z }\npub class Z { priv v: i32 }\npub fn a(x: A) -> i32 { return 1; }\n"),
         ("v2-empty-class-handle", 2,
          "pub class Handle {}\npub fn id(h: Handle) -> Handle { return h; }\n"),
+        ("v2-copy-class-reuse-and-tag-ok", 2,
+         "pub class H { x: i32, pub copy }\npub type P = { a: H, b: H };\n"
+         "type U = union { a: i32, b: i32 };\n"
+         "pub class V {\n    priv t: u8, priv p: U,\n"
+         "    invariant((self.t == 0 && active(self.p.a)) || (self.t == 1 && active(self.p.b)))\n"
+         "    pub match { A: a, B: b }\n}\n"
+         "pub fn dup(h: H) -> P { return P { a: h, b: h }; }\n"
+         "pub fn mk() -> V { return V { t: 0, p: U { a: 1 } }; }\n"
+         "pub fn disc(o: V) -> i32 { match o { A(_) => { return 0; }, B(_) => { return 1; } }; }\n"),
     )
     v2_emitted = {}
     for label, expected_fmt, source in v2_probes:
@@ -766,6 +775,12 @@ def accept(recorder, binary, cc):
 
         v2_emitted[label] = (f0_payload, s0_reads_f0_ctx)
 
+    tag_decl = (
+        "type U = union { a: i32, b: i32 };\n"
+        "pub class V {\n    priv t: u8, priv p: U,\n"
+        "    invariant((self.t == 0 && active(self.p.a)) || (self.t == 1 && active(self.p.b)))\n"
+        "    pub match { A: a, B: b }\n}\n"
+    )
     v2_source_probes = (
         ("v2-recursive-type-cycle", "pub type A = { x: A };\npub fn f() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
         ("v2-generic-type-decl", "pub type Cell<T> = { v: T };\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", "E0002"),
@@ -775,6 +790,15 @@ def accept(recorder, binary, cc):
         ("v2-empty-class-copy", "pub class Handle { pub copy }\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", "E0002"),
         ("v2-class-copy-non-copy-field", "pub class Plain { priv v: i32 }\npub class Bad { priv p: Plain, pub copy }\npub fn f() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
         ("v2-class-self-cycle", "pub class Loop { priv next: Loop }\npub fn f() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
+        # PR #326 review regressions: move tracking, tagged class invariant proofs, handle forging, match binding
+        ("v2-double-move-class", "pub class H { x: i32 }\npub type P = { a: H, b: H };\npub fn dup(h: H) -> P { return P { a: h, b: h }; }\n", "semantic_mismatch", "E1012"),
+        ("v2-double-move-match", tag_decl + "pub fn f(o: V) -> i32 { let m = match o { A(x) => x, B(y) => y }; return match o { A(x) => x, B(y) => y }; }\n", "semantic_mismatch", "E1012"),
+        ("v2-tag-member-mismatch", tag_decl + "pub fn f() -> V { return V { t: 0, p: U { b: 1 } }; }\n", "semantic_mismatch", "E1012"),
+        ("v2-unproven-union-read", tag_decl + "pub fn f(o: V) -> i32 { return o.p.a; }\n", "semantic_mismatch", "E1012"),
+        ("v2-dynamic-tag-lit", tag_decl + "pub fn f(x: u8) -> V { return V { t: x, p: U { b: 1 } }; }\n", "unsupported_feature", "E0002"),
+        ("v2-inplace-tag-write", tag_decl + "pub fn f(o: V) -> V { let mut m = o; m.t = 1; return m; }\n", "unsupported_feature", "E0002"),
+        ("v2-forge-empty-handle", "pub class H {}\npub fn f() -> H { return H {}; }\n", "semantic_mismatch", "E1012"),
+        ("v2-match-missing-binding", tag_decl + "pub fn f(o: V) -> i32 { match o { A => { return 0; }, B => { return 1; } }; }\n", "semantic_mismatch", "E1012"),
     )
     for label, source, category, code in v2_source_probes:
         pdir = root / label
@@ -790,11 +814,13 @@ def accept(recorder, binary, cc):
             cwd=standalone,
             env={**os.environ, "PATH": ""},
         ), f"{label}:f0")
-        check_case_output(
+        f0_err = check_case_output(
             {"id": label, "mode": "emit", "expected": {"status": "error", "category": category, "code": code}},
             f0_res,
             f0_out.read_bytes(),
         )
+        if "cappui" in f0_err or "check" in f0_err:
+            raise LexerFailure("outcome_mismatch", f"{label}: rejected F0 emit must not mint cappui/check")
         s0_in = pdir / "s0-emit.bundle"
         s0_in.write_bytes(build_bundle("emit", v2_s0_ctx, source=source))
         s0_text = recorder.run([binary, "interface", s0_in], expected=exp_exit, kind="decision_mismatch", separate_stderr=True)
