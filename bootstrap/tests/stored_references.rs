@@ -128,6 +128,7 @@ fn main() -> i32 {{
     let l = h.l;
     *l = 5;
     let k = p.x;
+    p.x = 6;
     set(h.r, 20);
     let mut v = vec_new::<u32>();
     push(&mut v, 4);
@@ -146,10 +147,10 @@ fn main() -> i32 {{
             "let mut p = P { x: 1, y: 2 }; let h = H { l: &mut p.x, r: &mut p.x };",
             "E3006",
         ),
-        // The unmoved field still holds its loan while the record lives.
+        // An unmoved field holds its loan until that field's last use.
         (
             "let mut p = P { x: 1, y: 2 }; let h = H { l: &mut p.x, r: &mut p.y }; \
-          let k = p.x; set(h.r, 1);",
+          let k = p.x; set(h.l, 1);",
             "E3006",
         ),
         // The moved-out reference keeps its loan; the other field too.

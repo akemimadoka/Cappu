@@ -1,6 +1,6 @@
 use crate::{
     borrow::Reference,
-    liveness::{self, Liveness},
+    liveness::{self, Live, Liveness},
     ownership::{case_member, Destination, Path, Step},
     scalar::{BinaryOp, IntTy, UnaryOp},
     syntax::*,
@@ -74,7 +74,7 @@ struct Checker<'a> {
     origins: BTreeMap<usize, Reference>,
     next_loan: usize,
     liveness: Liveness,
-    live: BTreeSet<usize>,
+    live: Live,
     env: Env,
     /// Per loop statement: the last entry state and the header it reached.
     loop_starts: BTreeMap<usize, (Env, Env)>,
@@ -668,11 +668,20 @@ impl Checker<'_> {
         (reference, chain)
     }
 
+    /// Keep every reference inside an evaluated value active until the
+    /// enclosing operation completes: a leaf read as an operand still locks
+    /// its source while later operands are evaluated (§3.3, D077).
+    fn hold(&mut self, value: &ValueInfo) {
+        if !self.types_only {
+            self.loans.extend(value.references().into_iter().cloned());
+        }
+    }
+
     fn active_loans(&self) -> Vec<&Reference> {
         let mut ids = BTreeSet::new();
-        for local in &self.live {
-            if let Some(value) = self.env.slots.get(local).and_then(Option::as_ref) {
-                for reference in value.references() {
+        for (local, path) in self.live.places() {
+            if let Some(value) = self.env.slots.get(&local).and_then(Option::as_ref) {
+                for reference in value.references_at(path) {
                     ids.insert(reference.id);
                     ids.extend(&reference.parents);
                 }
@@ -1222,7 +1231,7 @@ impl Checker<'_> {
         &self,
         arena: usize,
         brand: &Brand,
-        live_after: Option<&BTreeSet<usize>>,
+        live_after: Option<&Live>,
         spared: &BTreeSet<usize>,
         span: Span,
         action: &str,
@@ -1236,7 +1245,7 @@ impl Checker<'_> {
                 continue;
             }
             let pending = crate::destruction::needs_cleanup(&value.ty);
-            if pending || live_after.is_none_or(|live| live.contains(local)) {
+            if pending || live_after.is_none_or(|live| live.contains(*local)) {
                 return Err(Diagnostic::error(
                     "E3006",
                     span,
@@ -2137,11 +2146,13 @@ impl Checker<'_> {
                         Diagnostic::error("E3001", expr.span, "field access after whole-value move")
                     })?;
                 *copy = selected.ty.copyable();
-                if !*copy && !self.types_only {
+                let value = if !*copy && !self.types_only {
                     root.take(path).expect("initialized place")
                 } else {
                     selected
-                }
+                };
+                self.hold(&value);
+                value
             }
             ExprKind::Construct { .. } => unreachable!("resolved record"),
             ExprKind::Record { record, fields } => {
@@ -2472,12 +2483,10 @@ impl Checker<'_> {
                     }
                     if value.reference.is_some() {
                         self.access(*local, &[], true, !is_copy, expr.span)?;
-                        if !self.types_only {
-                            self.loans.push(value.reference.clone().unwrap());
-                        }
                     } else {
                         self.access(*local, &[], false, !is_copy, expr.span)?;
                     }
+                    self.hold(&value);
                     if !is_copy && !self.types_only {
                         self.env.slots.insert(*local, None);
                     }
@@ -2907,7 +2916,7 @@ impl Checker<'_> {
                     self.check_lease(
                         *local,
                         brand,
-                        Some(&BTreeSet::new()),
+                        Some(&Live::default()),
                         &spared,
                         span,
                         "destroy",
@@ -4179,7 +4188,7 @@ pub fn check(program: &mut Program) -> Result<(), Diagnostic> {
             origins: BTreeMap::new(),
             next_loan: function.locals.len(),
             liveness: Liveness::default(),
-            live: BTreeSet::new(),
+            live: Live::default(),
             env: env.clone(),
             loop_starts: BTreeMap::new(),
             results: BTreeMap::new(),
