@@ -136,3 +136,9 @@ pub fn modifiers(p:&Names,i:usize)->parser::Range{
 pub fn capability(p:&Names,i:usize)->parser::Capability{return parser::capability(&p.ast,i);}
 pub fn concept_count(p:&Names)->usize{return parser::concept_count(&p.ast);}
 pub fn concept_info(p:&Names,i:usize)->parser::Concept{return parser::concept_info(&p.ast,i);}
+pub fn constructor_count(p:&Names)->usize{return parser::constructor_count(&p.ast);}
+pub fn constructor(p:&Names,i:usize)->parser::ConstructorSyntax{return parser::constructor(&p.ast,i);}
+pub fn initializer(p:&Names,i:usize)->parser::Initializer{return parser::initializer(&p.ast,i);}
+pub fn expression_origin(p:&Names,i:usize)->lex::Token{return parser::expression_origin(&p.ast,i);}
+pub fn function_application_count(p:&Names)->usize{return parser::type_application_count(&p.ast);}
+pub fn function_argument_count(p:&Names)->usize{return parser::type_argument_count(&p.ast);}
