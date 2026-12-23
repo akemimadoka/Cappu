@@ -142,3 +142,17 @@ pub fn initializer(p:&Names,i:usize)->parser::Initializer{return parser::initial
 pub fn expression_origin(p:&Names,i:usize)->lex::Token{return parser::expression_origin(&p.ast,i);}
 pub fn function_application_count(p:&Names)->usize{return parser::type_application_count(&p.ast);}
 pub fn function_argument_count(p:&Names)->usize{return parser::type_argument_count(&p.ast);}
+
+// A consuming handoff. Parsing again would create unrelated syntax IDs.
+pub type Parsed = { source: text::Source, ast: parser::Ast };
+pub fn into_parsed(p: Names) -> Parsed { return Parsed { source: p.source, ast: p.ast }; }
+pub fn value_parameter(p: &Names, node: usize) -> bool {
+    let use = syntax(p, node);
+    if use.mode != 0 { return false; }
+    let mut i = 0usize;
+    while i < parser::parameter_count(&p.ast) {
+        if parser::parameter(&p.ast, i).type_name.start == use.name.start { return true; }
+        i = i + 1;
+    }
+    return false;
+}

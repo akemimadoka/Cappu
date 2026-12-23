@@ -261,6 +261,9 @@ def accept(recorder,compiler,cc,result):
         out=recorder.run([*command,'--input',source,'--fuel','50000000'],cwd=standalone,env={**os.environ,'PATH':''} if command==[copied_scale] else None)
         require(protocol.exact(protocol.decode(out),expected),'call dependency scale observation differs')
     result['order_scale']=dict(status='passed',fuel=50000000,functions=101,bindings=100,source_sha256=digest(source),binary_sha256=digest(copied_scale),c_sha256=digest(target.with_suffix('.c')))
+    from compiler import verify_instance_binding
+    result['instance_binding'] = {}
+    verify_instance_binding.accept(recorder, compiler, cc, result['instance_binding'])
     result.update(status='passed',body_names_bound=True)
 
 
