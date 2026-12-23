@@ -9,11 +9,12 @@ from compiler.verify_lexer import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/leaves.json'
-VM = ('RL-01', 'RL-40')
+VM = ('RL-01', 'RL-40', 'RL-48', 'RL-59', 'RL-63')
 # Checker diagnostics F0 reproduces at Stage 0's exact position. Signature
-# summary errors (E2010) match by code: Stage 0 reports them at the function.
+# summary errors and unsupported nested borrows match by code: the two
+# frontends locate those errors on different tokens.
 EXACT = {'E3006': 11, 'E3001': 13, 'E3010': 15}
-CODED = {'E2010': 11}
+CODED = {'E2010': 11, 'E0002': 10}
 
 
 def validate(doc):
