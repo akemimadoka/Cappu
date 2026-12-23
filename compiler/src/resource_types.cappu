@@ -2,6 +2,7 @@ import root::source as text;
 import root::lexer as lex;
 import root::parser as parser;
 import root::types as types;
+import root::type_instances as instances;
 import std::result as result;
 
 // This owner resolves declarations and explicit signature/annotation types.
@@ -32,6 +33,7 @@ class Runtime {
     matches: Vec<parser::MatchExpression>, block_tails: Vec<Option<usize>>
 }
 class Data {
+    table: instances::Table, use_types: Vec<usize>, constructor_types: Vec<Option<usize>>, initializer_fields: Vec<usize>,
     expressions: Vec<parser::Expression>, uses: Vec<TypeUse>, capabilities: Vec<Capability>, parameters: Vec<Parameter>, functions: Vec<Function>,
     fields: Vec<usize>, annotations: Vec<Annotation>, type_arguments: Vec<usize>, tagged: Vec<Tagged>, tag_cases: Vec<TagCase>, result_feature_at: Option<usize>, runtime: Runtime
 }
@@ -139,11 +141,19 @@ fn is_destructor(ast: &parser::Ast, function: usize) -> bool {
     match parser::destructor_of(ast, function) { Some(_) => { return true; }, None => { return false; }, };
 }
 
-// kind 4 names a function type parameter; index is its parser type_parameter ID.
-fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token: lex::Token, parameter: bool, field: bool) -> Option<usize> {
+fn instance_at(table: &instances::Table, ast: &parser::Ast, token: lex::Token) -> Option<usize> {
+    let mut i = 0usize;
+    while i < parser::type_syntax_count(ast) {
+        if parser::type_syntax(ast, i).name.start == token.start { return instances::table_syntax(table, i); }
+        i = i + 1;
+    }
+    return None;
+}
+
+// kind 4 names a scoped type parameter; index is its parser type_parameter ID.
+fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token: lex::Token, parameter: bool) -> Option<usize> {
     let mut kind = 0u8; let mut index = 0usize;
-    let mut generic: Option<usize> = None;
-    if parameter || !field { generic = parser::type_parameter_at(source, ast, token); }
+    let generic = parser::type_parameter_at(source, ast, token);
     match generic { Some(id) => { kind = 4; index = id; }, None => {}, };
     match generic { Some(_) => {}, None => { match types::builtin_type(source, token) {
         Some(id) => { index = id; },
@@ -199,6 +209,12 @@ fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token:
         }
         i = i + 1;
     }
+    if instances::table_count(&b.data.table) != 0 {
+        match instance_at(&b.data.table, ast, token) {
+            None => { let _ = fail(b, 2, 9, token.start); return None; },
+            Some(t) => { if !push(&mut b.data.use_types, t) { let _ = fail(b, 2, 7, token.start); return None; } },
+        };
+    }
     let id = vec_len(&b.data.uses);
     let count = vec_len(&b.data.capabilities) - start;
     if !push(&mut b.data.uses, TypeUse { name: token, kind: kind, index: index,
@@ -217,7 +233,7 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
     let mut i = 0usize;
     while i < parser::field_count(ast) {
         let f = parser::field(ast, i);
-        match resolve_use(&mut *b, source, ast, f.type_name, false, true) {
+        match resolve_use(&mut *b, source, ast, f.type_name, false) {
             Some(id) => { if !push(&mut b.data.fields, id) { return fail(b, 2, 7, f.name.start); } }, None => { return false; },
         };
         i = i + 1;
@@ -227,7 +243,7 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
         let f = parser::function(ast, i); let start = vec_len(&b.data.parameters); let mut j = 0usize;
         while j < f.parameters.count {
             let p = parser::parameter(ast, f.parameters.start + j);
-            match resolve_use(&mut *b, source, ast, p.type_name, true, false) {
+            match resolve_use(&mut *b, source, ast, p.type_name, true) {
                 Some(id) => { if !push(&mut b.data.parameters, Parameter { name: p.name, type_use: id }) { return fail(b, 2, 7, p.name.start); } },
                 None => { return false; },
             };
@@ -235,7 +251,7 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
         }
         let mut result_use: Option<usize> = None;
         match f.result_type {
-            Some(token) => { match resolve_use(&mut *b, source, ast, token, false, false) { Some(id) => { result_use = Some(id); }, None => { return false; }, } },
+            Some(token) => { match resolve_use(&mut *b, source, ast, token, false) { Some(id) => { result_use = Some(id); }, None => { return false; }, } },
             None => {},
         };
         let mut external = false; j = 0;
@@ -247,7 +263,7 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
     i = 0;
     while i < parser::type_argument_count(ast) {
         let token = parser::type_argument(ast, i);
-        match resolve_use(&mut *b, source, ast, token, false, false) {
+        match resolve_use(&mut *b, source, ast, token, false) {
             Some(id) => { if !push(&mut b.data.type_arguments, id) { return fail(b, 2, 7, token.start); } },
             None => { return false; },
         };
@@ -256,7 +272,7 @@ fn build(b: &mut Builder, source: &text::Source, ast: &parser::Ast) -> bool {
     i = 0;
     while i < parser::statement_count(ast) {
         match parser::statement(ast, i).type_name {
-            Some(token) => { match resolve_use(&mut *b, source, ast, token, false, false) {
+            Some(token) => { match resolve_use(&mut *b, source, ast, token, false) {
                 Some(id) => { if !push(&mut b.data.annotations, Annotation { statement: i, type_use: id }) { return fail(b, 2, 7, token.start); } },
                 None => { return false; },
             } }, None => {},
@@ -500,6 +516,7 @@ fn partition_runtime(b: &mut Builder, ast: &parser::Ast) -> bool {
         match runtime_id(b, &mapping, entry.value, entry.name.start) { Some(id) => { entry.value = id; }, None => { return false; }, };
         if !push(&mut b.data.runtime.initializers, entry) { return fail(b, 2, 7, entry.name.start); } i = i + 1;
     }
+    if instances::table_count(&b.data.table) != 0 && !map_constructors(&mut *b, &mapping) { return false; }
     i = 0;
     while i < parser::match_count(ast) {
         let mut m = parser::match_info(ast, i);
@@ -606,53 +623,69 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
                     phase: 2, code: e.code, position: text::position(&source, e.byte_offset)
                 }); }, None => {},
             };
-            // Generic definitions are checked with opaque parameter types (G2);
-            // explicit `::<...>` arguments resolve as ordinary type uses (G3).
-            match reference_boundary(&ast) {
-                Some(at) => { return result::err(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
-            };
-            match match_borrow_boundary(&ast) {
-                Some(at) => { return result::err(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
-            };
-            let result_feature_at = match_value_boundary(&ast);
-            // The ordinary types-only source entry rejects result slots; contract
-            // entries preserve them for later ownership and capability checks.
-            if !values { match result_feature_at {
-                Some(at) => { return result::err(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
-            }; }
-            // Explicit public contracts must not disappear into unchecked
-            // signature/body owners before contract resolution is connected.
-            if !contracts && parser::ownership_count(&ast) != 0 { return result::err(Diagnostic {
-                phase: 2, code: 10, position: text::position(&source, parser::ownership_info(&ast, 0).ensures.start)
-            }); }
-            if !contracts && parser::borrows_count(&ast) != 0 { return result::err(Diagnostic {
-                phase: 2, code: 10, position: text::position(&source, parser::borrows_info(&ast, 0).ensures.start)
-            }); }
-            let mut ast = ast;
-            let mut b = Builder { data: Data { expressions: vec_new(), uses: vec_new(), capabilities: vec_new(),
-                parameters: vec_new(), functions: vec_new(), fields: vec_new(), annotations: vec_new(), type_arguments: vec_new(),
-                tagged:vec_new(),tag_cases:vec_new(), result_feature_at: result_feature_at, runtime: Runtime {
-                    syntax_expressions: 0, expressions: vec_new(), sources: vec_new(),
-                    blocks: vec_new(), statements: vec_new(), links: vec_new(), initializers: vec_new(),
-                    matches: vec_new(), block_tails: vec_new() } },
-                error: Failure { phase: 0, code: 0, at: 0 } };
-            if !build(&mut b, &source, &ast) { return result::err(Diagnostic {
-                phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
-            while parser::expression_count(&ast) != 0 {
-                match parser::pop_expression(&mut ast) {
-                    Some(e) => { if !push(&mut b.data.expressions, e) { return result::err(Diagnostic {
-                        phase: 2, code: 7, position: text::position(&source, e.origin.start) }); } },
-                    None => { return result::err(Diagnostic { phase: 2, code: 9, position: text::position(&source, 0) }); },
-                };
-            }
-            if !check_tags(&mut b,&source,&ast){return result::err(Diagnostic{
-                phase:b.error.phase,code:b.error.code,position:text::position(&source,b.error.at)});}
-            if !partition_runtime(&mut b, &ast) { return result::err(Diagnostic {
-                phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
-            return result::ok(Signatures { source: source, ast: ast, data: b.data });
+            return finish_source(source, ast, contracts, values, instances::empty_table());
         },
     };
 }
+// Explicit G5 entry. The syntax and canonical IDs come from one owner.
+// There is no public factory taking an AST and an arbitrary table.
+pub fn parse_instances(source: text::Source) -> result::Result<Signatures, Diagnostic> {
+    match instances::analyze(source) {
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(p) => {
+            let parts = instances::split(p);
+            return finish_source(parts.parsed.source, parts.parsed.ast, true, true, parts.table);
+        },
+    };
+}
+fn finish_source(source: text::Source, ast: parser::Ast, contracts: bool, values: bool, table: instances::Table) -> result::Result<Signatures, Diagnostic> {
+    // Generic definitions are checked with opaque parameter types (G2);
+    // explicit `::<...>` arguments resolve as ordinary type uses (G3).
+    match reference_boundary(&ast) {
+        Some(at) => { return result::err(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
+    };
+    match match_borrow_boundary(&ast) {
+        Some(at) => { return result::err(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
+    };
+    let result_feature_at = match_value_boundary(&ast);
+    // The ordinary types-only source entry rejects result slots; contract
+    // entries preserve them for later ownership and capability checks.
+    if !values { match result_feature_at {
+        Some(at) => { return result::err(Diagnostic{phase:2,code:10,position:text::position(&source,at)}); }, None => {},
+    }; }
+    // Explicit public contracts must not disappear into unchecked
+    // signature/body owners before contract resolution is connected.
+    if !contracts && parser::ownership_count(&ast) != 0 { return result::err(Diagnostic {
+        phase: 2, code: 10, position: text::position(&source, parser::ownership_info(&ast, 0).ensures.start)
+    }); }
+    if !contracts && parser::borrows_count(&ast) != 0 { return result::err(Diagnostic {
+        phase: 2, code: 10, position: text::position(&source, parser::borrows_info(&ast, 0).ensures.start)
+    }); }
+    let mut ast = ast;
+    let mut b = Builder { data: Data { table: table, use_types: vec_new(), constructor_types: vec_new(), initializer_fields: vec_new(),
+        expressions: vec_new(), uses: vec_new(), capabilities: vec_new(),
+        parameters: vec_new(), functions: vec_new(), fields: vec_new(), annotations: vec_new(), type_arguments: vec_new(),
+        tagged:vec_new(),tag_cases:vec_new(), result_feature_at: result_feature_at, runtime: Runtime {
+            syntax_expressions: 0, expressions: vec_new(), sources: vec_new(),
+            blocks: vec_new(), statements: vec_new(), links: vec_new(), initializers: vec_new(),
+            matches: vec_new(), block_tails: vec_new() } },
+        error: Failure { phase: 0, code: 0, at: 0 } };
+    if !build(&mut b, &source, &ast) { return result::err(Diagnostic {
+        phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
+    while parser::expression_count(&ast) != 0 {
+        match parser::pop_expression(&mut ast) {
+            Some(e) => { if !push(&mut b.data.expressions, e) { return result::err(Diagnostic {
+                phase: 2, code: 7, position: text::position(&source, e.origin.start) }); } },
+            None => { return result::err(Diagnostic { phase: 2, code: 9, position: text::position(&source, 0) }); },
+        };
+    }
+    if !check_tags(&mut b,&source,&ast){return result::err(Diagnostic{
+        phase:b.error.phase,code:b.error.code,position:text::position(&source,b.error.at)});}
+    if !partition_runtime(&mut b, &ast) { return result::err(Diagnostic {
+        phase: b.error.phase, code: b.error.code, position: text::position(&source, b.error.at) }); }
+    return result::ok(Signatures { source: source, ast: ast, data: b.data });
+}
+
 pub fn analyze(source: text::Source) -> result::Result<Signatures, Diagnostic> { return read_source(source, false, false); }
 // This is part of the type occurrence: callers must not treat TypeUse alone
 // as a complete owning type. Full storage construction still rejects it.
@@ -741,3 +774,51 @@ pub fn ownership_clause(p: &Signatures, i: usize) -> parser::OwnershipClause { r
 pub fn ownership_path(p: &Signatures, i: usize) -> parser::OwnershipPath { return parser::ownership_path_info(&p.ast, i); }
 pub fn ownership_step(p: &Signatures, i: usize) -> lex::Token { return parser::ownership_step(&p.ast, i); }
 pub fn ownership_capability(p: &Signatures, i: usize) -> parser::Capability { return parser::ownership_capability(&p.ast, i); }
+
+pub fn instance_count(p: &Signatures) -> usize { return instances::table_count(&p.data.table); }
+pub fn instance_type(p: &Signatures, i: usize) -> instances::Type { return instances::table_type(&p.data.table, i); }
+pub fn instance_argument(p: &Signatures, i: usize) -> usize { return instances::table_argument(&p.data.table, i); }
+pub fn instance_field(p: &Signatures, i: usize) -> instances::Field { return instances::table_field(&p.data.table, i); }
+pub fn instance_use(p: &Signatures, i: usize) -> usize { return vec_get_copy(&p.data.use_types, i); }
+pub fn instance_declaration(p: &Signatures, i: usize) -> Option<usize> {
+    if instance_count(p) == 0 { return None; }
+    return instances::table_declaration(&p.data.table, i);
+}
+pub fn instance_constructor(p: &Signatures, expr: usize) -> Option<usize> {
+    if instance_count(p) == 0 { return None; }
+    return vec_get_copy(&p.data.constructor_types, expr);
+}
+pub fn instance_initializer(p: &Signatures, i: usize) -> usize { return vec_get_copy(&p.data.initializer_fields, i); }
+
+// Initializer IDs survive partitioning. Both the constructor and its value
+// expressions must use the runtime IDs, even after ghost predicates.
+fn map_constructors(b: &mut Builder, mapping: &Vec<usize>) -> bool {
+    let mut i = 0usize;
+    while i < vec_len(&b.data.runtime.expressions) {
+        if !push(&mut b.data.constructor_types, None) { return fail(b, 2, 7, 0); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < instances::table_constructors(&b.data.table) {
+        let c = instances::table_constructor(&b.data.table, i);
+        let mut expr = 0usize;
+        match runtime_id(b, mapping, c.expression, 0) { Some(id) => { expr = id; }, None => { return false; }, };
+        let e = vec_get_copy(&b.data.runtime.expressions, expr);
+        if e.kind != 5 || e.arguments.count != c.initializers.count || e.arguments.start != vec_len(&b.data.initializer_fields) {
+            return fail(b, 2, 9, e.origin.start);
+        }
+        vec_set_copy(&mut b.data.constructor_types, expr, Some(c.type_id));
+        let mut j = 0usize;
+        while j < c.initializers.count {
+            let init = instances::table_initializer(&b.data.table, c.initializers.start + j);
+            if init.syntax != e.arguments.start + j { return fail(b, 2, 9, e.origin.start); }
+            let value = vec_get_copy(&b.data.runtime.initializers, init.syntax).value;
+            if value >= expr || vec_get_copy(&b.data.runtime.sources, value) != init.value { return fail(b, 2, 9, e.origin.start); }
+            if !push(&mut b.data.initializer_fields, init.field) { return fail(b, 2, 7, e.origin.start); }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    if vec_len(&b.data.initializer_fields) != vec_len(&b.data.runtime.initializers) { return fail(b, 2, 9, 0); }
+    return true;
+}

@@ -33,7 +33,7 @@ def constructor_sample():
     decl=token(s,b'P');ctor=token(s,b'P',decl['end']);field=token(s,b'x');name=token(s,b'x',field['end']);ty=token(s,b'i32');num=token(s,b'1',kind=2)
     value=expression(1,num);member=dict(name=field,type_name=ty,embedded=False,visibility=0)
     data=dict(functions=[dict(name=token(s,b'main'),parameters=dict(start=0,count=0),result_use={'None':True},body=0,external=False)],parameters=[],
-              declarations=[dict(kind=1,name=decl,fields=dict(start=0,count=1))],fields=[member],bindings=[],targets=[],
+              declarations=[dict(kind=1,name=decl,fields=dict(start=0,count=1),type_parameters=v.RANGE.copy())],fields=[member],bindings=[],targets=[],
               expressions=[value,expression(5,ctor,args=dict(start=0,count=1))],statements=[statement(2,1,ctor['start'])],
               constructors=[dict(expression=1,declaration=0,initializers=dict(start=0,count=1))],initializers=[dict(syntax=dict(name=name,value=0),field=member,value=value,field_index=0)],order=[0])
     case=dict(id='control',source=source,expected=dict(data=dict(functions=[dict(byte_offset=s.index(b'main'),name_end=s.index(b'main')+4,external=False,body=0,parameters=dict(start=0,count=0),result_use=None)],parameters=[],

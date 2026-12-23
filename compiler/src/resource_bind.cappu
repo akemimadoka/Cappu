@@ -1,4 +1,5 @@
 import root::resource_types as resource;
+import root::type_instances as instances;
 import root::parser as parser;
 import root::lexer as lex;
 import root::source as text;
@@ -165,13 +166,32 @@ fn bind_constructor(b:&mut Binder, source:&resource::Signatures, index:usize, e:
     let d=resource::declaration(source,declaration);
     if d.kind==3 {if e.arguments.count!=1{return fail(b,13,token.start);}}
     else if d.fields.count!=e.arguments.count{return fail(b,13,token.start);}
+    // Keep the declaration and its AST field IDs for diagnostics. The
+    // instance entry already bound each initializer to a canonical field,
+    // so project its rank back into this spelling's declaration.
+    let applied = resource::instance_count(source) != 0;
+    let mut fields = d.fields;
+    if applied {
+        match resource::instance_constructor(source, index) {
+            None => { return fail(b, 9, token.start); },
+            Some(id) => { fields = resource::instance_type(source, id).fields; },
+        };
+        if fields.count != d.fields.count { return fail(b, 9, token.start); }
+    }
     let start=vec_len(&b.program.initializers);i=0;
     while i<e.arguments.count {
         let init=resource::initializer(source,e.arguments.start+i);let mut found=resource::field_count(source);let mut j=0usize;
-        while j<d.fields.count {let at=d.fields.start+j;if equal(source,resource::field_syntax(source,at).name,init.name){found=at;}j=j+1;}
-        if found==resource::field_count(source){return fail(b,13,init.name.start);}
-        j=start;
-        while j<vec_len(&b.program.initializers){if vec_get_copy(&b.program.initializers,j).field==found{return fail(b,13,init.name.start);}j=j+1;}
+        if applied {
+            let field = resource::instance_initializer(source, e.arguments.start + i);
+            if field < fields.start || field - fields.start >= fields.count { return fail(b, 9, init.name.start); }
+            found = d.fields.start + (field - fields.start);
+            if !equal(source, resource::field_syntax(source, found).name, init.name) { return fail(b, 9, init.name.start); }
+        } else {
+            while j<d.fields.count {let at=d.fields.start+j;if equal(source,resource::field_syntax(source,at).name,init.name){found=at;}j=j+1;}
+            if found==resource::field_count(source){return fail(b,13,init.name.start);}
+            j=start;
+            while j<vec_len(&b.program.initializers){if vec_get_copy(&b.program.initializers,j).field==found{return fail(b,13,init.name.start);}j=j+1;}
+        }
         if !push(&mut b.program.initializers,Initializer{syntax:e.arguments.start+i,field:found,value:init.value}){return fail(b,7,init.name.start);}
         i=i+1;
     }
@@ -530,3 +550,24 @@ pub fn ownership_clause(p:&Bound,i:usize)->parser::OwnershipClause{return resour
 pub fn ownership_path(p:&Bound,i:usize)->parser::OwnershipPath{return resource::ownership_path(&p.signatures,i);}
 pub fn ownership_step(p:&Bound,i:usize)->lex::Token{return resource::ownership_step(&p.signatures,i);}
 pub fn ownership_capability(p:&Bound,i:usize)->parser::Capability{return resource::ownership_capability(&p.signatures,i);}
+
+// G5 binds names only. Instance IDs index the same table as the signatures.
+pub fn analyze_instances(source: text::Source) -> result::Result<Bound, Diagnostic> {
+    match resource::parse_instances(source) {
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(p) => { return bind(p); },
+    };
+}
+pub fn instance_count(p: &Bound) -> usize { return resource::instance_count(&p.signatures); }
+pub fn instance_type(p: &Bound, i: usize) -> instances::Type { return resource::instance_type(&p.signatures, i); }
+pub fn instance_field(p: &Bound, i: usize) -> instances::Field { return resource::instance_field(&p.signatures, i); }
+pub fn instance_argument(p: &Bound, i: usize) -> usize { return resource::instance_argument(&p.signatures, i); }
+pub fn instance_use(p: &Bound, i: usize) -> usize { return resource::instance_use(&p.signatures, i); }
+pub fn instance_declaration(p: &Bound, i: usize) -> Option<usize> { return resource::instance_declaration(&p.signatures, i); }
+pub fn instance_constructor(p: &Bound, i: usize) -> Option<usize> {
+    return resource::instance_constructor(&p.signatures, constructor(p, i).expression);
+}
+pub fn instance_initializer(p: &Bound, i: usize) -> usize {
+    return resource::instance_initializer(&p.signatures, initializer(p, i).syntax);
+}
+pub fn expression_source(p: &Bound, i: usize) -> usize { return resource::expression_source(&p.signatures, i); }

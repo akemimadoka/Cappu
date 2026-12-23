@@ -22,7 +22,7 @@ def sample():
     token = lambda start, end: {"kind": 1, "start": start, "end": end}
     span = {"start": 0, "count": 1}
     data["t7"].update(kind=1, declaration=0, fields=span.copy(), projections=span.copy(), size=4, alignment=4, copyable=True)
-    data["d0"] = {"kind": 1, "name": token(5, 6), "fields": span.copy(), "copy": {"None": True}}
+    data["d0"] = {"kind": 1, "name": token(5, 6), "fields": span.copy(), "copy": {"None": True}, "type_parameters": verifier.ZERO_RANGE.copy()}
     data["id0"] = 7
     data["f0"] = {"name": token(10, 11), "type_id": 1, "offset": {"Some": 0}, "embedded": False, "visibility": 1}
     data["p0"] = {"name": token(10, 11), "path": span.copy()}
@@ -49,7 +49,7 @@ def pair_sample(kind, shared, second_type="i32"):
         at = source.index(b"x", start)
         token = lambda n: {"kind": 1, "start": n, "end": n + 1}
         span = {"start": i, "count": 1}
-        data[f"d{i}"] = {"kind": 2 if nominal else 1, "name": token(start), "fields": span.copy(), "copy": {"None": True}}
+        data[f"d{i}"] = {"kind": 2 if nominal else 1, "name": token(start), "fields": span.copy(), "copy": {"None": True}, "type_parameters": verifier.ZERO_RANGE.copy()}
         data[f"id{i}"] = identity
         data[f"f{i}"] = {"name": token(at), "type_id": 1 if ty == "i32" else 4,
                           "offset": {"Some": 0}, "embedded": False, "visibility": 2 if nominal else 1}
@@ -67,6 +67,12 @@ def pair_sample(kind, shared, second_type="i32"):
 class TypeObservationFailures(unittest.TestCase):
     def test_valid_observation_preserves_layout_and_owning_projection(self):
         verifier.validate(*sample())
+
+    def test_monomorphic_observer_rejects_template_parameters(self):
+        data, source, expected = sample()
+        data["d0"]["type_parameters"]["count"] = 1
+        with self.assertRaisesRegex(ValueError, "unexpected aggregate type parameters"):
+            verifier.validate(data, source, expected)
 
     def test_a_field_offset_is_not_just_a_display_value(self):
         data, source, expected = sample()

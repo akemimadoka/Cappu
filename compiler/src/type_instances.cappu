@@ -123,7 +123,11 @@ fn syntax_node(p:&names::Names,d:&mut Data,i:usize)->result::Result<Option<usize
         if h.kind==1 && modifiers.count!=0{return result::err(error(p,10,s.name.start));}
         while j<modifiers.count{
             let c=names::capability(p,modifiers.start+j);
-            if names::source_byte(p,c.operator.start)!=43{return result::err(error(p,10,c.operator.start));}
+            // ~C requires C on entry just like +C. The consumption flag
+            // stays on the signature, never in the complete storage key.
+            if names::source_byte(p,c.operator.start)!=43 && !names::value_parameter(p,i){
+                return result::err(error(p,6,c.operator.start));
+            }
             let mut found:Option<usize>=None;let mut k=0usize;
             while k<names::concept_count(p){if same(p,c.name,names::concept_info(p,k).name){found=Some(k);}k=k+1;}
             match found{None=>{return result::err(error(p,2,c.name.start));},Some(cap)=>{
@@ -207,7 +211,7 @@ fn constructors(p:&names::Names,d:&mut Data)->Option<Diagnostic>{
     return None;
 }
 fn build(p:&names::Names)->result::Result<Data,Diagnostic>{
-    let mut d=Data{types:vec_new(),arguments:vec_new(),fields:vec_new(),expanded:vec_new(),syntax:vec_new(),declarations:vec_new(),definitions:vec_new(),constructors:vec_new(),initializers:vec_new()};let mut i=0usize;
+    let mut d=empty_data();let mut i=0usize;
     while i<6{match atom(p,&mut d,0,i){None=>{return result::err(capacity_failure(p,&d,0));},Some(_)=>{},};i=i+1;}
     i=0;while i<names::count(p){if !push(&mut d.syntax,None){return result::err(capacity_failure(p,&d,0));}i=i+1;}
     i=0;while i<names::declaration_count(p){if !push(&mut d.declarations,None) || !push(&mut d.definitions,blank()){return result::err(capacity_failure(p,&d,0));}i=i+1;}
@@ -251,3 +255,22 @@ pub fn initializer_name(p:&Instances,i:usize)->lex::Token{return names::initiali
 pub fn expression_origin(p:&Instances,i:usize)->lex::Token{return names::expression_origin(&p.names,i);}
 pub fn function_application_count(p:&Instances)->usize{return names::function_application_count(&p.names);}
 pub fn function_argument_count(p:&Instances)->usize{return names::function_argument_count(&p.names);}
+
+// Only a resource source factory can join this table to a Signatures owner.
+pub class Table { priv data: Data }
+pub type Parts = { parsed: names::Parsed, table: Table };
+pub fn split(p: Instances) -> Parts {
+    return Parts { parsed: names::into_parsed(p.names), table: Table { data: p.data } };
+}
+fn empty_data() -> Data { return Data{types:vec_new(),arguments:vec_new(),fields:vec_new(),expanded:vec_new(),syntax:vec_new(),declarations:vec_new(),definitions:vec_new(),constructors:vec_new(),initializers:vec_new()}; }
+// Legacy entries have no table. A built table always includes all six scalars.
+pub fn empty_table() -> Table { return Table { data: empty_data() }; }
+pub fn table_count(t: &Table) -> usize { return vec_len(&t.data.types); }
+pub fn table_type(t: &Table, i: usize) -> Type { return vec_get_copy(&t.data.types, i); }
+pub fn table_field(t: &Table, i: usize) -> Field { return vec_get_copy(&t.data.fields, i); }
+pub fn table_argument(t: &Table, i: usize) -> usize { return vec_get_copy(&t.data.arguments, i); }
+pub fn table_syntax(t: &Table, i: usize) -> Option<usize> { return vec_get_copy(&t.data.syntax, i); }
+pub fn table_declaration(t: &Table, i: usize) -> Option<usize> { return vec_get_copy(&t.data.declarations, i); }
+pub fn table_constructors(t: &Table) -> usize { return vec_len(&t.data.constructors); }
+pub fn table_constructor(t: &Table, i: usize) -> Constructor { return vec_get_copy(&t.data.constructors, i); }
+pub fn table_initializer(t: &Table, i: usize) -> Initializer { return vec_get_copy(&t.data.initializers, i); }
