@@ -12,6 +12,9 @@ pub type Function = {
 pub type TypeParameter = { name: lex::Token, bound: u8, bound_token: Option<lex::Token> };
 // `callee::<A, B>(...)`: callee is the name token, arguments index type_arguments.
 pub type TypeApplication = { callee: lex::Token, open: lex::Token, arguments: Range };
+// Record constructors are separate from function applications. `syntax`
+// indexes the complete named/applied TypeSyntax at the constructor head.
+pub type ConstructorSyntax = { expression: usize, syntax: usize, initializers: Range };
 // Postorder type syntax. Argument links index type_syntax nodes. A reference
 // wraps the named/applied type in the same node; legacy reference rows remain.
 pub type TypeSyntax = { name: lex::Token, start: usize, end: usize, mode: u8, slice: bool, arguments: Range };
@@ -132,6 +135,7 @@ pub class Ast {
     priv destructors: Vec<Destructor>,
     priv reference_types: Vec<ReferenceType>, priv type_syntax: Vec<TypeSyntax>, priv type_syntax_links: Vec<usize>,
     priv type_parameters: Vec<TypeParameter>, priv type_applications: Vec<TypeApplication>, priv type_arguments: Vec<lex::Token>,
+    priv constructors: Vec<ConstructorSyntax>,
     priv resources: bool, priv resource_start: usize
 }
 type MatchSite = { token: usize, end: usize, ready: bool, used: bool };
@@ -569,6 +573,27 @@ fn close_record(p: &mut Parser, s: &mut ExpressionStack, token: lex::Token) -> b
                 i = i + 1;
             }
             while i != 0 { let _ = vec_pop(&mut s.names); let _ = vec_pop(&mut s.values); i = i - 1; }
+            let mut syntax: Option<usize> = None; i = 0;
+            while i < vec_len(&p.ast.type_syntax) {
+                if vec_get_copy(&p.ast.type_syntax, i).name.start == frame.callee.origin.start { syntax = Some(i); }
+                i = i + 1;
+            }
+            match syntax {
+                Some(_) => {},
+                None => {
+                    syntax = Some(vec_len(&p.ast.type_syntax));
+                    if !push(&mut p.ast.type_syntax, TypeSyntax {
+                        name: frame.callee.origin, start: frame.callee.origin.start, end: frame.callee.origin.end,
+                        mode: 0, slice: false, arguments: Range { start: 0, count: 0 }
+                    }) { return fail(p, 5, token.start); }
+                },
+            };
+            match syntax {
+                None => { return fail(p, 4, token.start); },
+                Some(id) => { if !push(&mut p.ast.constructors, ConstructorSyntax {
+                    expression: vec_len(&p.ast.expressions), syntax: id, initializers: Range { start: start, count: count }
+                }) { return fail(p, 5, token.start); } },
+            };
             return emit(p, s, Expr {
                 tag: 5, payload: ExprPayload { record: Record {
                     name: frame.callee.origin, fields: Range { start: start, count: count }
@@ -1072,26 +1097,46 @@ fn parse_type_parameters(p: &mut Parser, source: &text::Source, tokens: &lex::To
     return Some(Range { start: start, count: vec_len(&p.ast.type_parameters) - start });
 }
 
-// After a name atom: `::<A, B>` immediately before a call's `(`. Leaves p.at
+// After a name atom: `::<A, B>` before a call's `(` or constructor's `{`. Leaves p.at
 // on the closing `>` so the expression loop advances past it.
 fn parse_type_application(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, callee: lex::Token) -> bool {
     p.at = p.at + 3;
     let open = peek(tokens, p.at);
     p.at = p.at + 1;
-    let start = vec_len(&p.ast.type_arguments);
+    let mut arguments = vec_new::<lex::Token>();
+    let mut syntax_arguments = vec_new::<usize>();
     let mut done = false;
     while !done {
         let mut type_name = open;
         match parse_type(&mut *p, source, tokens) { Some(found) => { type_name = found; }, None => { return false; }, };
         if !type_modifiers(&mut *p, source, tokens, type_name) { return false; }
-        if !push(&mut p.ast.type_arguments, type_name) { return fail(p, 5, type_name.start); }
+        if !push(&mut arguments, type_name) || !push(&mut syntax_arguments, vec_len(&p.ast.type_syntax)-1) { return fail(p, 5, type_name.start); }
         if symbol(source, peek(tokens, p.at), 44) { p.at = p.at + 1; } else { done = true; }
     }
     if !symbol(source, peek(tokens, p.at), 62) { let at = peek(tokens, p.at).start; return fail(p, 3, at); }
-    if !symbol(source, peek(tokens, p.at + 1), 40) { let at = peek(tokens, p.at + 1).start; return fail(p, 3, at); }
-    if !push(&mut p.ast.type_applications, TypeApplication {
-        callee: callee, open: open, arguments: Range { start: start, count: vec_len(&p.ast.type_arguments) - start }
-    }) { return fail(p, 5, callee.start); }
+    let next = peek(tokens, p.at + 1);
+    let mut i = 0usize;
+    if symbol(source, next, 123) {
+        let start = vec_len(&p.ast.type_syntax_links);
+        while i < vec_len(&syntax_arguments) {
+            if !push(&mut p.ast.type_syntax_links, vec_get_copy(&syntax_arguments, i)) { return fail(p, 5, callee.start); }
+            i = i + 1;
+        }
+        if !push(&mut p.ast.type_syntax, TypeSyntax {
+            name: callee, start: callee.start, end: peek(tokens, p.at).end, mode: 0, slice: false,
+            arguments: Range { start: start, count: vec_len(&syntax_arguments) }
+        }) { return fail(p, 5, callee.start); }
+    } else {
+        if !symbol(source, next, 40) { return fail(p, 3, next.start); }
+        let start = vec_len(&p.ast.type_arguments);
+        while i < vec_len(&arguments) {
+            if !push(&mut p.ast.type_arguments, vec_get_copy(&arguments, i)) { return fail(p, 5, callee.start); }
+            i = i + 1;
+        }
+        if !push(&mut p.ast.type_applications, TypeApplication {
+            callee: callee, open: open, arguments: Range { start: start, count: vec_len(&arguments) }
+        }) { return fail(p, 5, callee.start); }
+    }
     return true;
 }
 
@@ -1473,6 +1518,7 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
             destructors:vec_new(),
             reference_types:vec_new(),type_syntax:vec_new(),type_syntax_links:vec_new(),
             type_parameters:vec_new(),type_applications:vec_new(),type_arguments:vec_new(),
+            constructors:vec_new(),
             resources: false, resource_start: 0
         }, match_sites:vec_new(),match_index:vec_new()
     };
@@ -1518,6 +1564,8 @@ pub fn type_syntax_argument(ast:&Ast,at:usize)->usize{return vec_get_copy(&ast.t
 pub fn type_parameter_count(ast: &Ast) -> usize { return vec_len(&ast.type_parameters); }
 pub fn type_parameter(ast: &Ast, at: usize) -> TypeParameter { return vec_get_copy(&ast.type_parameters, at); }
 pub fn type_application_count(ast: &Ast) -> usize { return vec_len(&ast.type_applications); }
+pub fn constructor_count(ast: &Ast) -> usize { return vec_len(&ast.constructors); }
+pub fn constructor(ast: &Ast, at: usize) -> ConstructorSyntax { return vec_get_copy(&ast.constructors, at); }
 pub fn type_application(ast: &Ast, at: usize) -> TypeApplication { return vec_get_copy(&ast.type_applications, at); }
 pub fn type_argument_count(ast: &Ast) -> usize { return vec_len(&ast.type_arguments); }
 pub fn type_argument(ast: &Ast, at: usize) -> lex::Token { return vec_get_copy(&ast.type_arguments, at); }
@@ -1644,6 +1692,25 @@ pub fn generic_shape(source: &text::Source, ast: &Ast) -> Option<GenericBoundary
         }
         i = i + 1;
     }
+    i = 0;
+    while i < vec_len(&ast.constructors) {
+        let constructor = vec_get_copy(&ast.constructors, i);
+        let syntax = vec_get_copy(&ast.type_syntax, constructor.syntax);
+        let mut opaque = false;
+        match type_parameter_at(source, ast, syntax.name) {
+            Some(_) => { opaque = true; if syntax.arguments.count != 0 { return Some(GenericBoundary { code: 12, byte_offset: syntax.name.start }); } },
+            None => {},
+        };
+        let mut k = 0usize;
+        while !opaque && k < vec_len(&ast.aggregates) {
+            let declaration = vec_get_copy(&ast.aggregates, k);
+            if same_spelling(source, declaration.name, syntax.name) && declaration.type_parameters.count != syntax.arguments.count {
+                return Some(GenericBoundary { code: 12, byte_offset: syntax.name.start });
+            }
+            k = k + 1;
+        }
+        i = i + 1;
+    }
     return None;
 }
 // Existing semantic entries keep their unsupported-template guard.
@@ -1667,6 +1734,11 @@ pub fn parameter_count(ast: &Ast) -> usize { return vec_len(&ast.parameters); }
 pub fn block_count(ast: &Ast) -> usize { return vec_len(&ast.blocks); }
 pub fn statement_count(ast: &Ast) -> usize { return vec_len(&ast.statements); }
 pub fn expression_count(ast: &Ast) -> usize { return vec_len(&ast.expressions); }
+pub fn expression_origin(ast: &Ast, at: usize) -> lex::Token {
+    let items = vec_as_slice(&ast.expressions);
+    let item = slice_get(items, at);
+    return item.origin;
+}
 pub fn link_count(ast: &Ast) -> usize { return vec_len(&ast.links); }
 pub fn aggregate_count(ast: &Ast) -> usize { return vec_len(&ast.aggregates); }
 pub fn field_count(ast: &Ast) -> usize { return vec_len(&ast.fields); }

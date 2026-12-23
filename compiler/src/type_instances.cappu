@@ -12,9 +12,12 @@ import std::result as result;
 // 9 complete type with one positive linear capability (sorted nested set).
 pub type Type={kind:u8,identity:usize,arguments:parser::Range,fields:parser::Range};
 pub type Field={name:lex::Token,type_id:usize,embedded:bool,visibility:u8};
+pub type Constructor={expression:usize,syntax:usize,type_id:usize,initializers:parser::Range};
+pub type Initializer={syntax:usize,field:usize,value:usize};
 pub type Diagnostic={phase:u8,code:u8,position:text::Position};
 class Data { types:Vec<Type>,arguments:Vec<usize>,fields:Vec<Field>,expanded:Vec<bool>,
-    syntax:Vec<Option<usize>>,declarations:Vec<Option<usize>>,definitions:Vec<parser::Range> }
+    syntax:Vec<Option<usize>>,declarations:Vec<Option<usize>>,definitions:Vec<parser::Range>,
+    constructors:Vec<Constructor>,initializers:Vec<Initializer> }
 pub class Instances { priv names:names::Names,priv data:Data }
 fn blank()->parser::Range{return parser::Range{start:0,count:0};}
 fn push<T:allow drop>(v:&mut Vec<T>,x:T)->bool{match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},};}
@@ -175,8 +178,36 @@ fn expand_classes(p:&names::Names,d:&mut Data)->Option<Diagnostic>{
     }
     return None;
 }
+// Bind names and arity in source initializer order. Value types, access,
+// evaluation effects and ownership are obligations of subsequent checks.
+fn constructors(p:&names::Names,d:&mut Data)->Option<Diagnostic>{
+    let mut i=0usize;
+    while i<names::constructor_count(p){
+        let c=names::constructor(p,i);let s=names::syntax(p,c.syntax);let mut id=0usize;
+        match vec_get_copy(&d.syntax,c.syntax){None=>{return Some(error(p,9,s.name.start));},Some(value)=>{id=value;},};
+        let t=vec_get_copy(&d.types,id);
+        if t.kind!=2 && t.kind!=3 && t.kind!=4{return Some(error(p,14,s.name.start));}
+        if t.kind==4{if c.initializers.count!=1{return Some(error(p,13,s.name.start));}}
+        else{if c.initializers.count!=t.fields.count{return Some(error(p,13,s.name.start));}}
+        let start=vec_len(&d.initializers);let mut j=0usize;
+        while j<c.initializers.count{
+            let index=c.initializers.start+j;let init=names::initializer(p,index);let mut found:Option<usize>=None;let mut k=0usize;
+            while k<t.fields.count{let f=vec_get_copy(&d.fields,t.fields.start+k);if same(p,f.name,init.name){found=Some(t.fields.start+k);}k=k+1;}
+            match found{
+                None=>{return Some(error(p,13,init.name.start));},
+                Some(field)=>{
+                    k=start;while k<vec_len(&d.initializers){if vec_get_copy(&d.initializers,k).field==field{return Some(error(p,13,init.name.start));}k=k+1;}
+                    if !push(&mut d.initializers,Initializer{syntax:index,field:field,value:init.value}){return Some(capacity_failure(p,&*d,init.name.start));}
+                },
+            };j=j+1;
+        }
+        if !push(&mut d.constructors,Constructor{expression:c.expression,syntax:c.syntax,type_id:id,initializers:parser::Range{start:start,count:c.initializers.count}}){return Some(capacity_failure(p,&*d,s.name.start));}
+        i=i+1;
+    }
+    return None;
+}
 fn build(p:&names::Names)->result::Result<Data,Diagnostic>{
-    let mut d=Data{types:vec_new(),arguments:vec_new(),fields:vec_new(),expanded:vec_new(),syntax:vec_new(),declarations:vec_new(),definitions:vec_new()};let mut i=0usize;
+    let mut d=Data{types:vec_new(),arguments:vec_new(),fields:vec_new(),expanded:vec_new(),syntax:vec_new(),declarations:vec_new(),definitions:vec_new(),constructors:vec_new(),initializers:vec_new()};let mut i=0usize;
     while i<6{match atom(p,&mut d,0,i){None=>{return result::err(capacity_failure(p,&d,0));},Some(_)=>{},};i=i+1;}
     i=0;while i<names::count(p){if !push(&mut d.syntax,None){return result::err(capacity_failure(p,&d,0));}i=i+1;}
     i=0;while i<names::declaration_count(p){if !push(&mut d.declarations,None) || !push(&mut d.definitions,blank()){return result::err(capacity_failure(p,&d,0));}i=i+1;}
@@ -190,7 +221,8 @@ fn build(p:&names::Names)->result::Result<Data,Diagnostic>{
         };},};i=i+1;}
         if remaining==before{i=0;while i<names::declaration_count(p){match vec_get_copy(&d.declarations,i){None=>{return result::err(error(p,10,names::declaration(p,i).name.start));},Some(_)=>{},};i=i+1;}return result::err(error(p,10,0));}
     }
-    match expand_classes(p,&mut d){Some(e)=>{return result::err(e);},None=>{},};return result::ok(d);
+    match expand_classes(p,&mut d){Some(e)=>{return result::err(e);},None=>{},};
+    match constructors(p,&mut d){Some(e)=>{return result::err(e);},None=>{},};return result::ok(d);
 }
 pub fn analyze(source:text::Source)->result::Result<Instances,Diagnostic>{
     match properties::analyze(source){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(checked)=>{
@@ -212,3 +244,10 @@ pub fn type_origin(p:&Instances,id:usize)->usize{
     i=0;while i<names::count(&p.names){if syntax_type(p,i)==id{return syntax(p,i).name.start;}i=i+1;}
     let t=type_info(p,id);if t.fields.count!=0{return field(p,t.fields.start).name.start;}return 0;
 }
+pub fn constructor_count(p:&Instances)->usize{return vec_len(&p.data.constructors);}
+pub fn constructor(p:&Instances,i:usize)->Constructor{return vec_get_copy(&p.data.constructors,i);}
+pub fn initializer(p:&Instances,i:usize)->Initializer{return vec_get_copy(&p.data.initializers,i);}
+pub fn initializer_name(p:&Instances,i:usize)->lex::Token{return names::initializer(&p.names,initializer(p,i).syntax).name;}
+pub fn expression_origin(p:&Instances,i:usize)->lex::Token{return names::expression_origin(&p.names,i);}
+pub fn function_application_count(p:&Instances)->usize{return names::function_application_count(&p.names);}
+pub fn function_argument_count(p:&Instances)->usize{return names::function_argument_count(&p.names);}
