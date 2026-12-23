@@ -8,7 +8,7 @@ from compiler.verify_lexer import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/locals.json'
-VM = ('LR-01', 'LR-23')
+VM = ('LR-01', 'LR-23', 'LR-85', 'LR-86', 'LR-99')
 # Borrow-check diagnostics F0 must reproduce at Stage 0's exact position.
 EXACT = {'E3006': 11, 'E3001': 13}
 

@@ -107,7 +107,11 @@ def run_cases(recorder, compiler, cc, result, cases, name, vm, verified):
         result['cases'].append(row)
         expected = case['expected']
         rejected = expected['status'] == 'rejected'
-        text = recorder.run([compiler, 'check', source], expected=1 if rejected else 0)
+        # Unsupported syntax has a distinct Stage 0 exit from semantic errors.
+        check_exit = 0
+        if rejected:
+            check_exit = 2 if expected['stage0']['code'] == 'E0002' else 1
+        text = recorder.run([compiler, 'check', source], expected=check_exit)
         if rejected:
             found = DIAGNOSTIC.search(text)
             s0 = expected['stage0']
