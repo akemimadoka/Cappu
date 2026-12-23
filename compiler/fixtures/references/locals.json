@@ -1192,6 +1192,752 @@
      "column": 73
     }
    }
+  },
+  {
+   "id": "LR-63",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; set(a); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 68
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 68
+    }
+   }
+  },
+  {
+   "id": "LR-64",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; set(a); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 72
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 72
+    }
+   }
+  },
+  {
+   "id": "LR-65",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; let x1 = read(a); return x1 + *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 82
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 82
+    }
+   }
+  },
+  {
+   "id": "LR-66",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let x1 = read(a); return x1 + *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 2,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-67",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let before = *q; set(a); return before + *a; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 10,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-68",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; set(q); return *a; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-69",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; set(&mut *a); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 68
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 68
+    }
+   }
+  },
+  {
+   "id": "LR-70",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; if false { set(a); } return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-71",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let mut i = 0; while i < 2 { let t = *q; set(a); i = i + t; } return i; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 109
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 109
+    }
+   }
+  },
+  {
+   "id": "LR-72",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let v2 = a; return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 73
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 73
+    }
+   }
+  },
+  {
+   "id": "LR-73",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q: &i32 = a; set(a); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 72
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 72
+    }
+   }
+  },
+  {
+   "id": "LR-74",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; let r = &*q; set(a); return *r; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 85
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 85
+    }
+   }
+  },
+  {
+   "id": "LR-75",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; let r = &*q; set(q); return *r; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 85
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 85
+    }
+   }
+  },
+  {
+   "id": "LR-76",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let b = read(q); set(a); return b; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-77",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn caller(a: &mut i32) -> i32 { let q = &*a; set(a); return *q; }\nfn main() -> i32 { let mut x = 1; return caller(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 50
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 50
+    }
+   }
+  },
+  {
+   "id": "LR-78",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn caller(a: &mut i32) -> i32 { let q = &mut *a; let b = read(a); return b + *q; }\nfn main() -> i32 { let mut x = 1; return caller(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 63
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 63
+    }
+   }
+  },
+  {
+   "id": "LR-79",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn caller(a: &mut i32) -> i32 { let q = &*a; let b = read(a); return b + *q; }\nfn main() -> i32 { let mut x = 1; return caller(&mut x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 2,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-80",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn test(r: &mut i32, k: i32) -> i32 { *r = 3; return k; }\nfn flip(k: i32, r: &mut i32) -> i32 { *r = 3; return k; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let b: &i32 = a; return *q + *b; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 2,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-81",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn test(r: &mut i32, k: i32) -> i32 { *r = 3; return k; }\nfn flip(k: i32, r: &mut i32) -> i32 { *r = 3; return k; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; let b: &i32 = a; return *q + *b; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 82
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 82
+    }
+   }
+  },
+  {
+   "id": "LR-82",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn test(r: &mut i32, k: i32) -> i32 { *r = 3; return k; }\nfn flip(k: i32, r: &mut i32) -> i32 { *r = 3; return k; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let b: &mut i32 = a; return *q + *b; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 82
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 82
+    }
+   }
+  },
+  {
+   "id": "LR-83",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn test(r: &mut i32, k: i32) -> i32 { *r = 3; return k; }\nfn flip(k: i32, r: &mut i32) -> i32 { *r = 3; return k; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let k = read(&mut *a); return *q + k; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 77
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 77
+    }
+   }
+  },
+  {
+   "id": "LR-84",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn test(r: &mut i32, k: i32) -> i32 { *r = 3; return k; }\nfn flip(k: i32, r: &mut i32) -> i32 { *r = 3; return k; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let k = read(a); let old = *q; let b = a; set(b); return k + old + *b; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 11,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-85",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn test(r: &mut i32, k: i32) -> i32 { *r = 3; return k; }\nfn flip(k: i32, r: &mut i32) -> i32 { *r = 3; return k; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let k = test(a, *q); return k; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 77
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 77
+    }
+   }
+  },
+  {
+   "id": "LR-86",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn test(r: &mut i32, k: i32) -> i32 { *r = 3; return k; }\nfn flip(k: i32, r: &mut i32) -> i32 { *r = 3; return k; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let k = flip(*q, a); return k; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-87",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn test(r: &mut i32, k: i32) -> i32 { *r = 3; return k; }\nfn flip(k: i32, r: &mut i32) -> i32 { *r = 3; return k; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; let k = both(q, a); return k; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 2,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-88",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn test(r: &mut i32, k: i32) -> i32 { *r = 3; return k; }\nfn flip(k: i32, r: &mut i32) -> i32 { *r = 3; return k; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; let k = both(q, a); return k; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 84
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 84
+    }
+   }
+  },
+  {
+   "id": "LR-89",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn test(r: &mut i32, k: i32) -> i32 { *r = 3; return k; }\nfn flip(k: i32, r: &mut i32) -> i32 { *r = 3; return k; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; if false && (test(a, 1) == 0) { return 0; } return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-90",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; return both(refid(q), a); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 90
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 90
+    }
+   }
+  },
+  {
+   "id": "LR-91",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; return both(refid(refid(q)), a); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 97
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 97
+    }
+   }
+  },
+  {
+   "id": "LR-92",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; return both(refid(&*q), a); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 92
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 92
+    }
+   }
+  },
+  {
+   "id": "LR-93",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; return both(refid(q), q); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 2,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-94",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; return flip(*refid(q), a); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-95",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; let b = refid(q); return both(b, a); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 101
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 101
+    }
+   }
+  },
+  {
+   "id": "LR-96",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; return both(refid(q), a); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 2,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-97",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &mut *a; return flip(*q, a); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-98",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let q = &*a; return mutate(a, q); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 78
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 78
+    }
+   }
+  },
+  {
+   "id": "LR-99",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn second(l: &i32, r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let z = 3; let q = &mut *a; return both(second(&z, q), a); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 8,
+     "column": 106
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 8,
+     "column": 106
+    }
+   }
+  },
+  {
+   "id": "LR-100",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn second(l: &i32, r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let z = 3; let q = &mut *a; return both(second(q, &z), a); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-101",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\nfn both(r: &i32, t: &i32) -> i32 { return *r + *t; }\nfn refid(r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn flip(k: i32, a: &mut i32) -> i32 { *a = 9; return k; }\nfn mutate(r: &mut i32, t: &i32) -> i32 { *r = *t; return *r; }\nfn second(l: &i32, r: &i32) -> &i32 ensures borrows { return <- r; } { return r; }\nfn main() -> i32 { let mut x = 1; let a = &mut x; let z = 3; let q = &mut *a; let t = second(&z, refid(q)); return *t + *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 2,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
   }
  ]
 }

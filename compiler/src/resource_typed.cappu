@@ -1244,9 +1244,13 @@ fn finish(c: &mut Context, program: &bind::Types, bits: u8) -> bool {
             }
             while base.kind == 9 { base = vec_get_copy(&c.data.nodes, base.left); }
             if base.kind != 2 && base.kind != 7 && base.kind != 16 { return fail(c, 10, node.start); }
-            // Reborrowing a returned temporary's referent needs a temporary
-            // lifetime the subset does not have (Stage 0 E0002).
-            if base.kind == 16 && vec_get_copy(&c.data.nodes, base.left).kind == 4 { return fail(c, 10, node.start); }
+            // Reborrow through a named descriptor. A returned temporary
+            // needs a lifetime and a projected descriptor needs its leaf
+            // place in the borrow plan (both outside Stage 0, E0002).
+            if base.kind == 16 {
+                let descriptor = vec_get_copy(&c.data.nodes, base.left);
+                if descriptor.kind != 2 && descriptor.kind != 7 { return fail(c, 10, node.start); }
+            }
         }
         if (node.kind == 1 || node.kind == 13) && !in_range(program, node, bits) { return fail(c, 5, node.start); }
         vec_set_copy(&mut c.data.nodes, i, node);

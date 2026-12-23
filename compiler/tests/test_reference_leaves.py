@@ -16,7 +16,7 @@ class ReferenceLeaves(unittest.TestCase):
         cases = v.fixtures()
         codes = [c['expected']['stage0']['code'] for c in cases if c['expected']['status'] == 'rejected']
         self.assertGreaterEqual(sum(c['expected']['status'] == 'ok' for c in cases), 15)
-        for code in ('E3006', 'E3010', 'E2010', 'E3001'):
+        for code in ('E3006', 'E3010', 'E2010', 'E3001', 'E0002'):
             self.assertIn(code, codes)
 
     def test_checker_refusal_must_match_stage0_position(self):
@@ -32,6 +32,13 @@ class ReferenceLeaves(unittest.TestCase):
         case = next(c for c in doc['cases'] if c['expected']['status'] == 'rejected'
                     and c['expected']['stage0']['code'] == 'E2010')
         case['expected']['f0']['code'] = 10
+        with self.assertRaises(v.native.protocol.ReferenceFailure):
+            v.validate(doc)
+
+    def test_nested_borrow_is_a_scope_refusal_not_a_loan_conflict(self):
+        doc = self.doc()
+        case = next(c for c in doc['cases'] if c['expected'].get('stage0', {}).get('code') == 'E0002')
+        case['expected']['f0']['code'] = 11
         with self.assertRaises(v.native.protocol.ReferenceFailure):
             v.validate(doc)
 
