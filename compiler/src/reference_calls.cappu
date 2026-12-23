@@ -25,12 +25,17 @@ pub type Opened = { body: typed::BodyTypes, table: paths::Table, accesses: Acces
 type Active = { place: usize, exclusive: bool };
 type Frame = { target: usize, next: usize, start: usize };
 type Visit = { kind: u8, index: usize };
-type Site = { call: usize, argument: usize, base: bool };
 fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, };
 }
 fn error(p: &paths::Paths, code: u8, at: usize) -> result::Result<Accesses, paths::Diagnostic> {
     return result::err(paths::Diagnostic { phase: 6, code: code, position: paths::position(p, at) });
+}
+// An earlier argument can conflict with a live local loan before a
+// later argument conflicts with the earlier one, e.g. f(parent, *child).
+fn argument_error(p: &paths::Paths, held: local_loans::Fault, code: u8, at: usize) -> result::Result<Accesses, paths::Diagnostic> {
+    if code == 11 && held.code == 11 && held.at < at { return error(p, 11, held.at); }
+    return error(p, code, at);
 }
 // D019: check each body under its declared entry permissions. At each call
 // the actual arguments must in turn satisfy those permissions. Two shared
@@ -519,7 +524,7 @@ pub fn loan(a: &Accesses, i: usize) -> Loan { return vec_get_copy(&a.loans, i); 
 pub fn write_count(a: &Accesses) -> usize { return vec_len(&a.writes); }
 pub fn write(a: &Accesses, i: usize) -> Write { return vec_get_copy(&a.writes, i); }
 pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic> {
-    let mut sites = vec_new::<Site>();
+    let mut sites = vec_new::<local_loans::Site>();
     let mut loans = vec_new::<Loan>();
     let mut writes = vec_new::<Write>();
     let mut live = vec_new::<bool>(); let mut truths = vec_new::<u8>(); let mut skipped = vec_new::<bool>();
@@ -534,7 +539,7 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
         // Validate traversal before computing liveness: a new expression must
         // never hide its calls by looking like a leaf or dead code.
         match paths::child_count(p, i) { Some(_) => {}, None => { return error(p, 10, n.start); }, };
-        if !push(&mut sites, Site { call: 0, argument: 0, base: false }) { return error(p, 7, n.start); }
+        if !push(&mut sites, local_loans::Site { call: 0, argument: 0, base: false, shared_binding: false }) { return error(p, 7, n.start); }
         let mut truth = 0u8;
         if n.kind == 5 { truth = 1; if n.index == 1 { truth = 2; } }
         else if n.kind == 10 && n.operator == 2 {
@@ -555,7 +560,7 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
             while j < n.arguments.count {
                 let arg = paths::argument(p, i, j);
                 if arg >= i || vec_get_copy(&sites, arg).call != 0 { return error(p, 9, n.start); }
-                vec_set_copy(&mut sites, arg, Site { call: i + 1, argument: j, base: false });
+                vec_set_copy(&mut sites, arg, local_loans::Site { call: i + 1, argument: j, base: false, shared_binding: false });
                 j = j + 1;
             }
         }
@@ -583,6 +588,22 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
             }
         }
     }
+    // A bare name keeps its own type even when the destination weakens
+    // it. Use the solved local type, not the type of the source descriptor.
+    i = 0;
+    while i < paths::local_count(p) {
+        let local = paths::local(p, i);
+        if paths::reference_type(p, local.type_id) && !paths::exclusive_type(p, local.type_id) {
+            match paths::statement_by_id(p, local.statement).item {
+                Some(e) => {
+                    let mut site = vec_get_copy(&sites, e); site.shared_binding = true;
+                    vec_set_copy(&mut sites, e, site);
+                }, None => {},
+            };
+        }
+        i = i + 1;
+    }
+    let held = local_loans::check_loans(p, &truths, &live, &skipped, &sites);
     i = 0;
     while i < paths::value_count(p) {
         if vec_get_copy(&live, i) && !vec_get_copy(&skipped, i) {
@@ -608,12 +629,12 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
             match v.place {
                 Some(id) => {
                     let code = conflict(p, &active, Active { place: id, exclusive: moving });
-                    if code != 0 { return error(p, code, n.start); }
+                    if code != 0 { return argument_error(p, held, code, n.start); }
                 }, None => {
                     if moving {
                         let mut root = n.index;
                         if n.kind == 2 { root = paths::parameter_start(p, n.scope) + n.index; }
-                        if moved_under_loan(p, &active, n.kind == 7, root) { return error(p, 11, n.start); }
+                        if moved_under_loan(p, &active, n.kind == 7, root) { return argument_error(p, held, 11, n.start); }
                     }
                 },
             };
@@ -629,7 +650,7 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
                 Some(id) => {
                     let loan = Active { place: id, exclusive: paths::argument_exclusive(p, s.call - 1, s.argument) };
                     let code = conflict(p, &active, loan);
-                    if code != 0 { return error(p, code, n.start); }
+                    if code != 0 { return argument_error(p, held, code, n.start); }
                     if !push(&mut active, loan) { return error(p, 7, n.start); }
                     let record = Loan { call: s.call - 1, argument: s.argument, value: i, place: id, exclusive: loan.exclusive };
                     if !push(&mut loans, record) { return error(p, 7, n.start); }
@@ -646,10 +667,6 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
     let mut fault = Fault { code: 0, at: 0 };
     // A use after move (13) and a local loan conflict (11) report the earlier.
     if !moves(p, &truths, &skipped, &mut fault) && fault.code != 13 { return error(p, fault.code, fault.at); }
-    // A4c-R4: borrows held by reference locals, until their last use.
-    let mut bases = vec_new::<bool>(); i = 0;
-    while i < vec_len(&sites) { if !push(&mut bases, vec_get_copy(&sites, i).base) { return error(p, 7, 0); } i = i + 1; }
-    let held = local_loans::check_loans(p, &truths, &live, &skipped, &bases);
     // A return is checked after its value is evaluated, so a move fault wins over 15.
     if held.code != 0 && (fault.code == 0 || (held.code != 11 && held.code != 15) || (held.code == 11 && held.at < fault.at)) { return error(p, held.code, held.at); }
     if fault.code != 0 { return error(p, fault.code, fault.at); }

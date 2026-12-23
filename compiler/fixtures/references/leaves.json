@@ -910,6 +910,374 @@
      "column": 111
     }
    }
+  },
+  {
+   "id": "RL-48",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = &*a; set(a); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 8,
+     "column": 103
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 8,
+     "column": 103
+    }
+   }
+  },
+  {
+   "id": "RL-49",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = &mut *a; set(a); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 8,
+     "column": 107
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 8,
+     "column": 107
+    }
+   }
+  },
+  {
+   "id": "RL-50",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = &mut *a; let x1 = read(a); return x1 + *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 8,
+     "column": 117
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 8,
+     "column": 117
+    }
+   }
+  },
+  {
+   "id": "RL-51",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = &*a; let x1 = read(a); return x1 + *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 2,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-52",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = &*a; let before = *q; set(a); return before + *a; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 10,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-53",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = &mut *a; set(q); return *a; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-54",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = &*a; let mut i = 0; while i < 2 { let t = *q; set(a); i = i + t; } return i; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 8,
+     "column": 144
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 8,
+     "column": 144
+    }
+   }
+  },
+  {
+   "id": "RL-55",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = &*a; let v2 = a; return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 8,
+     "column": 108
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 8,
+     "column": 108
+    }
+   }
+  },
+  {
+   "id": "RL-56",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q: &i32 = a; set(a); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 8,
+     "column": 107
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 8,
+     "column": 107
+    }
+   }
+  },
+  {
+   "id": "RL-57",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = &mut *a; let r = &*q; set(a); return *r; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 8,
+     "column": 120
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 8,
+     "column": 120
+    }
+   }
+  },
+  {
+   "id": "RL-58",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = &*a; set(v.b); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-59",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = &mut *a; set(v.b); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-60",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn ident(x: &mut i32) -> &mut i32 ensures borrows { return <- x; } { return x; }\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = ident(a); set(a); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 9,
+     "column": 108
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 9,
+     "column": 108
+    }
+   }
+  },
+  {
+   "id": "RL-61",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn ident(x: &mut i32) -> &mut i32 ensures borrows { return <- x; } { return x; }\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = ident(a); let b = read(a); return b + *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 9,
+     "column": 117
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 9,
+     "column": 117
+    }
+   }
+  },
+  {
+   "id": "RL-62",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn ident(x: &mut i32) -> &mut i32 ensures borrows { return <- x; } { return x; }\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let a = v.a; let q = ident(a); set(v.b); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-63",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let q = &*v.a; set(v.b); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E0002",
+     "line": 8,
+     "column": 82
+    },
+    "f0": {
+     "stage": 4,
+     "code": 10,
+     "line": 8,
+     "column": 81
+    }
+   }
+  },
+  {
+   "id": "RL-64",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); let q = &mut *v.a; set(q); return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E0002",
+     "line": 8,
+     "column": 86
+    },
+    "f0": {
+     "stage": 4,
+     "code": 10,
+     "line": 8,
+     "column": 81
+    }
+   }
+  },
+  {
+   "id": "RL-65",
+   "source": "fn set(q: &mut i32) { *q = 9; }\nfn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &mut i32, b: &mut i32 };\nfn split(p: &mut P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &mut p.x, b: &mut p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&mut p); return read(&*v.a); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E0002",
+     "line": 8,
+     "column": 86
+    },
+    "f0": {
+     "stage": 4,
+     "code": 10,
+     "line": 8,
+     "column": 85
+    }
+   }
+  },
+  {
+   "id": "RL-66",
+   "source": "fn read(q: &i32) -> i32 { return *q; }\ntype P = { x: i32, y: i32 };\ntype V = { a: &i32, b: &i32 };\nfn split(p: &P) -> V ensures borrows { return.a <- p.x; return.b <- p.y; } {\n    return V { a: &p.x, b: &p.y };\n}\nfn main() -> i32 { let mut p = P { x: 1, y: 2 }; let v = split(&p); let q = &*v.a; return *q; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E0002",
+     "line": 7,
+     "column": 77
+    },
+    "f0": {
+     "stage": 4,
+     "code": 10,
+     "line": 7,
+     "column": 77
+    }
+   }
   }
  ]
 }
