@@ -329,6 +329,9 @@ fn build(p: &bound::Bound, references: bool) -> result::Result<Data, Failure> {
         destructors: vec_new(), generics: vec_new()
     }, pending: vec_new(), heads: vec_new(), edges: vec_new(), queue: vec_new(),
        error: Failure { code: 0, at: 0 } };
+    // The declaration graph below cannot represent substituted fields.
+    // Never interpret a template parameter ID as an aggregate declaration.
+    if bound::instance_count(p) != 0 { return result::err(Failure { code: 10, at: 0 }); }
     if !prepare(&mut b, p, references) { return result::err(b.error); }
     let mut cursor = 0usize;
     while cursor < vec_len(&b.queue) {
