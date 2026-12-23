@@ -407,6 +407,10 @@ def accept(recorder, binary, cc):
     copied = standalone / artifact.name
     shutil.copy2(artifact, copied)
 
+    # Shared fixtures whose v1 expected rejection predates an A5.5 slice F0 now implements
+    # (mirrors STAGE0_AHEAD in compiler/verify_interface_stage0.py).
+    f0_v2_ahead = {"C1315": 2}
+
     prepared = []
     for case in fixtures():
         cid = case["id"]
@@ -424,7 +428,10 @@ def accept(recorder, binary, cc):
         vm_out = case_dir / "vm.json"
         nat_out = case_dir / "native.json"
         expected = case["expected"]
-        exp_exit = 0 if expected["status"] == "ok" else (2 if expected["code"] == "E0002" else 1)
+        if cid in f0_v2_ahead:
+            exp_exit = 0
+        else:
+            exp_exit = 0 if expected["status"] == "ok" else (2 if expected["code"] == "E0002" else 1)
         prepared.append((case, cid, case_dir, bundle_path, vm_out, nat_out, exp_exit))
 
     vm_outputs = _vm_driver_batch(
@@ -450,7 +457,25 @@ def accept(recorder, binary, cc):
         nat_bytes = nat_out.read_bytes()
         if vm != native or vm_bytes != nat_bytes:
             raise LexerFailure("outcome_mismatch", f"{cid}: F0 interpreter and native backends differ")
-        payload = check_case_output(case, native, nat_bytes)
+        if cid in f0_v2_ahead:
+            payload = _parse_strict_json(nat_bytes, f"{cid}:v2-ahead")
+            if payload.get("status") != "ok":
+                raise LexerFailure("outcome_mismatch", f"{cid}: expected v2 emit ok, got {payload}")
+            hdr = json.loads(payload["cappui"].splitlines()[0])
+            chk = json.loads(payload["check"])
+            if hdr["format"] != f0_v2_ahead[cid] or chk["format"] != f0_v2_ahead[cid]:
+                raise LexerFailure("outcome_mismatch", f"{cid}: expected format {f0_v2_ahead[cid]}, got {hdr['format']}/{chk['format']}")
+            s0_text = recorder.run(
+                [binary, "interface", bundle_path],
+                expected=0,
+                kind="decision_mismatch",
+                separate_stderr=True,
+            )
+            s0_payload = _parse_strict_json(s0_text.encode("utf-8"), f"{cid}:s0-v2-ahead")
+            if payload["cappui"] != s0_payload["cappui"] or payload["interface_sha256"] != s0_payload["interface_sha256"]:
+                raise LexerFailure("outcome_mismatch", f"{cid}: F0 and Stage 0 v2-ahead .cappui differ")
+        else:
+            payload = check_case_output(case, native, nat_bytes)
 
         # Independent Stage 0 `cappu check` differential oracle on EMIT fixtures
         if case["mode"] == "emit" and "stage0_exit" in case:
@@ -641,6 +666,33 @@ def accept(recorder, binary, cc):
          "pub type Choice = union { small: u8, big: u32 };\n"
          "pub fn bump(o: Outer) -> Outer { let mut m: Outer = o; m.inner.b = m.inner.b + 1; return m; }\n"
          "pub fn pick(x: u32) -> Choice { return Choice { big: x }; }\n"),
+        # A5.5 Slice 2: nominal classes & finite tag tables
+        ("v2-private-class-stays-v1", 1,
+         "class P { x: i32 }\npub fn f() -> i32 { return 1; }\n"),
+        ("v2-aggregate-classes", 2,
+         "pub class Counter { priv n: u32, pub copy }\npub class Plain { priv v: i32 }\n"
+         "type Inner = { x: u8, y: bool };\npub class Pair { pub a: Counter, priv b: Inner, priv p: Plain }\n"
+         "pub type Wrap = { c: Counter, z: i32 };\n"
+         "pub fn counter(n: u32) -> Counter { return Counter { n: n }; }\n"
+         "pub fn count(c: Counter) -> u32 { return c.n; }\n"
+         "pub fn pair(c: Counter, p: Plain) -> Pair { return Pair { a: c, b: Inner { x: 1, y: true }, p: p }; }\n"
+         "pub fn wrap(w: Wrap) -> i32 { return w.z; }\n"),
+        ("v2-aggregate-tagged-classes", 2,
+         "type Payload = union { none: u8, some: i32 };\n"
+         "pub class Opt {\n    priv tag: u8,\n    priv payload: Payload,\n"
+         "    invariant((self.tag == 0 && active(self.payload.none)) || (self.tag == 1 && active(self.payload.some)))\n"
+         "    pub match { None: none, Some: some }\n}\n"
+         "type Sign = union { neg: i32, pos: u32 };\n"
+         "pub class Signed {\n    priv t: i32,\n    priv v: Sign,\n"
+         "    invariant((self.t == -1 && active(self.v.neg)) || (self.t == 1 && active(self.v.pos)))\n    pub copy\n}\n"
+         "pub fn some(x: i32) -> Opt { return Opt { tag: 1, payload: Payload { some: x } }; }\n"
+         "pub fn get(o: Opt) -> i32 { match o { Some(x) => { return x; }, None(_) => { return 0; } }; }\n"
+         "pub fn pick(o: Opt) -> i32 { let v = match o { Some(x) => x, None(_) => 0 }; return v; }\n"
+         "pub fn neg(x: i32) -> Signed { return Signed { t: -1, v: Sign { neg: x } }; }\n"),
+        ("v2-class-forward-reference", 2,
+         "pub class A { pub z: Z }\npub class Z { priv v: i32 }\npub fn a(x: A) -> i32 { return 1; }\n"),
+        ("v2-empty-class-handle", 2,
+         "pub class Handle {}\npub fn id(h: Handle) -> Handle { return h; }\n"),
     )
     v2_emitted = {}
     for label, expected_fmt, source in v2_probes:
@@ -718,6 +770,11 @@ def accept(recorder, binary, cc):
         ("v2-recursive-type-cycle", "pub type A = { x: A };\npub fn f() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
         ("v2-generic-type-decl", "pub type Cell<T> = { v: T };\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", "E0002"),
         ("v2-option-field-shape", "pub type W = { x: Option<i32> };\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", "E0002"),
+        ("v2-pub-read-field", "pub class R { pub read v: i32 }\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", "E0002"),
+        ("v2-private-class-leak", "class Hidden { priv v: i32 }\npub fn h(x: Hidden) -> i32 { return 1; }\n", "unsupported_feature", "E0002"),
+        ("v2-empty-class-copy", "pub class Handle { pub copy }\npub fn f() -> i32 { return 1; }\n", "unsupported_feature", "E0002"),
+        ("v2-class-copy-non-copy-field", "pub class Plain { priv v: i32 }\npub class Bad { priv p: Plain, pub copy }\npub fn f() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
+        ("v2-class-self-cycle", "pub class Loop { priv next: Loop }\npub fn f() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
     )
     for label, source, category, code in v2_source_probes:
         pdir = root / label
@@ -765,7 +822,7 @@ def accept(recorder, binary, cc):
         ("v2-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"f"',
          '{"borrows":[{"kind":"static"}],"effects":[],"kind":"fn","name":"f"', "unsupported_feature", "E0002"),
         ("v2-reference-param", '"params":["i32"]', '"params":["&i32"]', "unsupported_feature", "E0002"),
-        ("v2-foreign-class-param", '"params":["i32"]', '"params":["root::dep::C"]', "unsupported_feature", "E0002"),
+        ("v2-foreign-class-param", '"params":["i32"]', '"params":["root::dep::C"]', "semantic_mismatch", "E1012"),
         ("v2-broken-shape", '"params":["i32"]', '"params":["{x:i32"]', "malformed_format", "E0001"),
         ("v2-missing-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"g"',
          '{"effects":[],"kind":"fn","name":"g"', "malformed_format", "E0001"),
@@ -802,6 +859,95 @@ def accept(recorder, binary, cc):
             m_out.read_bytes(),
         )
 
+    # A5.5 Slice 2 mutation controls: nominal classes, empty-class resource handles, and finite tag tables.
+    cls_payload, cls_ctx = v2_emitted["v2-aggregate-classes"]
+    tag_payload, tag_ctx = v2_emitted["v2-aggregate-tagged-classes"]
+    hdl_payload, hdl_ctx = v2_emitted["v2-empty-class-handle"]
+    slice2_mutations = (
+        # Nominal class controls (mirrors CLASS_CONTROLS in verify_interface_stage0.py)
+        (cls_payload, cls_ctx, "class-copy-with-non-copy-field",
+         '"copy":false,"destructor":null,"fields":[{"align":4,"name":"a"',
+         '"copy":true,"destructor":null,"fields":[{"align":4,"name":"a"', "semantic_mismatch", "E1012"),
+        (cls_payload, cls_ctx, "class-transparent-copy-mismatch",
+         '"copy":true,"destructor":null,"fields":[{"align":4,"name":"c"',
+         '"copy":false,"destructor":null,"fields":[{"align":4,"name":"c"', "semantic_mismatch", "E1012"),
+        (cls_payload, cls_ctx, "class-not-droppable",
+         '{"allow_drop":true,"capabilities":[],"copy":true,"destructor":null,"fields":[{"align":4,"name":"n"',
+         '{"allow_drop":false,"capabilities":[],"copy":true,"destructor":null,"fields":[{"align":4,"name":"n"',
+         "semantic_mismatch", "E1012"),
+        (cls_payload, cls_ctx, "class-private-field-in-shape",
+         '"name":"z","offset":4,"size":4,"ty":"i32","visibility":"pub"',
+         '"name":"z","offset":4,"size":4,"ty":"i32","visibility":"priv"', "semantic_mismatch", "E1012"),
+        (cls_payload, cls_ctx, "class-unknown-own-class",
+         '"params":["root::main::Counter"]', '"params":["root::main::Missing"]', "semantic_mismatch", "E1012"),
+        (cls_payload, cls_ctx, "class-contains-itself",
+         '"name":"v","offset":0,"size":4,"ty":"i32","visibility":"priv"',
+         '"name":"v","offset":0,"size":4,"ty":"root::main::Plain","visibility":"priv"', "semantic_mismatch", "E1012"),
+        (cls_payload, cls_ctx, "class-foreign-class",
+         '"params":["root::main::Counter"]', '"params":["root::other::Counter"]', "semantic_mismatch", "E1012"),
+        (cls_payload, cls_ctx, "class-capability-modifier",
+         '"params":["root::main::Counter"]', '"params":["root::main::Counter +root::other::Live"]',
+         "semantic_mismatch", "E1012"),
+        (cls_payload, cls_ctx, "class-tag-on-public-field",
+         '"name":"Pair","shape":"class","tag":null',
+         '"name":"Pair","shape":"class","tag":{"field":"a","members":[],"payload":"b"}', "semantic_mismatch", "E1012"),
+        (cls_payload, cls_ctx, "class-tag-on-record",
+         '"name":"Wrap","shape":"record","tag":null',
+         '"name":"Wrap","shape":"record","tag":{"field":"z","members":[],"payload":"c"}', "semantic_mismatch", "E1012"),
+        # Empty-class handle controls
+        (hdl_payload, hdl_ctx, "empty-class-copy",
+         '"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[]',
+         '"allow_drop":true,"capabilities":[],"copy":true,"destructor":null,"fields":[]', "semantic_mismatch", "E1012"),
+        (hdl_payload, hdl_ctx, "empty-class-layout",
+         '"fields":[],"kind":"type","layout":{"align":8,"size":8}',
+         '"fields":[],"kind":"type","layout":{"align":1,"size":0}', "semantic_mismatch", "E1012"),
+        # Finite tag table controls (mirrors TAG_CONTROLS in verify_interface_stage0.py)
+        (tag_payload, tag_ctx, "tag-duplicate-value",
+         '{"member":"some","name":"Some","tag_value":1}',
+         '{"member":"some","name":"Some","tag_value":0}', "semantic_mismatch", "E1012"),
+        (tag_payload, tag_ctx, "tag-value-out-of-range",
+         '{"member":"some","name":"Some","tag_value":1}',
+         '{"member":"some","name":"Some","tag_value":256}', "semantic_mismatch", "E1012"),
+        (tag_payload, tag_ctx, "tag-unknown-member",
+         '{"member":"some","name":"Some","tag_value":1}',
+         '{"member":"other","name":"Some","tag_value":1}', "semantic_mismatch", "E1012"),
+        (tag_payload, tag_ctx, "tag-missing-member",
+         ',{"member":"some","name":"Some","tag_value":1}', '', "semantic_mismatch", "E1012"),
+        (tag_payload, tag_ctx, "tag-partial-names",
+         '{"member":"some","name":"Some","tag_value":1}',
+         '{"member":"some","name":null,"tag_value":1}', "semantic_mismatch", "E1012"),
+        (tag_payload, tag_ctx, "tag-repeated-name",
+         '{"member":"some","name":"Some","tag_value":1}',
+         '{"member":"some","name":"None","tag_value":1}', "semantic_mismatch", "E1012"),
+        (tag_payload, tag_ctx, "tag-payload-not-union",
+         '"payload":"payload"}', '"payload":"tag"}', "semantic_mismatch", "E1012"),
+        (tag_payload, tag_ctx, "tag-malformed-value",
+         '{"member":"some","name":"Some","tag_value":1}',
+         '{"member":"some","name":"Some","tag_value":"1"}', "malformed_format", "E0001"),
+    )
+    for base_payload, base_ctx, label, old, new, category, code in slice2_mutations:
+        if base_payload["cappui"].count(old) != 1:
+            raise LexerFailure("outcome_mismatch", f"{label}: mutation anchor is not unique")
+        mutated = base_payload["cappui"].replace(old, new, 1)
+        mdir = root / label
+        mdir.mkdir()
+        exp_exit = 2 if category == "unsupported_feature" else 1
+        m_in = mdir / "input.bundle"
+        m_in.write_bytes(build_bundle("check", base_ctx, cappui=mutated, check=base_payload["check"]))
+        m_out = mdir / "out.json"
+        m_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", m_in, "--output", m_out, "--fuel", "20000000"],
+            expected=exp_exit,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), label)
+        check_case_output(
+            {"id": label, "mode": "check", "expected": {"status": "error", "category": category, "code": code}},
+            m_res,
+            m_out.read_bytes(),
+        )
+
     return {
         "status": "passed",
         "binary": copied.relative_to(recorder.directory).as_posix(),
@@ -810,7 +956,7 @@ def accept(recorder, binary, cc):
         "cases": records,
         "v2_probes": len(v2_probes),
         "v2_source_probes": len(v2_source_probes),
-        "v2_mutations": len(v2_mutations),
+        "v2_mutations": len(v2_mutations) + len(slice2_mutations),
     }
 
 

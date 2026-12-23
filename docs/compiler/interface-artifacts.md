@@ -1,11 +1,11 @@
 # F0 A5.2 / A5.5：模块接口产物（`.cappui` / `.cappui.check`）读写与独立核对
 
-本文件记录 F0 编译器 **A5.2**（J1 v1 单态标量接口产物读写、纯 Cappu SHA-256 完整性计算、来源检查记录核对及黄金正反例套件）与 **A5.5 第一片**（J1 v2 `aggregate-v1` 透明形状读写及与 Stage 0 B6 的跨工具互读与逐字节差分）的实现范围、错误分类与验收入口。工程契约见 [J1 / J2 模块接口与构建契约](interfaces.md)，上游模块图与规范身份基线见 [A5.1 模块依赖图](module-graph.md)。
+本文件记录 F0 编译器 **A5.2**（J1 v1 单态标量接口产物读写、纯 Cappu SHA-256 完整性计算、来源检查记录核对及黄金正反例套件）与 **A5.5 第一/二片**（J1 v2 `aggregate-v1` 透明形状、名义 `class` 与有限 `tag` 表的读写及与 Stage 0 B6 的跨工具互读与逐字节差分）的实现范围、错误分类与验收入口。工程契约见 [J1 / J2 模块接口与构建契约](interfaces.md)，上游模块图与规范身份基线见 [A5.1 模块依赖图](module-graph.md)。
 
 ## 组件清单
 
 - **`compiler/src/sha256.cappu`**：纯 Cappu 实现的 FIPS 180-4 SHA-256（仅使用受检 `u32` 算术与 4-bit 查表，无位运算原语依赖、无溢出 Trap），供 A5.2 计算 `.cappui` 与源码 SHA-256 摘要，并复用于后续 A5.3 构建驱动。
-- **`compiler/src/interface.cappu`**：纯 Cappu 实现的 J1 v1（`scalar-v1`）与 J1 v2 第一片（`aggregate-v1` 透明记录 / 裸 union 形状）接口产物解析器、全模块语义检查与导出提取器（覆盖全部公开与私有函数体、D065 `[pub] type Name = [union] { ... };` 透明形状解析与循环检测、C11 布局计算与结构展开、记录/union 构造与字段投影/写入、未通过语义检查绝不签发 `.cappui.check`）、规范 JSON Lines 写出器及 `.cappui.check` 来源核对器（含 `EXPECT_SOURCE_SHA` 源码摘要强绑定）。仅在函数体内使用私有透明形状、无公开类型且公开函数均为标量签名的模块仍写出冻结的 v1 字节。
+- **`compiler/src/interface.cappu`**：纯 Cappu 实现的 J1 v1（`scalar-v1`）与 J1 v2 第一/二片（`aggregate-v1` 透明记录 / 裸 union 形状、名义 `class` 与有限 `tag` 表）接口产物解析器、全模块语义检查与导出提取器（覆盖全部公开与私有函数体、D065 `[pub] type Name = [union] { ... };` 透明形状与 `[pub] class Name { ... }` 名义类解析、前向引用与循环检测、无字段类资源句柄指针布局、`copy` 与私有字段边界、`invariant(...)` 与 `pub match { ... }` 有限标签表、按值语句与表达式形态 `match`、私有类防泄漏检查、未通过语义检查绝不签发 `.cappui.check`）、规范 JSON Lines 写出器及 `.cappui.check` 来源核对器（含 `EXPECT_SOURCE_SHA` 源码摘要强绑定）。仅在函数体内使用私有透明形状或私有类、无公开类型且公开函数均为标量签名的模块仍写出冻结的 v1 字节。
 - **`compiler/interface-driver/`**：独立 A5.2 驱动入口，接受 `CAPPU-INTERFACE-BUNDLE 1` 输入（支持 `MODE EMIT` 与 `MODE CHECK`），向 `--output` 写出严格 ASCII 键序紧凑 JSON 并设置进程退出码（0 通过、1 格式/语义/来源拒绝、2 范围不支持、11/14 I/O 失败）。
 
 ## 错误分类与协议约束
@@ -15,7 +15,7 @@
 | 类别 | `category` | 诊断码 | 退出码 | 典型触发条件 |
 | --- | --- | --- | --- | --- |
 | 格式损坏 | `malformed_format` | `E0001` | `1` | UTF-8 BOM、CRLF、缺尾 LF、空行、重复键、键未按 ASCII 排序、非规范整数（`-0` / 前导零 / 浮点 / 布尔冒充整数）、多余未知字段、导出未排序、`$p` 内部前缀泄露 |
-| 范围不支持 | `unsupported_feature` | `E0002` | `2` | `format != 1`、未知或缺失必需 `features`（非 `["scalar-v1"]`）、未知记录 `kind`（如 `template`）、非标量参数/返回类型（如 `Option<i32>`）、非空 `effects`/`ownership`/`reads`/`writes`、或 `EMIT` 遇到 `pub class` / 泛型声明 |
+| 范围不支持 | `unsupported_feature` | `E0002` | `2` | 未知 `format`、未知或缺失必需 `features`（`resource-v1` / `generic-v1` 等）、未知记录 `kind`（如 `template`）、超出子集的类型（如 `Option<i32>` / 引用 / 依赖模块类）、非空 `effects`/`ownership`/`reads`/`writes`/`borrows`/`capabilities`、非 `null` `destructor`，或 `EMIT` 遇到 `pub read` / `priv(C)` / 私有类泄漏 / 无字段类 `copy` / 泛型声明 |
 | 语义/身份不匹配 | `semantic_mismatch` | `E1012` | `1` | `target` 四元组（`abi` / `endian` / `layout` / `ptr_bits`）不符、文件头 `package` / `module` 与消费者解析节点不符、`spec` 不符、依赖接口哈希（含最终实现重导出哈希）失配，或 `EMIT` 阶段源码语义检查失败（重复参数/函数名、公开或私有函数体类型错误/未绑定名字/缺少返回） |
 | 来源记录不匹配 | `provenance_mismatch` | `E1013` | `1` | 缺少 `.cappui.check`（手写接口）、`.cappui` 被篡改导致重算 SHA-256 与 `interface_sha256` 不符、`.cappui.check` 中 `source_sha256` 与当前源码摘要（`EXPECT_SOURCE_SHA`）不符、依赖别名→规范节点 `graph_digest` 变化、裸工具标签（如仅 `"f0"` 无构建指纹）或工具指纹/清单哈希/受信绑定失配 |
 
@@ -29,8 +29,8 @@
 
 ## 当前边界与后续步骤
 
-- 本交付已覆盖 J1 v1 单态标量（`scalar-v1`）与 **A5.5 第一片** J1 v2 `aggregate-v1` 透明记录 / 裸 union 形状（含 C11 布局重算、规范结构展开、v1 私有形状保底、与 Stage 0 B6 逐字节差分及双向跨工具 `MODE CHECK` 互读，加 3 项源码负例差分与 15 项 v2 变异对照）。
-- 尚未接通：名义 `class` 与有限标签表（A5.5 第二片）、`resource-v1` 共享/独占引用与 `borrows` / `writes` / `ownership` / 能力 / 析构（A5.5 第三片），以及第二阶段泛型模板（`generic-v1`）；Stage 0 读写器见 [B6](../bootstrap/interface.md)。
+- 本交付已覆盖 J1 v1 单态标量（`scalar-v1`）与 **A5.5 第一/二片** J1 v2 `aggregate-v1` 透明记录 / 裸 union 形状、名义 `class`（含前向引用、无字段资源句柄布局、`copy` 资格与私有类保底/防泄漏）及有限 `tag` 表（`invariant(...)` + 可选 `pub match` + 按值 `match`），与 Stage 0 B6 逐字节差分、双向跨工具 `MODE CHECK` 互读、`C1315` 对齐及完整类/标签变异矩阵核对。
+- 尚未接通：`resource-v1` 共享/独占引用与 `borrows` / `writes` / `ownership` / 能力 / 析构、`DEP_INTERFACE` / `EXPECT_ALIAS`（A5.5 第三片），以及第二阶段泛型模板（`generic-v1`）；Stage 0 读写器见 [B6](../bootstrap/interface.md)。
 - 独立运行方式：
 
 ```powershell
