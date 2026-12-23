@@ -23,7 +23,7 @@ def sample():
         uses.append(dict(name=token(u['name'], u['byte_offset']), kind=u['kind'], index=u['index'],
                          capabilities=dict(start=start, count=len(caps)-start)))
     data = dict(concepts=[token(c['name'], c['byte_offset']) for c in expected['concepts']],
-                declarations=[dict(kind=d['kind'], name=token(d['name'], d['byte_offset']), fields=d['fields']) for d in expected['declarations']],
+                declarations=[dict(kind=d['kind'], name=token(d['name'], d['byte_offset']), fields=d['fields'], type_parameters=v.RANGE.copy()) for d in expected['declarations']],
                 uses=uses, capabilities=caps,
                 parameters=[dict(name=token(p['name'], p['byte_offset']), type_use=p['type_use']) for p in expected['parameters']],
                 functions=[dict(name=token(f['name'], f['byte_offset']), parameters=dict(start=0 if i==0 else 1, count=len(f['parameters'])),
