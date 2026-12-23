@@ -30,7 +30,7 @@
 ## 当前边界与后续步骤
 
 - 本交付已覆盖 J1 v1 单态标量（`scalar-v1`）与 **A5.5 第一/二片** J1 v2 `aggregate-v1` 透明记录 / 裸 union 形状、名义 `class`（含前向引用、无字段资源句柄布局、`copy` 资格与私有类保底/防泄漏）及有限 `tag` 表（`invariant(...)` + 可选 `pub match` + 按值 `match`），与 Stage 0 B6 逐字节差分、双向跨工具 `MODE CHECK` 互读、`C1315` 对齐及完整类/标签变异矩阵核对。
-- 尚未接通：`resource-v1` 共享/独占引用与 `borrows` / `writes` / `ownership` / 能力 / 析构、`DEP_INTERFACE` / `EXPECT_ALIAS`（A5.5 第三片），以及第二阶段泛型模板（`generic-v1`）；Stage 0 读写器见 [B6](../bootstrap/interface.md)。
+- 尚未接通：`resource-v1` 共享/独占引用与 `borrows` / `writes` / `ownership` / 能力 / 析构、`DEP_INTERFACE` / `EXPECT_ALIAS`（A5.5 第三片），以及第二阶段泛型模板（`generic-v1`）；Stage 0 读写器见 [B6](../bootstrap/interface.md)。另外，A5.5 第二片函数体检查当前按整变量粒度跟踪非 Copy 移动（暂不支持分别移动记录的两个非 Copy 兄弟字段），且裸 union 成员读取仅在 `match` 分支内证明（不跟踪流敏感活动成员），对超出部分保守拒绝而绝不签发检查记录。
 - 独立运行方式：
 
 ```powershell

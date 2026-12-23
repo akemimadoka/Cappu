@@ -702,6 +702,10 @@ def accept(recorder, binary, cc):
          "pub fn dup(h: H) -> P { return P { a: h, b: h }; }\n"
          "pub fn mk() -> V { return V { t: 0, p: U { a: 1 } }; }\n"
          "pub fn disc(o: V) -> i32 { match o { A(_) => { return 0; }, B(_) => { return 1; } }; }\n"),
+        ("v2-while-move-controls-ok", 2,
+         "pub class H { x: i32 }\nfn eat(h: H) {}\n"
+         "pub fn loop_restore(h: H, c: bool) -> H { let mut m = h; while c { eat(m); m = H { x: 1 }; } return m; }\n"
+         "pub fn loop_no_backedge(h: H, c: bool) -> H { while c { eat(h); return H { x: 0 }; } return h; }\n"),
     )
     v2_emitted = {}
     for label, expected_fmt, source in v2_probes:
@@ -799,6 +803,8 @@ def accept(recorder, binary, cc):
         ("v2-inplace-tag-write", tag_decl + "pub fn f(o: V) -> V { let mut m = o; m.t = 1; return m; }\n", "unsupported_feature", "E0002"),
         ("v2-forge-empty-handle", "pub class H {}\npub fn f() -> H { return H {}; }\n", "semantic_mismatch", "E1012"),
         ("v2-match-missing-binding", tag_decl + "pub fn f(o: V) -> i32 { match o { A => { return 0; }, B => { return 1; } }; }\n", "semantic_mismatch", "E1012"),
+        ("v2-while-cond-move", "pub class H { x: i32 }\nfn g(h: H) -> bool { return true; }\npub fn f(h: H) { while g(h) {} }\n", "semantic_mismatch", "E1012"),
+        ("v2-while-zero-iter-unmoved", "pub class H { x: i32 }\nfn eat(h: H) {}\npub fn f(h: H, c: bool) -> H { let mut m = h; eat(m); while c { m = H { x: 4 }; } return m; }\n", "semantic_mismatch", "E1012"),
     )
     for label, source, category, code in v2_source_probes:
         pdir = root / label
