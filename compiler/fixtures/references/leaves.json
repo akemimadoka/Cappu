@@ -571,21 +571,21 @@
   },
   {
    "id": "RL-30",
-   "source": "type P = { x: i32, y: i32, z: i32 };\ntype Pair = { a: &mut i32, b: &mut i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } { return Pair { a: &mut p.x, b: &mut p.y }; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4, z: 5 }; let h = pair(&mut p); let a = h.a; if p.z > 0 { let b = h.a; } return 0; }\n",
+   "source": "type P = { x: i32, y: i32, z: i32 };\ntype Pair = { a: &mut i32, b: &mut i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } { return Pair { a: &mut p.x, b: &mut p.y }; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4, z: 5 }; let k = p.z; let h = pair(&mut p); let a = h.a; if k > 0 { let b = h.a; } return 0; }\n",
    "bindings": {},
    "grants": [],
    "expected": {
     "status": "rejected",
     "stage0": {
-     "code": "E3006",
+     "code": "E3001",
      "line": 5,
-     "column": 94
+     "column": 123
     },
     "f0": {
      "stage": 4,
-     "code": 11,
+     "code": 13,
      "line": 5,
-     "column": 94
+     "column": 123
     }
    }
   },
@@ -908,6 +908,176 @@
      "code": 11,
      "line": 8,
      "column": 111
+    }
+   }
+  },
+  {
+   "id": "RL-48",
+   "source": "type P = { x: i32, y: i32, z: i32 };\ntype View = { x: &i32, n: i32, y: &i32 };\ntype Pair = { a: &mut i32, b: &mut i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn view(p: &P) -> View ensures borrows { return.x <- p.x; return.y <- p.y; } { return View { x: &p.x, n: 2, y: &p.y }; }\nfn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } { return Pair { a: &mut p.x, b: &mut p.y }; }\nfn f(p: &P, q: &P) -> View ensures borrows { return.x <- p.x; return.y <- q.y; } { return View { x: &p.x, n: 1, y: &q.y }; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4, z: 5 }; let mut q = P { x: 1, y: 2, z: 3 }; let v = f(&p, &q); q.z = 0; let k = *v.x; return k; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-49",
+   "source": "type P = { x: i32, y: i32, z: i32 };\ntype View = { x: &i32, n: i32, y: &i32 };\ntype Pair = { a: &mut i32, b: &mut i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn view(p: &P) -> View ensures borrows { return.x <- p.x; return.y <- p.y; } { return View { x: &p.x, n: 2, y: &p.y }; }\nfn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } { return Pair { a: &mut p.x, b: &mut p.y }; }\nfn f(p: &P, q: &P) -> View ensures borrows { return.x <- p.x; return.y <- q.y; } { return View { x: &p.x, n: 1, y: &q.y }; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4, z: 5 }; let mut q = P { x: 1, y: 2, z: 3 }; let v = f(&p, &q); let k = *v.y; q.y = 9; return k + *v.x + q.y; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 14,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-50",
+   "source": "type P = { x: i32, y: i32, z: i32 };\ntype View = { x: &i32, n: i32, y: &i32 };\ntype Pair = { a: &mut i32, b: &mut i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn view(p: &P) -> View ensures borrows { return.x <- p.x; return.y <- p.y; } { return View { x: &p.x, n: 2, y: &p.y }; }\nfn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } { return Pair { a: &mut p.x, b: &mut p.y }; }\nfn f(p: &P, q: &P) -> View ensures borrows { return.x <- p.x; return.y <- q.y; } { return View { x: &p.x, n: 1, y: &q.y }; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4, z: 5 }; let mut q = P { x: 1, y: 2, z: 3 }; let v = f(&p, &q); let mut i = 0; let mut s = 0; while i < 2 { s = s + *v.x; q.z = i; i = i + 1; } return s; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 6,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-51",
+   "source": "type P = { x: i32, y: i32, z: i32 };\ntype View = { x: &i32, n: i32, y: &i32 };\ntype Pair = { a: &mut i32, b: &mut i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn view(p: &P) -> View ensures borrows { return.x <- p.x; return.y <- p.y; } { return View { x: &p.x, n: 2, y: &p.y }; }\nfn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } { return Pair { a: &mut p.x, b: &mut p.y }; }\nfn f(p: &P, q: &P) -> View ensures borrows { return.x <- p.x; return.y <- q.y; } { return View { x: &p.x, n: 1, y: &q.y }; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4, z: 5 }; let mut q = P { x: 1, y: 2, z: 3 }; let v = f(&p, &q); let mut i = 0; let mut s = 0; while i < 2 { s = s + *v.y; q.z = i; i = i + 1; } return s; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 8,
+     "column": 169
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 8,
+     "column": 169
+    }
+   }
+  },
+  {
+   "id": "RL-52",
+   "source": "type P = { x: i32, y: i32, z: i32 };\ntype View = { x: &i32, n: i32, y: &i32 };\ntype Pair = { a: &mut i32, b: &mut i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn view(p: &P) -> View ensures borrows { return.x <- p.x; return.y <- p.y; } { return View { x: &p.x, n: 2, y: &p.y }; }\nfn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } { return Pair { a: &mut p.x, b: &mut p.y }; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4, z: 5 }; let h = pair(&mut p); set(h.b, p.z); return p.y; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 87
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 87
+    }
+   }
+  },
+  {
+   "id": "RL-53",
+   "source": "type P = { x: i32, y: i32, z: i32 };\ntype View = { x: &i32, n: i32, y: &i32 };\ntype Pair = { a: &mut i32, b: &mut i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn view(p: &P) -> View ensures borrows { return.x <- p.x; return.y <- p.y; } { return View { x: &p.x, n: 2, y: &p.y }; }\nfn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } { return Pair { a: &mut p.x, b: &mut p.y }; }\nfn yb(p: &mut P) -> &mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4, z: 5 }; let r = yb(&mut p); set(r, p.z); return p.y; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 8,
+     "column": 83
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 8,
+     "column": 83
+    }
+   }
+  },
+  {
+   "id": "RL-54",
+   "source": "type P = { x: i32, y: i32, z: i32 };\ntype View = { x: &i32, n: i32, y: &i32 };\ntype Pair = { a: &mut i32, b: &mut i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn view(p: &P) -> View ensures borrows { return.x <- p.x; return.y <- p.y; } { return View { x: &p.x, n: 2, y: &p.y }; }\nfn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } { return Pair { a: &mut p.x, b: &mut p.y }; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4, z: 5 }; let z = p.z; let h = pair(&mut p); set(h.b, z); return p.y; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 5,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-55",
+   "source": "type P = { x: i32, y: i32, z: i32 };\ntype View = { x: &i32, n: i32, y: &i32 };\ntype Pair = { a: &mut i32, b: &mut i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn view(p: &P) -> View ensures borrows { return.x <- p.x; return.y <- p.y; } { return View { x: &p.x, n: 2, y: &p.y }; }\nfn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } { return Pair { a: &mut p.x, b: &mut p.y }; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4, z: 5 }; let h = Pair { a: &mut p.x, b: &mut p.y }; let k = p.x; set(h.b, 7); return k + p.y; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 10,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-56",
+   "source": "type P = { x: i32, y: i32, z: i32 };\ntype View = { x: &i32, n: i32, y: &i32 };\ntype Pair = { a: &mut i32, b: &mut i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn view(p: &P) -> View ensures borrows { return.x <- p.x; return.y <- p.y; } { return View { x: &p.x, n: 2, y: &p.y }; }\nfn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } { return Pair { a: &mut p.x, b: &mut p.y }; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4, z: 5 }; let h = Pair { a: &mut p.x, b: &mut p.y }; let k = p.x; set(h.a, 7); return k; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 107
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 107
     }
    }
   }

@@ -317,11 +317,10 @@ A4c-R4c 接通 D077 的标量引用叶：`type` 记录的字段可为 `&T` / `&m
 - 移动：独占叶作为 `let` 初始化式、调用实参或构造器字段时被移出，之后再读该叶或整体读记录报 6/13（E3001），位置为路径起点；局部重新声明（如每次循环）时清除其移动状态。
 - 执行：计划以位置种类 7（存放在形参 / 局部记录中的叶所指）解引用 `*h.a`；C11 在记录定义前声明字段用到的描述符类型，含引用叶的记录不生成 JSON 输出函数。
 
-[leaves.json](../../compiler/fixtures/references/leaves.json)（RL-01–RL-47）收录 Stage 0 `leaf_borrows` 测试中标量叶的程序及补充用例，由 [verify_reference_leaves.py](../../compiler/verify_reference_leaves.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 / E3010 的代码与位置均与 Stage 0 一致，E2010 核对代码。
+[leaves.json](../../compiler/fixtures/references/leaves.json)（RL-01–RL-56）收录 Stage 0 `leaf_borrows` 测试中标量叶的程序及补充用例，由 [verify_reference_leaves.py](../../compiler/verify_reference_leaves.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 / E3010 的代码与位置均与 Stage 0 一致，E2010 核对代码。
 
 已知差异与限制：
 
 - 切片叶、`split_at_mut`、嵌套记录叶和按值记录形参的叶不支持（F0 尚无切片引用）。
-- Stage 0 在记录任一部分仍被使用时锁定所有叶的来源；F0 按 D077 逐叶结束，因此 `let v = f(&p, &q); q.z = 0; let k = *v.x;`（`v.y` 来自 `q` 且不再使用）F0 接受、Stage 0 报 E3006。
-- `set(h.b, p.z)`：Stage 0 接受，F0 因 `h.b` 存活时其来源 `p` 整体被锁定而报 6/11，与 Stage 0 对直接引用返回的同类程序一致。
+- 独占叶移出后又再次读取该叶的程序两端都拒绝；若两者之间还访问了来源，F0 先报来源冲突（6/11），Stage 0 视移出的引用已结束而报重复移动（E3001）。
 - `*h.a` 形式的叶解引用在 Stage 0 报 E0002，F0 在绑定或类型阶段拒绝，二者都需先 `let a = h.a;`。

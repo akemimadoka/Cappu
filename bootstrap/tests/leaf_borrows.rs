@@ -41,6 +41,7 @@ fn rejects(source: &str, category: Category, code: &str) {
 const TYPES: &str = "type P = { x: i32, y: i32, v: Vec<u8> };
 type View = { name: &[u8], count: i32, x: &i32 };
 type Pair = { a: &mut i32, b: &mut i32 };
+type Two = { a: &i32, b: &i32 };
 type Nest = { inner: Pair, s: &mut [u8], t: &[u8] };
 fn set(q: &mut i32, v: i32) { *q = v; }
 fn push(v: &mut Vec<u8>, x: u8) { match vec_try_push(v, x) { Some(_) => {}, None => {} }; }";
@@ -52,6 +53,10 @@ fn view(p: &P) -> View ensures borrows { return.name <- p.v; return.x <- p.x; } 
 fn pair(p: &mut P) -> Pair ensures borrows { return.a <- p.x; return.b <- p.y; } {
     return Pair { a: &mut p.x, b: &mut p.y };
 }
+fn both(p: &P, q: &P) -> Two ensures borrows { return.a <- p.x; return.b <- q.y; } {
+    return Two { a: &p.x, b: &q.y };
+}
+fn second(p: &mut P) -> &mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }
 fn swapped(p: &mut P) -> Pair ensures borrows { return.b <- p.x; return.a <- p.y; } {
     let h = pair(p);
     return Pair { a: h.b, b: h.a };
@@ -109,6 +114,17 @@ fn leaf_loans_keep_the_argument_lock_until_the_last_leaf_use() {
         "let h = pair(&mut p); let a = h.a; p.v = vec_new(); *a = 2;",
         // A copy of the whole record keeps every leaf loan.
         "let h = pair(&mut p); let g = h; let a = g.a; *a = 1; let k = p.y; set(g.b, 3);",
+        // So does a later copy of the whole record.
+        "let v = view(&p); p.x = 1; let w = v; let k = w.count;",
+        // Two sources: writing the source of the leaf still in use.
+        "let mut q = P { x: 1, y: 2, v: vec_new() }; let v = both(&p, &q); q.y = 0; let k = *v.b;",
+        "let mut q = P { x: 1, y: 2, v: vec_new() }; let v = both(&p, &q); let mut i = 0; \
+         while i < 2 { let k = *v.b; q.y = i; i = i + 1; }",
+        // A leaf passed as an operand locks its ancestors while the later
+        // operands are evaluated.
+        "let h = pair(&mut p); set(h.b, p.x);",
+        "let h = pair(&mut p); let old = replace(h.b, p.x);",
+        "let r = second(&mut p); set(r, p.x);",
     ] {
         rejects(
             &format!(
@@ -133,6 +149,26 @@ fn main() -> i32 {{
 }}"
         ),
         Value::Integer(5, IntTy::I32),
+    );
+    // Each leaf ends at its own last use, independent of its siblings.
+    parity(
+        &format!(
+            "{TYPES}{LEAVES}
+fn main() -> i32 {{
+    let mut p = P {{ x: 3, y: 4, v: vec_new() }};
+    let mut q = P {{ x: 1, y: 2, v: vec_new() }};
+    let v = both(&p, &q);
+    let b = *v.b;
+    let mut i = 0;
+    let mut s = 0;
+    while i < 2 {{ s = s + *v.a; q.y = i; i = i + 1; }}
+    let x = p.x;
+    let h = pair(&mut p);
+    set(h.b, x);
+    return b + s + q.y + p.y;
+}}"
+        ),
+        Value::Integer(12, IntTy::I32),
     );
 }
 

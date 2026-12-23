@@ -54,6 +54,19 @@ impl ValueInfo {
         }
         out
     }
+    /// The references reached through the field `path`: those inside the
+    /// field, or the reference the path passes through.
+    pub fn references_at(&self, path: &[usize]) -> Vec<&crate::borrow::Reference> {
+        match (path.split_first(), &self.content) {
+            (Some((index, tail)), Content::Fields(fields)) if self.reference.is_none() => {
+                match fields.get(index) {
+                    Some(Some(field)) => field.references_at(tail),
+                    _ => Vec::new(),
+                }
+            }
+            _ => self.references(),
+        }
+    }
     pub fn new(ty: Ty) -> Self {
         Self::with_origin(ty, None)
     }

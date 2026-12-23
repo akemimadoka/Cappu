@@ -4,9 +4,42 @@
 use crate::syntax::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-type Live = BTreeSet<usize>;
+/// Locals that are used later. A record local holding references is live as a
+/// whole only through whole uses; a field use keeps just that place live, so
+/// each reference leaf ends at its own last use (D077).
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(crate) struct Live {
+    locals: BTreeSet<usize>,
+    places: BTreeSet<(usize, Vec<usize>)>,
+}
+
+impl Live {
+    fn insert(&mut self, local: usize) {
+        self.locals.insert(local);
+    }
+    fn remove(&mut self, local: usize) {
+        self.locals.remove(&local);
+        self.places.retain(|(holder, _)| *holder != local);
+    }
+    fn extend(&mut self, other: &Self) {
+        self.locals.extend(&other.locals);
+        self.places.extend(other.places.iter().cloned());
+    }
+    /// Whether any part of `local` is used later.
+    pub fn contains(&self, local: usize) -> bool {
+        self.locals.contains(&local) || self.places.iter().any(|(holder, _)| *holder == local)
+    }
+    /// Every live place; an empty path is the whole local.
+    pub fn places(&self) -> impl Iterator<Item = (usize, &[usize])> {
+        let whole = self.locals.iter().map(|local| (*local, &[][..]));
+        whole.chain(self.places.iter().map(|(local, path)| (*local, &path[..])))
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Liveness {
+    /// Record locals holding references.
+    holders: BTreeSet<usize>,
     pub before_expr: BTreeMap<usize, Live>,
     pub after_expr: BTreeMap<usize, Live>,
     pub before_stmt: BTreeMap<usize, Live>,
@@ -19,8 +52,16 @@ pub(crate) fn key<T>(node: &T) -> usize {
 impl Liveness {
     pub fn analyze(body: &Block) -> Self {
         let mut result = Self::default();
-        result.block(body, Live::new());
+        holders(body, &mut result.holders);
+        result.block(body, Live::default());
         result
+    }
+    fn place(&self, live: &mut Live, local: usize, path: &[usize]) {
+        if path.is_empty() || !self.holders.contains(&local) {
+            live.insert(local);
+        } else {
+            live.places.insert((local, path.to_vec()));
+        }
     }
     fn expr(&mut self, expr: &Expr, after: Live) -> Live {
         self.after_expr.insert(key(expr), after.clone());
@@ -34,11 +75,11 @@ impl Liveness {
                 let next = self.expr(value, before);
                 before = self.expr(target, next);
             }
-            ExprKind::Read { local, .. }
-            | ExprKind::ReadPlace { local, .. }
-            | ExprKind::ReadRef { local, .. }
-            | ExprKind::BorrowPlace { local, .. } => {
+            ExprKind::Read { local, .. } | ExprKind::ReadRef { local, .. } => {
                 before.insert(*local);
+            }
+            ExprKind::ReadPlace { local, path, .. } | ExprKind::BorrowPlace { local, path, .. } => {
+                self.place(&mut before, *local, path);
             }
             ExprKind::Call { args, .. }
             | ExprKind::CallName { args, .. }
@@ -61,7 +102,7 @@ impl Liveness {
                         | (crate::scalar::BinaryOp::Or, Some(true))
                 );
                 if !skipped {
-                    before.extend(right_before);
+                    before.extend(&right_before);
                 }
                 before = self.expr(left, before);
             }
@@ -100,13 +141,15 @@ impl Liveness {
         let mut before = after.clone();
         match &stmt.kind {
             StmtKind::Let { local, value, .. } | StmtKind::Assign { local, value } => {
-                before.remove(local);
+                before.remove(*local);
                 before = self.expr(value, before);
             }
             StmtKind::Eval(value) => before = self.expr(value, before),
-            StmtKind::Return(value) => before = self.expr(value, Live::new()),
-            StmtKind::Store { local, value, .. } => {
-                before.insert(*local);
+            StmtKind::Return(value) => before = self.expr(value, Live::default()),
+            StmtKind::Store {
+                local, path, value, ..
+            } => {
+                self.place(&mut before, *local, path);
                 before = self.expr(value, before);
             }
             StmtKind::If {
@@ -119,14 +162,18 @@ impl Liveness {
                 before = match known_bool(condition) {
                     Some(true) => then_before,
                     Some(false) => else_before,
-                    None => then_before.union(&else_before).copied().collect(),
+                    None => {
+                        let mut either = then_before;
+                        either.extend(&else_before);
+                        either
+                    }
                 };
                 before = self.expr(condition, before);
             }
             StmtKind::While { condition, body } => {
                 let truth = known_bool(condition);
                 let exit = if truth == Some(true) {
-                    Live::new()
+                    Live::default()
                 } else {
                     after
                 };
@@ -142,7 +189,7 @@ impl Liveness {
                     let body_before = self.block(body, header.clone());
                     let mut next = exit.clone();
                     if truth != Some(false) {
-                        next.extend(body_before);
+                        next.extend(&body_before);
                     }
                     next = self.expr(condition, next);
                     if next == header {
@@ -163,7 +210,7 @@ impl Liveness {
                 loop {
                     let mut next = self.block(&arm.body, header.clone());
                     if let Some(local) = arm.pattern.local() {
-                        next.remove(&local);
+                        next.remove(local);
                     }
                     next.extend(&after);
                     next = self.expr(value, next);
@@ -177,16 +224,16 @@ impl Liveness {
             StmtKind::Block(body) => before = self.block(body, after),
             // Undefined until an arm stores the result.
             StmtKind::Declare { local, .. } => {
-                before.remove(local);
+                before.remove(*local);
             }
             StmtKind::Match { value, arms, .. } => {
-                before.clear();
+                before = Live::default();
                 for arm in arms {
                     let mut entry = self.block(&arm.body, after.clone());
                     if let Some(local) = arm.pattern.local() {
-                        entry.remove(&local);
+                        entry.remove(local);
                     }
-                    before.extend(entry);
+                    before.extend(&entry);
                 }
                 before = self.expr(value, before);
             }
@@ -196,5 +243,35 @@ impl Liveness {
         }
         self.before_stmt.insert(key(stmt), before.clone());
         before
+    }
+}
+
+/// Locals bound to a record that holds references.
+fn holders(body: &Block, out: &mut BTreeSet<usize>) {
+    for stmt in body {
+        match &stmt.kind {
+            StmtKind::Let { local, value, .. } => {
+                if matches!(&value.checked_ty, Some(ty @ Ty::Record(_)) if ty.contains_reference())
+                {
+                    out.insert(*local);
+                }
+            }
+            StmtKind::If {
+                then_body,
+                else_body,
+                ..
+            } => {
+                holders(then_body, out);
+                holders(else_body, out);
+            }
+            StmtKind::While { body, .. } | StmtKind::Block(body) => holders(body, out),
+            StmtKind::WhileLet { arm, .. } => holders(&arm.body, out),
+            StmtKind::Match { arms, .. } => {
+                for arm in arms {
+                    holders(&arm.body, out);
+                }
+            }
+            _ => {}
+        }
     }
 }
