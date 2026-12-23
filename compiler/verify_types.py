@@ -24,7 +24,7 @@ ZERO_RANGE = {"start": 0, "count": 0}
 ZERO = {
     "types": {"kind": 0, "declaration": 0, "fields": ZERO_RANGE, "projections": ZERO_RANGE,
               "size": 0, "alignment": 0, "copyable": False},
-    "declarations": {"kind": 0, "name": ZERO_TOKEN, "fields": ZERO_RANGE, "copy": {"None": True}},
+    "declarations": {"kind": 0, "name": ZERO_TOKEN, "fields": ZERO_RANGE, "copy": {"None": True}, "type_parameters": ZERO_RANGE},
     "fields": {"name": ZERO_TOKEN, "type_id": 0, "offset": {"None": True}, "embedded": False, "visibility": 0},
     "projections": {"name": ZERO_TOKEN, "path": ZERO_RANGE}, "paths": 0}
 TABLES = {"types": ("t", "types::Type", "type_info", "type_count"),
@@ -36,7 +36,7 @@ TABLES = {"types": ("t", "types::Type", "type_info", "type_count"),
 
 def driver(bits):
     zeros = {"types": "types::Type{kind:0,declaration:0,fields:parser::Range{start:0,count:0},projections:parser::Range{start:0,count:0},size:0,alignment:0,copyable:false}",
-             "declarations": "parser::Aggregate{kind:0,name:lex::Token{kind:0,start:0,end:0},fields:parser::Range{start:0,count:0},copy:None}",
+             "declarations": "parser::Aggregate{kind:0,name:lex::Token{kind:0,start:0,end:0},fields:parser::Range{start:0,count:0},copy:None,type_parameters:parser::Range{start:0,count:0}}",
              "fields": "types::Field{name:lex::Token{kind:0,start:0,end:0},type_id:0,offset:None,embedded:false,visibility:0}",
              "projections": "types::Projection{name:lex::Token{kind:0,start:0,end:0},path:parser::Range{start:0,count:0}}", "paths": "0"}
     fields, values, helpers, limits = [], [], [], []
@@ -133,6 +133,7 @@ def validate(data, source, expected):
     require(data["declarations"] == len(expected["types"]), "wrong declaration count")
     for i, decl in enumerate(tables["declarations"]):
         require(set(decl) == set(ZERO["declarations"]), "wrong declaration row")
+        require(protocol.exact(decl["type_parameters"], ZERO_RANGE), "unexpected aggregate type parameters")
         number(decl["kind"])
         name = token(decl["name"])
         require(name == expected["types"][i]["name"] and name not in ids, "wrong declaration name/order")
