@@ -67,13 +67,18 @@ class Checker {
     loans: Vec<Loan>, steps: Vec<usize>,
     parent: Vec<usize>, owner: Vec<usize>, first: Vec<usize>, roots: Vec<usize>,
     function: usize, fault: Fault,
+    // The reported conflict is the first in evaluation order. A position gives
+    // that order except for a store, which commits after its right side:
+    // `after` is that later order while a store is checked, 0 otherwise.
+    fault_order: usize, after: usize,
     // A4c-R4b: the current function's public return source, if any.
     returns: bool, source: usize, source_steps: Vec<usize>,
     // A4c-R4c: the result is a record whose leaves have clauses.
     record: bool
 }
 fn record(c: &mut Checker, code: u8, at: usize) {
-    if c.fault.code == 0 || at < c.fault.at { c.fault = Fault { code: code, at: at }; }
+    let mut order = at; if c.after != 0 { order = c.after; }
+    if c.fault.code == 0 || order < c.fault_order { c.fault = Fault { code: code, at: at }; c.fault_order = order; }
 }
 // The slots of local l, as a mask (0 when it holds no reference).
 fn local_mask(c: &Checker, l: usize) -> usize {
@@ -296,6 +301,21 @@ fn uses(c: &Checker, p: &paths::Paths, i: usize, needed: usize) -> usize {
 }
 fn statement_write(c: &mut Checker, p: &paths::Paths, id: usize, s: parser::Statement, needed: usize) {
     if vec_len(&c.loans) == 0 { return; }
+    // Just past the last node of the right side, before the next statement.
+    match s.item {
+        Some(e) => {
+            let mut i = vec_get_copy(&c.first, e);
+            while i <= e {
+                let start = paths::body_node(p, i).start;
+                if vec_get_copy(&c.owner, i) == e && start >= c.after { c.after = start + 1; }
+                i = i + 1;
+            }
+        }, None => {},
+    };
+    store(&mut *c, p, id, s, needed);
+    c.after = 0;
+}
+fn store(c: &mut Checker, p: &paths::Paths, id: usize, s: parser::Statement, needed: usize) {
     if s.kind == 6 {
         let mut t = 0usize;
         while t < paths::target_count(p) {
@@ -546,7 +566,7 @@ fn join(c: &mut Checker, from: usize, to: usize) {
 
 pub fn check_loans(p: &paths::Paths, truths: &Vec<u8>, live: &Vec<bool>, skipped: &Vec<bool>, sites: &Vec<Site>) -> Fault {
     let mut c = Checker { slots: vec_new(), slot_of: vec_new(), slot_field: vec_new(), creation: vec_new(), loans: vec_new(), steps: vec_new(),
-        parent: vec_new(), owner: vec_new(), first: vec_new(), roots: vec_new(), function: 0, fault: Fault { code: 0, at: 0 },
+        parent: vec_new(), owner: vec_new(), first: vec_new(), roots: vec_new(), function: 0, fault: Fault { code: 0, at: 0 }, fault_order: 0, after: 0,
         returns: false, source: 0, source_steps: vec_new(), record: false };
     let mut i = 0usize;
     while i < paths::local_count(p) { if !push(&mut c.slot_of, 32) { return Fault { code: 7, at: 0 }; } i = i + 1; }
