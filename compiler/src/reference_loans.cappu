@@ -644,9 +644,22 @@ fn walk(c: &mut Checker, p: &paths::Paths, body: usize, truths: &Vec<u8>, live: 
                     statement_write(c, p, id, s, needed);
                     match s.item { Some(e) => { target = e; push_expr = true; }, None => {}, };
                 } else if s.kind == 9 {
-                    statement_write(c, p, id, s, needed);
-                    // The value is evaluated last here, so it is scanned first.
-                    t.phase = 20;
+                    // A store commits after its RHS. Its target is a bound
+                    // place (name, dereference and projections only), not
+                    // a read of the old value before evaluating the RHS.
+                    match s.then_block {
+                        Some(place) => {
+                            if vec_get_copy(live, place) {
+                                statement_write(c, p, id, s, needed);
+                                // The descriptor used for the pending write
+                                // keeps its loan and ancestors live in the RHS.
+                                // An owned root contributes no holder.
+                                let root = vec_get_copy(&c.roots, place);
+                                needed = join_bits(needed, read_slot(&*c, p, root));
+                            }
+                        },
+                        None => { record(c, 9, s.byte_offset); return false; },
+                    };
                     match s.item { Some(e) => { target = e; push_expr = true; }, None => {}, };
                 } else if s.kind == 7 {
                     t.before = needed; t.after = 0; t.head = 0; t.phase = 2;
@@ -662,9 +675,6 @@ fn walk(c: &mut Checker, p: &paths::Paths, body: usize, truths: &Vec<u8>, live: 
                         match s.then_block { Some(b) => { target = b; push_block = true; }, None => { t.phase = 12; }, };
                     }
                 }
-            } else if t.phase == 20 {
-                t.phase = 99;
-                match s.then_block { Some(e) => { target = e; push_expr = true; }, None => {}, };
             } else if t.phase == 1 {
                 t.after = needed; t.head = 1; t.phase = 2;
             } else if t.phase == 2 {

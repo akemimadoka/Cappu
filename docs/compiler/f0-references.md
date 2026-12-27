@@ -283,11 +283,12 @@ A4c-R4a 开放函数体内的局部借用：`let r = &x` / `&mut x`、经引用�
 
 - 每个函数为引用类型局部分配槽位，借用初始化创建贷款（所指位置、独占性、持有者组）；经持有者再借用或复制 / 注解重借用时加入来源的组，注解重借用另以自身为持有者创建贷款。
 - 逆向存活按语句、表达式求值顺序、已知条件剪枝、`return` 截断和循环回边不动点计算。引用实参的持有者保持存活至调用返回。直接引用结果经多层调用转发时，按各层摘要选择实际来源。按值读出的标量只在读取时使用原引用。
+- 按位置赋值时，写入发生在右侧求值后。`*m = rhs` 的目标引用及其来源必须在右侧保持存活，`*m = *m + 1` 允许经同一持有者访问。`q.y = *m` 不会在右侧之前读取 `q.y`。若 `m` 独占借用 `q.y` 并在右侧最后一次使用，写入时借用已结束；后续还要使用 `m` 则拒绝写入。
 - 直接传递或移动引用名称时也要检查所指位置。以 `let q = &*a` 为例，若后续还需 `q`，传 `a` 给独占形参或移走 `a` 均冲突，传给共享形参则允许。若 `q` 是独占子借用，共享读取父引用也冲突。带注解的局部按目标类型判断共享弱化，显式 `&mut` 保留独占检查。
 - 存活贷款与访问重叠且任一方独占时报 6/11（E3006），位置为整条访问路径的起点；经贷款持有者自身的访问不冲突。经引用形参或解引用的访问使用所指位置参与比较。
 - 每个函数至多 32 个引用局部或贷款，超出报 6/10。
 
-[locals.json](../../compiler/fixtures/references/locals.json)（LR-01–LR-101）收录 Stage 0 `local_references` 测试中的完整程序及补充用例。接受用例由 F0 生成 C，以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 拒绝的代码与位置均与 Stage 0 一致。由 [verify_local_references.py](../../compiler/verify_local_references.py) 在资源流程门槛中执行。
+[locals.json](../../compiler/fixtures/references/locals.json)（LR-01–LR-114）收录 Stage 0 `local_references` 测试中的完整程序及补充用例。接受用例由 F0 生成 C，以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 拒绝的代码与位置均与 Stage 0 一致。由 [verify_local_references.py](../../compiler/verify_local_references.py) 在资源流程门槛中执行。
 
 已知差异：经共享引用局部写入报 5/10 而非 E2007；Stage 0 报 E0002 的输入不在两端一致性承诺内；注解类型不符的位置沿用现有类型检查约定，指向注解。
 
@@ -302,7 +303,7 @@ A4c-R4b 接通 `ensures borrows { return <- p.path; }` 的直接引用结果（�
 - 调用者：结果的视图为声明实参的视图加摘要路径，不读取被调函数体。由调用初始化的引用局部以结果的共享 / 独占模式持有实际源实参借用直至其最后使用，并保持经引用局部重借用时的持有者存活；作为临时值的结果在外层调用期间保持借用。计划以位置种类 6（返回描述符临时值的所指）对其解引用。
 - 调用期检查另修正：移动非 Copy 局部或按值形参时，与以该变量为根的活动实参借用冲突（`observe(&t, release(t))` 报 6/11）。
 
-[returns.json](../../compiler/fixtures/references/returns.json)（RR-01–RR-44）收录 Stage 0 `returned_references` 测试中的完整程序及补充用例，由 [verify_reference_returns.py](../../compiler/verify_reference_returns.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3005 / E3010 的代码与位置均与 Stage 0 一致，E2010 核对代码。
+[returns.json](../../compiler/fixtures/references/returns.json)（RR-01–RR-56）收录 Stage 0 `returned_references` 测试中的完整程序及补充用例，由 [verify_reference_returns.py](../../compiler/verify_reference_returns.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3005 / E3010 的代码与位置均与 Stage 0 一致，E2010 核对代码。
 
 已知限制：经能力子集视图借用（`&Ticket +Live` 借用 `Ticket +Live +Ready`）仍报 5/10；重借用返回临时值（`&*f(&x)`）报 5/10（Stage 0 E0002）；`Option<&T>` 及外部引用返回不支持；F0 本机代码不含 Stage 0 的返回地址守卫。
 

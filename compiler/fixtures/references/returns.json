@@ -959,6 +959,236 @@
      "choices_used": 0
     }
    }
+  },
+  {
+   "id": "RR-45",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    let m=yb(&mut p); *m=p.z;return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 5,
+     "column": 26
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 5,
+     "column": 26
+    }
+   }
+  },
+  {
+   "id": "RR-46",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    let m=yb(&mut p); *m=p.y;return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 5,
+     "column": 26
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 5,
+     "column": 26
+    }
+   }
+  },
+  {
+   "id": "RR-47",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn read(q:&i32)->i32 { return *q; }\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    let m=yb(&mut p); *m=read(&p.x);return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 31
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 31
+    }
+   }
+  },
+  {
+   "id": "RR-48",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn put(q:&mut i32,x:i32)->i32 { *q=x; return x; }\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    let m=yb(&mut p); *m=put(&mut p.x,7);return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 30
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 30
+    }
+   }
+  },
+  {
+   "id": "RR-49",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    let x=p.z;let m=yb(&mut p); *m=x;return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RR-50",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    let m=yb(&mut p); *m=*m+1;return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RR-51",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=yb(&mut q); q.z=*m; return q.z;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 5,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RR-52",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn fwd(q:&mut i32)->&mut i32 ensures borrows { return <- q; } { return q; }\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    let m=yb(&mut p); let f=fwd(m); *f=p.z;return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 40
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 40
+    }
+   }
+  },
+  {
+   "id": "RR-53",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3}; let mut q=P{x:4,y:5,z:6};\n    let m=yb(&mut p); *m=q.y;return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 5,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RR-54",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn op(p:&mut P)->i32 { let m=yb(p); *m=p.z;return p.y; }\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    return op(&mut p);\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 40
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 40
+    }
+   }
+  },
+  {
+   "id": "RR-55",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    let m=yb(&mut p); let mut i=0; while i<2{ *m=p.z; i=i+1; } return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 5,
+     "column": 50
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 5,
+     "column": 50
+    }
+   }
+  },
+  {
+   "id": "RR-56",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn yb(p:&mut P)->&mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    let m=yb(&mut p); if false { *m=p.y; } return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 2,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
   }
  ]
 }
