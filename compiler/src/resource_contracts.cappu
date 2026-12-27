@@ -359,6 +359,7 @@ fn index_routes(b:&mut Builder) -> bool {
     return true;
 }
 fn build(p: &model::Types) -> result::Result<Data,Failure> {
+    if model::has_data_instances(p) { return result::err(Failure { code:10,at:0 }); }
     let mut b=Builder { data:Data { functions:vec_new(),leaves:vec_new(),paths:vec_new(),consumed:vec_new(),routes:vec_new(),input_cases:vec_new(),leaf_routes:vec_new(),route_ids:vec_new(),fresh_outputs:vec_new() },
         work:vec_new(),chains:vec_new(),claims:vec_new(),error:Failure { code:0,at:0 } };
     let mut f=0usize;

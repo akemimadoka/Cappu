@@ -1639,10 +1639,33 @@ fn check_mode(model: bind::Types, bits: u8, references: bool) -> result::Result<
     return check_with(model, bits, references, false);
 }
 fn check_with(model: bind::Types, bits: u8, references: bool, instances: bool) -> result::Result<BodyTypes, Diagnostic> {
+    if bind::has_data_instances(&model) {
+        return result::err(Diagnostic { phase: 5, code: 10, position: bind::position(&model, 0) });
+    }
+    return solve_body(model, bits, references, instances);
+}
+fn solve_body(model: bind::Types, bits: u8, references: bool, instances: bool) -> result::Result<BodyTypes, Diagnostic> {
     match check_data(&model, bits, references, instances) {
         Err(e) => { return result::err(Diagnostic { phase: 5, code: e.code, position: bind::position(&model, e.at) }); },
         Ok(data) => { return result::ok(BodyTypes { model: model, data: data, bits: bits }); },
     };
+}
+// G5 exposes solved types for inspection. Storage and execution still
+// require an owned BodyTypes, which cannot be extracted from this view.
+pub class DataBodies { priv body: BodyTypes }
+pub fn analyze_data_instances(source: text::Source, bits: u8) -> result::Result<DataBodies, Diagnostic> {
+    match bind::analyze_data_instances(source) {
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(model) => {
+            match solve_body(model, bits, false, false) {
+                Err(e) => { return result::err(e); },
+                Ok(body) => { return result::ok(DataBodies { body: body }); },
+            };
+        },
+    };
+}
+pub fn data_view(p: &DataBodies) -> &BodyTypes ensures borrows { return <- p.body; } {
+    return &p.body;
 }
 pub fn check(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> { return check_mode(model, bits, false); }
 // Ordinary types only; no reference storage or borrow permission witness.

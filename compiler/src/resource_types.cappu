@@ -781,6 +781,7 @@ pub fn ownership_capability(p: &Signatures, i: usize) -> parser::Capability { re
 pub fn instance_count(p: &Signatures) -> usize { return instances::table_count(&p.data.table); }
 pub fn instance_type(p: &Signatures, i: usize) -> instances::Type { return instances::table_type(&p.data.table, i); }
 pub fn instance_argument(p: &Signatures, i: usize) -> usize { return instances::table_argument(&p.data.table, i); }
+pub fn instance_field_count(p: &Signatures) -> usize { return instances::table_field_count(&p.data.table); }
 pub fn instance_field(p: &Signatures, i: usize) -> instances::Field { return instances::table_field(&p.data.table, i); }
 pub fn instance_use(p: &Signatures, i: usize) -> usize { return vec_get_copy(&p.data.use_types, i); }
 pub fn instance_declaration(p: &Signatures, i: usize) -> Option<usize> {

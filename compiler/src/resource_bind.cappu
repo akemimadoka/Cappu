@@ -572,6 +572,7 @@ pub fn analyze_instances(source: text::Source) -> result::Result<Bound, Diagnost
 }
 pub fn instance_count(p: &Bound) -> usize { return resource::instance_count(&p.signatures); }
 pub fn instance_type(p: &Bound, i: usize) -> instances::Type { return resource::instance_type(&p.signatures, i); }
+pub fn instance_field_count(p: &Bound) -> usize { return resource::instance_field_count(&p.signatures); }
 pub fn instance_field(p: &Bound, i: usize) -> instances::Field { return resource::instance_field(&p.signatures, i); }
 pub fn instance_argument(p: &Bound, i: usize) -> usize { return resource::instance_argument(&p.signatures, i); }
 pub fn instance_use(p: &Bound, i: usize) -> usize { return resource::instance_use(&p.signatures, i); }

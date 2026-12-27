@@ -203,6 +203,10 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='resource-mo
     # Reused model suites share a recorder; their nested checks need distinct roots.
     reference_directory = 'reference-model' if directory == 'resource-model' else directory + '-references'
     verify_reference_model.accept(recorder, compiler, cc, result['reference_model'], directory=reference_directory)
+    if directory == 'resource-model':
+        from compiler import verify_instance_storage
+        result['instance_storage'] = {}
+        verify_instance_storage.accept(recorder, compiler, cc, result['instance_storage'])
     result.update(status='passed', complete_type_identities=True)
 
 
