@@ -358,8 +358,8 @@ fn index_routes(b:&mut Builder) -> bool {
     }
     return true;
 }
-fn build(p: &model::Types) -> result::Result<Data,Failure> {
-    if model::has_data_instances(p) { return result::err(Failure { code:10,at:0 }); }
+fn build(p: &model::Types, applied: bool) -> result::Result<Data,Failure> {
+    if model::has_data_instances(p) != applied { return result::err(Failure { code:10,at:0 }); }
     let mut b=Builder { data:Data { functions:vec_new(),leaves:vec_new(),paths:vec_new(),consumed:vec_new(),routes:vec_new(),input_cases:vec_new(),leaf_routes:vec_new(),route_ids:vec_new(),fresh_outputs:vec_new() },
         work:vec_new(),chains:vec_new(),claims:vec_new(),error:Failure { code:0,at:0 } };
     let mut f=0usize;
@@ -433,9 +433,23 @@ fn build(p: &model::Types) -> result::Result<Data,Failure> {
     return result::ok(b.data);
 }
 pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic> {
-    match build(&p) {
+    return resolve_value(p, bits, false);
+}
+pub fn has_data_instances(p: &Contracts) -> bool { return storage::has_data_instances(&p.prepared); }
+pub fn analyze_data_instances(source: text::Source, bits: u8) -> result::Result<Contracts,Diagnostic> {
+    match model::analyze_data_instances(source) {
+        Err(e) => { return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position }); },
+        Ok(p) => { return resolve_value(p, bits, true); },
+    };
+}
+fn value_body(p: model::Types, bits: u8, applied: bool) -> result::Result<typed::BodyTypes,typed::Diagnostic> {
+    if applied { return typed::check_data_model(p, bits); }
+    return typed::check(p, bits);
+}
+fn resolve_value(p: model::Types, bits: u8, applied: bool) -> result::Result<Contracts,Diagnostic> {
+    match build(&p, applied) {
         Err(e)=>{return result::err(Diagnostic { phase:7,code:e.code,position:model::position(&p,e.at) });},
-        Ok(data)=>{match typed::check(p,bits) {
+        Ok(data)=>{match value_body(p,bits,applied) {
             Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
             Ok(body)=>{match storage::prepare(body) {
                 Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
@@ -447,7 +461,7 @@ pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic
 // Reference programs: signature contracts, reference body types, then the
 // sealed access check, then storage. Access diagnostics precede storage.
 pub fn resolve_references(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic> {
-    match build(&p) {
+    match build(&p, false) {
         Err(e)=>{return result::err(Diagnostic { phase:7,code:e.code,position:model::position(&p,e.at) });},
         Ok(data)=>{match typed::check_reference_types(p,bits) {
             Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},

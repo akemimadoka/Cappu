@@ -293,12 +293,28 @@ F0 此入口只完成名称绑定，保留 `f0_compilation_verified=false`。
 `Mark<i32>` 和 `Mark<bool>` 仍是不同的名义类。函数签名、局部注解、构造器和初始化值使用同一张实例到存储类型的映射。
 
 `resource_typed::analyze_data_instances` 检查按值函数体。`data_view` 只借出定型结果，不能将它交给需要按值接收
-`BodyTypes` 的存储准备阶段。普通定型和契约入口也拒绝实例模型。引用、切片、泛型类的标签关系与析构、
-实例上的所有权和能力流、泛型调用展开和代码生成仍待接入。
+`BodyTypes` 的存储准备阶段。普通定型和契约入口也拒绝实例模型。专用契约入口可由同一模型取得按值函数体，
+继续进行下述检查。引用、切片、泛型类的标签关系与析构、泛型调用展开和代码生成仍待接入。
 
 [IS-01–IS-30](../../compiler/verify_instance_storage.py) 随资源模型专项核对 Stage 0 判定，以及 VM 和独立本机查询的类型、
 字段映射和首诊。IB-05 和 IB-13 在这里分别因返回类型与字段值不匹配被拒绝。IS-22 保留 Stage 0 接受、
 本入口因引用参数而拒绝的范围边界。
+
+### G5 按值实例的所有权与能力流
+
+`resource_contracts::analyze_data_instances` 在字段代入之后解析签名契约。路径的每一步都指向该实例的真实字段。
+例如 `Cell<H +Live>` 的义务在 `v` 上，`Cell<Cell<H +Live>>` 对应 `v.v`。
+只有 `i32` 字段的 `Mark<H +Live>` 不因类型实参而携带票据。
+两个同类型的线性字段需要明确的归还路径，交换时必须分别交还承诺的原始身份。
+
+`resource_flow::analyze_data_instances` 先准备在途值，再运行已有的逐路径初始化、移动与能力流检查。
+`DataChecked` 只借出移动检查结果，并允许逐项查询槽位和来源。普通 `check` 与 `check_inflight`
+对实例契约报阶段 9、错误 10，不能经此取得用于发射的 `Checked`。该入口不展开具体调用点的泛型函数，
+不支持引用参数或未受标签保护的线性 union 输入，尚未接入运行时。
+
+[IF-01–IF-38](../../compiler/verify_instance_flow.py) 随资源流专项核对 Stage 0、VM 和独立本机检查器。
+IF-24 在 Stage 0 合法，F0 因引用范围拒绝。IF-32 在 Stage 0 报分支归属不一致，F0 在函数出口报未核销。
+IF-34 与 IF-13 源码相同，刻意不给 F0 宿主授权，两者结果必须不同。
 
 ## 待 Codex 复审的设计问题
 

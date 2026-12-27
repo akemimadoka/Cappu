@@ -1063,7 +1063,36 @@ fn inflight_roots(p:&input::Contracts,data:&Data) -> bool {
         match place.parent{Some(_)=>{return false;},None=>{},};i=i+1;
     }return true;
 }
+// Data instances use the same contract, move and identity checks, but an
+// execution owner must not escape before lowering supports these types.
+pub class DataChecked { priv checked: Checked }
+pub fn data_moves(p: &DataChecked) -> &moves::Moves ensures borrows { return <- p.checked.moved; } {
+    return &p.checked.moved;
+}
+pub fn data_origin_count(p: &DataChecked) -> usize { return origin_count(&p.checked); }
+pub fn data_origin(p: &DataChecked, i: usize) -> Origin { return origin(&p.checked, i); }
+pub fn data_slot_count(p: &DataChecked) -> usize { return slot_count(&p.checked); }
+pub fn data_slot(p: &DataChecked, i: usize) -> Slot { return slot(&p.checked, i); }
+pub fn data_path_at(p: &DataChecked, i: usize) -> usize { return path_at(&p.checked, i); }
+pub fn analyze_data_instances(source: text::Source, bits: u8, grants: &Vec<Grant>) -> result::Result<DataChecked,Diagnostic> {
+    match input::analyze_data_instances(source, bits) {
+        Err(e) => { return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position }); },
+        Ok(contracts) => { match input::with_inflight(contracts) {
+            Err(e) => { return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position }); },
+            Ok(p) => { match check_body(p, grants) {
+                Err(e) => { return result::err(e); },
+                Ok(checked) => { return result::ok(DataChecked { checked:checked }); },
+            }; },
+        }; },
+    };
+}
 pub fn check(source:input::Contracts,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
+    if input::has_data_instances(&source) {
+        return result::err(Diagnostic { phase:9,code:10,position:input::position(&source,0) });
+    }
+    return check_body(source, grants);
+}
+fn check_body(source:input::Contracts,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
     let mut p=source;
     // Ordinary-input diagnostics retain their existing capability-first
     // order. Conditional entrances require the successful path witness.

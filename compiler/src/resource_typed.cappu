@@ -1650,14 +1650,22 @@ fn solve_body(model: bind::Types, bits: u8, references: bool, instances: bool) -
         Ok(data) => { return result::ok(BodyTypes { model: model, data: data, bits: bits }); },
     };
 }
-// G5 exposes solved types for inspection. Storage and execution still
-// require an owned BodyTypes, which cannot be extracted from this view.
+// Opt into by-value data instances only for a model built by that factory.
+// Generic function calls from concrete bodies still require expansion.
+pub fn check_data_model(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
+    if !bind::has_data_instances(&model) {
+        return result::err(Diagnostic { phase: 5, code: 10, position: bind::position(&model, 0) });
+    }
+    return solve_body(model, bits, false, false);
+}
+pub fn has_data_instances(p: &BodyTypes) -> bool { return bind::has_data_instances(&p.model); }
+// The observation entry only lends this body to its caller.
 pub class DataBodies { priv body: BodyTypes }
 pub fn analyze_data_instances(source: text::Source, bits: u8) -> result::Result<DataBodies, Diagnostic> {
     match bind::analyze_data_instances(source) {
         Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(model) => {
-            match solve_body(model, bits, false, false) {
+            match check_data_model(model, bits) {
                 Err(e) => { return result::err(e); },
                 Ok(body) => { return result::ok(DataBodies { body: body }); },
             };
