@@ -9,7 +9,7 @@ from compiler.verify_lexer import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/returns.json'
-VM = ('RR-01', 'RR-30')
+VM = ('RR-01', 'RR-30', 'RR-45', 'RR-49', 'RR-51', 'RR-54')
 # Checker diagnostics F0 reproduces at Stage 0's exact position. Signature
 # summary errors (E2010) match by code: Stage 0 reports them at the function.
 EXACT = {'E3006': 11, 'E3001': 13, 'E3005': 14, 'E3010': 15}

@@ -1938,6 +1938,252 @@
      "choices_used": 0
     }
    }
+  },
+  {
+   "id": "LR-102",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    let m=&mut p.y; *m=p.y;return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 4,
+     "column": 24
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 4,
+     "column": 24
+    }
+   }
+  },
+  {
+   "id": "LR-103",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn main()->i32 {\n    let mut p=P{x:1,y:2,z:3};\n    let m=&mut p.y; *m=p.x;return p.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-104",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=&mut q.y; q.y=*m;return q.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 5,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-105",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=&mut q.y; q.y=*m;return *m;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 4,
+     "column": 21
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 4,
+     "column": 21
+    }
+   }
+  },
+  {
+   "id": "LR-106",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn read(q:&i32)->i32 { return *q; }\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=&mut q.y; q.y=read(m);return q.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 5,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-107",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=&mut q.y; q.y=q.y+*m;return q.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 4,
+     "column": 25
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 4,
+     "column": 25
+    }
+   }
+  },
+  {
+   "id": "LR-108",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=&mut q.y; q.y=*m+q.y;return q.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 10,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-109",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=&mut q.y; q.y=1; return *m;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 4,
+     "column": 21
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 4,
+     "column": 21
+    }
+   }
+  },
+  {
+   "id": "LR-110",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=&mut q.y; let mut i=0; while i<2{q.y=*m; i=i+1;}return q.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 4,
+     "column": 44
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 4,
+     "column": 44
+    }
+   }
+  },
+  {
+   "id": "LR-111",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn read(q:&i32)->i32 { return *q; }\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=&mut q.y; if q.x==1 {q.y=*m;}else{q.y=read(m);} return q.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 5,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-112",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=&mut q.y; q.y=*m+*m;return q.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 10,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-113",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=&mut q.y; let t=&*m; *m=*t;return q.y;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 5,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-114",
+   "source": "type P = { x:i32, y:i32, z:i32 };\nfn main()->i32 {\n    let mut q=P{x:4,y:5,z:6};\n    let m=&mut q.y; let t=&*m; *m=*t;return *t;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 4,
+     "column": 32
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 4,
+     "column": 32
+    }
+   }
   }
  ]
 }
