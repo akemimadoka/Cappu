@@ -1634,6 +1634,15 @@ def accept(recorder, binary, cc):
          "    *a = 6;\n"
          "    return loc.x + loc.y;\n"
          "}\n"),
+        ("slice3c-if-both-consume-ok", "linear-cap-v1",
+         "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\n"
+         "pub fn useit(t: Ticket ~Live, b: bool) { if b { unsafe { burn(t); } } else { unsafe { burn(t); } } }\n"),
+        ("slice3c-forward-linear-call-ok", "none-v1",
+         "pub linear concept Live {}\npub class Ticket {}\n"
+         "pub fn relay(t: Ticket +Live) -> Ticket +Live { return keep(t); }\n"
+         "pub fn relay_priv(t: Ticket +Live) -> Ticket +Live { return keep_priv(t); }\n"
+         "pub fn keep(t: Ticket +Live) -> Ticket +Live { return t; }\n"
+         "fn keep_priv(t: Ticket +Live) -> Ticket +Live { return t; }\n"),
     )
     s3c_emitted = {}
     for label, trust_b, src_t in slice3c_probes:
@@ -1690,6 +1699,12 @@ def accept(recorder, binary, cc):
         ("slice3c-wrong-ensures-own", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live, n: i32 };\npub fn bad(p: &mut Pair, t: Ticket +Live) -> Ticket +Live ensures ownership { return <- p.t; p.t <- t; } { return t; }\n", "semantic_mismatch", "E1012"),
         ("slice3c-tilde-on-field", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub type Bad = { t: Ticket ~Live };\n", "semantic_mismatch", "E1012"),
         ("slice3c-dtor-on-copy-class", "none-v1", "pub class Bad { priv n: i32, pub copy, drop(&mut self) { self.n = 0; } }\n", "semantic_mismatch", "E1012"),
+        # PR #354 Lane A review regressions (#355 single-branch consume, ambiguous same-type return leaves, direct linear recursion)
+        ("slice3c-if-then-only-consume", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub fn useit(t: Ticket ~Live, b: bool) { if b { unsafe { burn(t); } } }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-if-else-only-consume", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub fn useit(t: Ticket ~Live, b: bool) { if b { } else { unsafe { burn(t); } } }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-if-then-explicit-empty-else", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub fn useit(t: Ticket ~Live, b: bool) { if b { unsafe { burn(t); } } else { } }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-ambiguous-same-type-ret", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { a: Ticket +Live, b: Ticket +Live };\npub fn same(p: Pair) -> Pair { return p; }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-direct-linear-recursion", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub fn keep(t: Ticket +Live) -> Ticket +Live { return keep(t); }\n", "unsupported_feature", "E0002"),
     )
     for label, trust_b, src_t, category, code in slice3c_emit_neg:
         rdir = root / label
