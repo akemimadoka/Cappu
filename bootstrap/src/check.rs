@@ -1193,7 +1193,7 @@ impl Checker<'_> {
     }
     fn expect(
         &self,
-        value: ValueInfo,
+        mut value: ValueInfo,
         expected: Option<&Ty>,
         span: Span,
     ) -> Result<ValueInfo, Diagnostic> {
@@ -1219,6 +1219,12 @@ impl Checker<'_> {
                     span,
                     format!("expected {wanted}, found {found}"),
                 ));
+            }
+            // A `&mut T` used where `&T` is expected is a shared reference from
+            // here on: it can be copied and no longer grants writes. Its loan
+            // keeps the original exclusive borrow.
+            if let (Ty::MutRef(inner), Ty::SharedRef(_)) = (&value.ty, expected) {
+                value.ty = Ty::SharedRef(inner.clone());
             }
         }
         Ok(value)

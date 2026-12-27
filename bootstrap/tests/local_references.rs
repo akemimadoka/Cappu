@@ -453,3 +453,62 @@ fn local_borrows_are_outside_both_current_coq_source_profiles() {
         Category::Unsupported
     );
 }
+
+const WEAK: &str = "type P = { x: i32 }; type V = { a: &P }; type H = { m: &mut P };
+fn read(p: &P) -> i32 { return p.x; }
+fn id(p: &mut P) -> &mut P ensures borrows { return <- p; } { return p; }
+fn wrap(p: &mut P) -> V ensures borrows { return.a <- p; } { return V { a: id(p) }; }
+";
+
+#[test]
+fn exclusive_values_become_shared_where_a_shared_reference_is_expected() {
+    for body in [
+        "let r: &P = &mut p; let s = r; return read(r) + read(s);",
+        "let r: &P = id(&mut p); let s = r; return read(r) + read(s);",
+        "let h = H { m: &mut p }; let r: &P = h.m; let s = r; return read(r) + read(s);",
+        "let v = V { a: &mut p }; let s = v.a; return read(v.a) + read(s);",
+        "let v = V { a: id(&mut p) }; let s = v.a; return read(v.a) + read(s);",
+        "let h = H { m: &mut p }; let v = V { a: h.m }; let s = v.a; return read(v.a) + read(s);",
+        "let v = wrap(&mut p); let s = v.a; return read(v.a) + read(s);",
+        "let o: Option<&P> = Some(&mut p); match o {
+            Some(q) => { let s = q; return read(q) + read(s); }, None => { return 0; } };",
+    ] {
+        parity(
+            &format!("{WEAK}fn main() -> i32 {{ let mut p = P {{ x: 3 }}; {body} }}"),
+            Config::default(),
+            Value::Integer(6, IntTy::I32),
+        );
+    }
+}
+
+#[test]
+fn weakened_references_grant_no_writes_and_keep_the_exclusive_borrow() {
+    for (body, code) in [
+        ("let r: &P = &mut p; r.x = 4; return read(r);", "E2007"),
+        ("let r: &P = id(&mut p); r.x = 4; return read(r);", "E2007"),
+        (
+            "let r: &P = &mut p; let m: &mut P = r; return m.x;",
+            "E2001",
+        ),
+        (
+            "let v = V { a: &mut p }; let m = id(v.a); return m.x;",
+            "E2001",
+        ),
+        // The place stays exclusively borrowed while the shared view lives.
+        (
+            "let r: &P = &mut p; let k = p.x; return k + read(r);",
+            "E3006",
+        ),
+        ("let r: &P = &mut p; p.x = 4; return read(r);", "E3006"),
+        // The source leaf is still moved into the shared view.
+        (
+            "let h = H { m: &mut p }; let v = V { a: h.m }; return read(h.m) + read(v.a);",
+            "E3001",
+        ),
+    ] {
+        rejects(
+            &format!("{WEAK}fn main() -> i32 {{ let mut p = P {{ x: 3 }}; {body} }}"),
+            code,
+        );
+    }
+}

@@ -412,6 +412,8 @@ enum Task<'a> {
         span: Span,
     },
     Eval(&'a Expr),
+    /// Drop write access from a `&mut T` result checked as `&T`.
+    Weaken,
     Stmt(&'a Stmt),
     Block(&'a Block),
     ScopeEnd(&'a Block),
@@ -2015,6 +2017,19 @@ impl<'a> Vm<'a> {
             match task {
                 Task::Eval(expr) => {
                     self.tick(expr.span)?;
+                    if matches!(expr.checked_ty, Some(Ty::SharedRef(_)))
+                        && !matches!(
+                            expr.kind,
+                            ExprKind::BorrowPlace { mutable: false, .. }
+                                | ExprKind::Read {
+                                    copy: Some(true),
+                                    ..
+                                }
+                                | ExprKind::ReadPlace { copy: true, .. }
+                        )
+                    {
+                        tasks.push(Task::Weaken);
+                    }
                     match &expr.kind {
                         ExprKind::Vector { op, element, args } => {
                             let item = if matches!(
@@ -2236,6 +2251,11 @@ impl<'a> Vm<'a> {
                 Task::Wrap => {
                     let value = values.pop().unwrap();
                     values.push(Value::Some(Box::new(value)));
+                }
+                Task::Weaken => {
+                    if let Some(Value::Reference { mutable, .. }) = values.last_mut() {
+                        *mutable = false;
+                    }
                 }
                 Task::BuildRecord(record, fields) => {
                     if record.is_union {
