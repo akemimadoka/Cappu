@@ -1172,6 +1172,118 @@
      "choices_used": 0
     }
    }
+  },
+  {
+   "id": "GN-54",
+   "source": "type P = { x: i32, y: i32 };\nfn id<T>(p: &T) -> &T ensures borrows { return <- p; } { return p; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; let r = id(&p.x); return *r; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-55",
+   "source": "type P = { x: i32, y: i32 };\nfn id<T>(p: &T) -> &T ensures borrows { return <- p; } { return p; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; return *id(id(&p.x)); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-56",
+   "source": "type P = { x: i32, y: i32 };\nfn mid<T>(p: &mut T) -> &mut T ensures borrows { return <- p; } { return p; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; let r = mid(&mut p.x); *r = 6; return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 6,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-57",
+   "source": "type P = { x: i32, y: i32 };\nfn mid<T>(p: &mut T) -> &mut T ensures borrows { return <- p; } { return p; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; let r = mid(&mut p.x); let k = p.x; *r = 6; return k; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 81
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 81
+    }
+   }
+  },
+  {
+   "id": "GN-58",
+   "source": "type P = { x: i32, y: i32 };\nfn id<T>(p: &T) -> &T ensures borrows { return <- p; } { return p; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; let r = id(id(id(&p.y))); p.x = 7; return *r + p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 11,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "GN-59",
+   "source": "type P = { x: i32, y: i32 };\nfn id<T>(p: &T) -> &T ensures borrows { return <- p; } { return p; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; let r = id(&p.y); p.y = 1; return *r; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 3,
+     "column": 68
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 3,
+     "column": 68
+    }
+   }
   }
  ]
 }
