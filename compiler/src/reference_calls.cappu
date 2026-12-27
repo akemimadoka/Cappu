@@ -25,7 +25,8 @@ pub type Opened = { body: typed::BodyTypes, table: paths::Table, accesses: Acces
 type Active = { place: usize, exclusive: bool };
 type Frame = { target: usize, next: usize, start: usize };
 // 1 visits a block, 2 evaluates an expression, 3 commits a store
-// identified by its statement link. Only 2 and 3 are evaluation events.
+// identified by its statement link. Events 4 and 5 delimit a block that
+// cannot continue to the enclosing call.
 type Visit = { kind: u8, index: usize };
 fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, };
@@ -48,9 +49,9 @@ fn separated_at_entry(p: &paths::Paths, a: paths::Place, b: paths::Place) -> boo
     return a.function == b.function && a.root != b.root && (a.mode == 2 || b.mode == 2)
         && paths::entry_mode(p, a) == a.mode && paths::entry_mode(p, b) == b.mode;
 }
-fn conflict(p: &paths::Paths, active: &Vec<Active>, access: Active) -> u8 {
+fn conflict(p: &paths::Paths, active: &Vec<Active>, floor: usize, access: Active) -> u8 {
     let a = paths::place(p, access.place);
-    let mut i = 0usize; let mut pending = 0u8;
+    let mut i = floor; let mut pending = 0u8;
     while i < vec_len(active) {
         let prior = vec_get_copy(active, i);
         if prior.exclusive || access.exclusive {
@@ -67,8 +68,8 @@ fn conflict(p: &paths::Paths, active: &Vec<Active>, access: Active) -> u8 {
     return pending;
 }
 
-fn moved_under_loan(p: &paths::Paths, active: &Vec<Active>, local: bool, root: usize) -> bool {
-    let mut i = 0usize;
+fn moved_under_loan(p: &paths::Paths, active: &Vec<Active>, floor: usize, local: bool, root: usize) -> bool {
+    let mut i = floor;
     while i < vec_len(active) {
         let b = paths::place(p, vec_get_copy(active, i).place);
         if b.local == local && b.root == root && b.mode == 0 { return true; }
@@ -101,15 +102,15 @@ fn owned_store_overlap(p: &paths::Paths, target: usize, loan: paths::Place) -> b
 }
 // Assignments inside a later argument commit while earlier arguments
 // still hold their loans. Direct stores identify the local by declaration.
-fn store_conflict(p: &paths::Paths, active: &Vec<Active>, link: usize) -> u8 {
+fn store_conflict(p: &paths::Paths, active: &Vec<Active>, floor: usize, link: usize) -> u8 {
     let s = paths::statement_at(p, link);
     if s.kind == 9 {
         match s.then_block {
             Some(t) => {
                 match paths::value(p, t).place {
-                    Some(id) => { return conflict(p, active, Active { place: id, exclusive: true }); },
+                    Some(id) => { return conflict(p, active, floor, Active { place: id, exclusive: true }); },
                     None => {
-                        let mut j = 0usize;
+                        let mut j = floor;
                         while j < vec_len(active) {
                             if owned_store_overlap(p, t, paths::place(p, vec_get_copy(active, j).place)) { return 11; }
                             j = j + 1;
@@ -125,7 +126,7 @@ fn store_conflict(p: &paths::Paths, active: &Vec<Active>, link: usize) -> u8 {
         if paths::target_statement(p, t) == id {
             match paths::target_local(p, t) {
                 Some(decl) => {
-                    let mut j = 0usize;
+                    let mut j = floor;
                     while j < vec_len(active) {
                         let a = paths::place(p, vec_get_copy(active, j).place);
                         if a.local && paths::local(p, a.root).statement == decl { return 11; }
@@ -211,6 +212,14 @@ fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>, writes: &
                         }
                     }
                 } else if v.kind == 1 {
+                    // The order is reversed. Emit the exit first and leave
+                    // the entry below all children on the work stack.
+                    if !paths::block_normal(p, v.index) {
+                        match vec_try_push(order, Visit { kind: 5, index: v.index }) {
+                            None => {}, Some(_) => { return false; },
+                        };
+                        if !push(&mut work, Visit { kind: 4, index: v.index }) { return false; }
+                    }
                     let b = paths::block(p, v.index); let mut j = 0usize; let mut normal = true;
                     while normal && j < b.count {
                         let s = paths::statement_at(p, b.start + j); let mut known = 0u8;
@@ -737,14 +746,27 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
     }
     let held = local_loans::check_loans(p, &truths, &live, &skipped, &sites);
     let mut fault = Fault { code: 0, at: 0 }; let ordered = moves(p, &truths, &skipped, &mut fault);
+    // An arm that returns from the function cannot reach the pending
+    // call. Hide its earlier arguments only on that path. Calls inside
+    // the block still protect their own arguments above this boundary.
+    let mut floors = vec_new::<usize>(); let mut floor = 0usize;
     let mut pending = vec_len(&order);
     while pending > 0 {
         pending = pending - 1;
         let event = vec_get_copy(&order, pending);
         i = event.index;
-        if event.kind == 3 {
-            if vec_len(&active) != 0 {
-                let code = store_conflict(p, &active, i);
+        if event.kind == 4 {
+            if !push(&mut floors, floor) { return error(p, 7, 0); }
+            floor = vec_len(&active);
+        } else if event.kind == 5 {
+            if vec_len(&active) != floor { return error(p, 9, 0); }
+            match vec_pop(&mut floors) {
+                Some(saved) => { floor = saved; },
+                None => { return error(p, 9, 0); },
+            };
+        } else if event.kind == 3 {
+            if vec_len(&active) > floor {
+                let code = store_conflict(p, &active, floor, i);
                 if code != 0 { return argument_error(p, held, fault, code, paths::statement_at(p, i).byte_offset); }
             }
         } else if !vec_get_copy(&skipped, i) {
@@ -763,29 +785,29 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
                 None => { return error(p, 9, n.start); },
             };
         }
-        if !s.base && vec_len(&active) != 0 {
+        if !s.base && vec_len(&active) > floor {
             // Moving a non-Copy local or by-value parameter is an exclusive
             // access to its whole storage, even when it has no tracked place.
             let moving = (n.kind == 7 || n.kind == 2) && !paths::copyable(p, n.type_id) && !paths::reference_type(p, n.type_id);
             match v.place {
                 Some(id) => {
-                    let code = conflict(p, &active, Active { place: id, exclusive: moving });
+                    let code = conflict(p, &active, floor, Active { place: id, exclusive: moving });
                     if code != 0 { return argument_error(p, held, fault, code, local_loans::leftmost(p, i)); }
                 }, None => {
                     if moving {
                         let mut root = n.index;
                         if n.kind == 2 { root = paths::parameter_start(p, n.scope) + n.index; }
-                        if moved_under_loan(p, &active, n.kind == 7, root) { return argument_error(p, held, fault, 11, n.start); }
+                        if moved_under_loan(p, &active, floor, n.kind == 7, root) { return argument_error(p, held, fault, 11, n.start); }
                     }
                 },
             };
         }
         // An explicit borrow in an arm can be stored in a local instead
         // of passed directly as an argument of a nested call.
-        if s.call == 0 && (n.kind == 17 || n.kind == 18) && vec_len(&active) != 0 {
+        if s.call == 0 && (n.kind == 17 || n.kind == 18) && vec_len(&active) > floor {
             match v.view {
                 Some(id) => {
-                    let code = conflict(p, &active, Active { place: id, exclusive: n.kind == 18 });
+                    let code = conflict(p, &active, floor, Active { place: id, exclusive: n.kind == 18 });
                     if code != 0 { return argument_error(p, held, fault, code, n.start); }
                 }, None => { return error(p, 9, n.start); },
             };
@@ -800,7 +822,7 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
             match v.view {
                 Some(id) => {
                     let loan = Active { place: id, exclusive: paths::argument_exclusive(p, s.call - 1, s.argument) };
-                    let code = conflict(p, &active, loan);
+                    let code = conflict(p, &active, floor, loan);
                     if code != 0 { return argument_error(p, held, fault, code, local_loans::leftmost(p, i)); }
                     // Keep the source loan of a direct return across later
                     // arguments. The argument witness must still describe
@@ -817,13 +839,13 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
                     if !push(&mut loans, record) { return error(p, 7, n.start); }
                     if loan.exclusive { counts.exclusive = counts.exclusive + 1; }
                     else { counts.shared = counts.shared + 1; }
-                    if vec_len(&active) > counts.peak { counts.peak = vec_len(&active); }
+                    if vec_len(&active) - floor > counts.peak { counts.peak = vec_len(&active) - floor; }
                 }, None => {},
             };
         }
         }
     }
-    if vec_len(&frames) != 0 || vec_len(&active) != 0 { return error(p, 9, 0); }
+    if vec_len(&frames) != 0 || vec_len(&active) != 0 || vec_len(&floors) != 0 { return error(p, 9, 0); }
     if !ordered && fault.code != 13 { return error(p, fault.code, fault.at); }
     // A use after move (13) and a local loan conflict (11) report the earlier.
     // A return is checked after its value is evaluated, so a move fault wins over 15.
