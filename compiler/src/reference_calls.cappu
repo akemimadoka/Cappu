@@ -406,7 +406,10 @@ fn moves(p: &paths::Paths, truths: &Vec<u8>, skipped: &Vec<bool>, fault: &mut Fa
                         }
                     } else {
                         let s = paths::statement_at(p, t.a); let mut known = 0u8;
-                        match s.item { Some(e) => { known = vec_get_copy(truths, e); }, None => {}, };
+                        // A block statement carries a block ID, not an expression ID.
+                        if s.kind == 7 || s.kind == 8 {
+                            match s.item { Some(e) => { known = vec_get_copy(truths, e); }, None => {}, };
+                        }
                         let mut push_block = false; let mut push_expr = false; let mut target = 0usize;
                         if t.phase == 0 {
                             if s.kind == 3 {

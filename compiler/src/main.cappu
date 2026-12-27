@@ -343,6 +343,24 @@ fn match_syntax(w:&mut Writer,ast:&parser::Ast){
     }put(w,93);
 }
 
+// Version 9 keeps every version 8 arena and appends two sparse
+// [owner ID, unsafe keyword byte offset] tables. Legacy trees stay byte-stable.
+fn unsafe_sites(w: &mut Writer, tree: &parser::Ast, blocks: bool) {
+    let mut count = parser::primitive_count(tree);
+    if blocks { count = parser::unsafe_block_count(tree); }
+    put(&mut *w, 91);
+    let mut i = 0usize;
+    while i < count && !w.failed {
+        let mut site = parser::UnsafeSite { owner: 0, byte_offset: 0 };
+        if blocks { site = parser::unsafe_block(tree, i); }
+        else { site = parser::primitive(tree, i); }
+        comma(&mut *w, i); put(&mut *w, 91);
+        number(&mut *w, site.owner); item(&mut *w, site.byte_offset);
+        put(&mut *w, 93); i = i + 1;
+    }
+    put(w, 93);
+}
+
 fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     let mut tree = ast;
     let mut writer = Writer { bytes: vec_new(), failed: false };
@@ -360,7 +378,8 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
     let resources = parser::resources(&tree);
     let mut tagged=false;match parser::tagged_start(&tree){Some(_)=>{tagged=true;},None=>{},};
     let matched=parser::match_count(&tree)!=0;
-    let referenced=parser::reference_type_count(&tree)!=0;
+    let marked = parser::primitive_count(&tree) != 0 || parser::unsafe_block_count(&tree) != 0;
+    let referenced=parser::reference_type_count(&tree)!=0 || marked;
     let versioned=extended || referenced;
     if versioned {
         let mut version = 2usize; if resources { version = 3; }
@@ -368,6 +387,7 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
         if tagged{version=5;}
         if matched{version=6;}
         if referenced{version=8;}
+        if marked{version=9;}
         put(&mut writer, 91); number(&mut writer, version); put(&mut writer, 44);
     }
     put(&mut writer, 91);
@@ -404,6 +424,10 @@ fn write_ast(ast: parser::Ast, source: &text::Source) -> u8 {
                     optional_token(&mut writer,entry.open);put(&mut writer,44);optional_token(&mut writer,entry.close);
                     put(&mut writer,93);i=i+1;
                 }put(&mut writer,93);
+            }
+            if marked {
+                put(&mut writer, 44); unsafe_sites(&mut writer, &tree, false);
+                put(&mut writer, 44); unsafe_sites(&mut writer, &tree, true);
             }
         }
         put(&mut writer, 93);

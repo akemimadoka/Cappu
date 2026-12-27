@@ -25,6 +25,9 @@ pub type Field = { name: lex::Token, type_name: lex::Token, embedded: bool, visi
 pub type Destructor = { aggregate: usize, function: usize, keyword: lex::Token, receiver: lex::Token };
 pub type Initializer = { name: lex::Token, value: usize };
 pub type Concept = { linear_keyword: lex::Token, keyword: lex::Token, name: lex::Token };
+// Sparse source markers keyed by function or block ID. Each owner is
+// appended when its declaration or block closes, so each list is ordered.
+pub type UnsafeSite = { owner: usize, byte_offset: usize };
 pub type External = { keyword: lex::Token, function: usize };
 pub type Capability = { operator: lex::Token, name: lex::Token };
 pub type TypeUse = { type_name: lex::Token, capabilities: Range };
@@ -125,6 +128,7 @@ pub class Ast {
     priv invariants: Vec<Invariant>, priv match_tables: Vec<MatchTable>, priv match_entries: Vec<MatchEntry>,
     priv matches: Vec<MatchExpression>, priv match_arms: Vec<MatchArm>, priv match_links: Vec<usize>, priv block_results: Vec<BlockResult>,
     priv destructors: Vec<Destructor>,
+    priv primitives: Vec<UnsafeSite>, priv unsafe_blocks: Vec<UnsafeSite>,
     priv reference_types: Vec<ReferenceType>,
     priv type_parameters: Vec<TypeParameter>, priv type_applications: Vec<TypeApplication>, priv type_arguments: Vec<lex::Token>,
     priv resources: bool, priv resource_start: usize
@@ -180,6 +184,13 @@ fn spelled(source: &text::Source, token: lex::Token, a: u8, b: u8, c: u8, d: u8,
     if length > 3 && text::byte_at(source, token.start + 3) != d { return false; }
     if length > 4 && text::byte_at(source, token.start + 4) != e { return false; }
     return true;
+}
+
+fn word_unsafe(source: &text::Source, token: lex::Token) -> bool {
+    return spelled(source, token, 117, 110, 115, 97, 102, 6) && text::byte_at(source, token.start + 5) == 101;
+}
+fn word_extern(source: &text::Source, token: lex::Token) -> bool {
+    return spelled(source, token, 101, 120, 116, 101, 114, 6) && text::byte_at(source, token.start + 5) == 110;
 }
 
 // Statement keywords: let=3, mut=4, if=5, else=6, while=7; 0 otherwise.
@@ -686,7 +697,7 @@ fn emit_statement(p: &mut Parser, ids: &mut Vec<usize>, entry: Statement) -> boo
     };
 }
 
-// Frame kinds: plain block=0, if-then=1, else=2, else-if=3, while body=4.
+// Frame kinds: plain block=0, if-then=1, else=2, else-if=3, while body=4, unsafe block=5.
 // An else-if frame holds exactly the nested if and closes once it is complete.
 type Frame = { kind: u8, base: usize, condition: usize, then_block: usize, offset: usize };
 
@@ -744,9 +755,16 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
     while vec_len(&frames) > 0 {
         let token = peek(tokens, p.at);
         let word = keyword(source, token);
-        if symbol(source, token, 123) {
+        let marked = word_unsafe(source, token) && symbol(source, peek(tokens, p.at + 1), 123);
+        if marked || symbol(source, token, 123) {
+            let mut block_kind = 0u8;
+            if marked {
+                resource_syntax(&mut *p, token.start);
+                p.at = p.at + 1;
+                block_kind = 5;
+            }
             if !open(&mut *p, &mut frames, Frame {
-                kind: 0, base: vec_len(&ids), condition: 0, then_block: 0, offset: token.start
+                kind: block_kind, base: vec_len(&ids), condition: 0, then_block: 0, offset: token.start
             }) { return None; }
             p.at = p.at + 1;
         } else if symbol(source, token, 125) {
@@ -756,7 +774,11 @@ fn parse_block(p: &mut Parser, source: &text::Source, tokens: &lex::Tokens, resu
                     match close_block(&mut *p, &mut ids, frame.base, token.start) {
                         Some(block) => {
                             if vec_len(&frames) == 0 { return Some(block); }
-                            if frame.kind == 0 {
+                            if frame.kind == 0 || frame.kind == 5 {
+                                if frame.kind == 5 && !push(&mut p.ast.unsafe_blocks, UnsafeSite { owner: block, byte_offset: frame.offset }) {
+                                    let _ = fail(p, 5, frame.offset);
+                                    return None;
+                                }
                                 if !finish(&mut *p, &mut frames, &mut ids, new_statement(3, Some(block), token.start)) { return None; }
                             } else if frame.kind == 1 {
                                 let next = peek(tokens, p.at);
@@ -1391,7 +1413,7 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
             ownership_steps: vec_new(), ownership_capabilities: vec_new(),
             invariants:vec_new(),match_tables:vec_new(),match_entries:vec_new(),
             matches:vec_new(),match_arms:vec_new(),match_links:vec_new(),block_results:vec_new(),
-            destructors:vec_new(),
+            destructors:vec_new(), primitives:vec_new(), unsafe_blocks:vec_new(),
             reference_types:vec_new(),
             type_parameters:vec_new(),type_applications:vec_new(),type_arguments:vec_new(),
             resources: false, resource_start: 0
@@ -1413,9 +1435,17 @@ fn parse_tokens(source: &text::Source, tokens: &lex::Tokens) -> result::Result<A
         }
         if spelled(source, token, 108, 105, 110, 101, 97, 6) && text::byte_at(source, token.start + 5) == 114 {
             valid = parse_concept(&mut p, source, tokens);
-        } else if spelled(source, token, 101, 120, 116, 101, 114, 6) && text::byte_at(source, token.start + 5) == 110 {
-            resource_syntax(&mut p, token.start); p.at = p.at + 1;
-            valid = parse_function(&mut p, source, tokens, Some(token));
+        } else if word_extern(source, token) || (word_unsafe(source, token) && word_extern(source, peek(tokens, p.at + 1))) {
+            resource_syntax(&mut p, token.start);
+            let primitive = word_unsafe(source, token);
+            let owner = vec_len(&p.ast.functions);
+            if primitive { p.at = p.at + 1; }
+            let external = peek(tokens, p.at);
+            p.at = p.at + 1;
+            valid = parse_function(&mut p, source, tokens, Some(external));
+            if valid && primitive && !push(&mut p.ast.primitives, UnsafeSite { owner: owner, byte_offset: token.start }) {
+                return result::err(Diagnostic { code: 5, byte_offset: token.start });
+            }
         } else if kind == 0 { valid = parse_function(&mut p, source, tokens, None); }
         else { valid = parse_aggregate(&mut p, source, tokens, kind); }
         if !valid { return result::err(p.error); }
@@ -1604,6 +1634,22 @@ pub fn tagged_start(ast:&Ast) -> Option<usize>{
 }
 pub fn concept_count(ast: &Ast) -> usize { return vec_len(&ast.concepts); }
 pub fn concept_info(ast: &Ast, at: usize) -> Concept { return vec_get_copy(&ast.concepts, at); }
+fn marked_owner(sites: &Vec<UnsafeSite>, owner: usize) -> bool {
+    let mut lo = 0usize; let mut hi = vec_len(sites);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let id = vec_get_copy(sites, mid).owner;
+        if id == owner { return true; }
+        if id < owner { lo = mid + 1; } else { hi = mid; }
+    }
+    return false;
+}
+pub fn primitive_count(ast: &Ast) -> usize { return vec_len(&ast.primitives); }
+pub fn primitive(ast: &Ast, i: usize) -> UnsafeSite { return vec_get_copy(&ast.primitives, i); }
+pub fn unsafe_block_count(ast: &Ast) -> usize { return vec_len(&ast.unsafe_blocks); }
+pub fn unsafe_block(ast: &Ast, i: usize) -> UnsafeSite { return vec_get_copy(&ast.unsafe_blocks, i); }
+pub fn is_primitive(ast: &Ast, function: usize) -> bool { return marked_owner(&ast.primitives, function); }
+pub fn is_unsafe_block(ast: &Ast, block: usize) -> bool { return marked_owner(&ast.unsafe_blocks, block); }
 pub fn external_count(ast: &Ast) -> usize { return vec_len(&ast.externals); }
 pub fn external(ast: &Ast, at: usize) -> External { return vec_get_copy(&ast.externals, at); }
 pub fn capability_count(ast: &Ast) -> usize { return vec_len(&ast.capabilities); }
