@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/locals.json'
 TAILS = FIXTURES.with_name('match-tails.json')
 TAIL_VM = ('MT-01', 'MT-04', 'MT-09', 'MT-12', 'MT-14', 'MT-19',
-           'MT-21', 'MT-25', 'MT-40', 'MT-44', 'MT-50', 'MT-51')
+           'MT-21', 'MT-25', 'MT-40', 'MT-44', 'MT-50', 'MT-51',
+           'MT-56', 'MT-62', 'MT-63', 'MT-67')
 VM = ('LR-01', 'LR-23', 'LR-85', 'LR-86', 'LR-99', 'LR-102', 'LR-104', 'LR-107', 'LR-113', 'LR-122')
 # Borrow-check diagnostics F0 must reproduce at Stage 0's exact position.
 EXACT = {'E3006': 11, 'E3001': 13}

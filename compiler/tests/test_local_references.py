@@ -22,8 +22,8 @@ class LocalReferences(unittest.TestCase):
 
     def test_match_tail_priors(self):
         cases = v.match_tails()
-        self.assertEqual(len(cases), 55)
-        self.assertTrue(all('match o' in c['source'] for c in cases))
+        self.assertEqual(len(cases), 71)
+        self.assertTrue(all('match o' in c['source'] for c in cases[:55]))
         rejected = {c['id']: c['expected']['stage0']['code'] for c in cases
                     if c['expected']['status'] == 'rejected'}
         self.assertEqual(rejected['MT-14'], 'E3001')
@@ -34,7 +34,7 @@ class LocalReferences(unittest.TestCase):
         self.assertNotIn('MT-20', rejected)
 
     def test_later_match_arguments_keep_only_live_loans(self):
-        cases = v.match_tails()[20:]
+        cases = v.match_tails()[20:55]
         self.assertTrue(all('two(' in c['source'] for c in cases))
         for c in cases:
             if c['expected']['status'] == 'rejected':
@@ -44,6 +44,20 @@ class LocalReferences(unittest.TestCase):
             'MT-23', 'MT-26', 'MT-31', 'MT-32', 'MT-34', 'MT-36', 'MT-39',
             'MT-41', 'MT-43', 'MT-45', 'MT-46', 'MT-50', 'MT-51', 'MT-55',
         })
+
+    def test_returning_arm_preserves_only_inner_call_loans(self):
+        cases = v.match_tails()[55:]
+        self.assertTrue(all('rp(&p, match mk(' in c['source'] for c in cases))
+        values = {c['id']: c['expected']['output']['value'] for c in cases
+                  if c['expected']['status'] == 'ok'}
+        self.assertEqual(values, {
+            'MT-56': 1, 'MT-57': 9, 'MT-58': 1, 'MT-59': 1, 'MT-64': 4,
+            'MT-65': 5, 'MT-67': 8, 'MT-69': 2, 'MT-71': 9,
+        })
+        for c in cases:
+            if c['id'] not in values:
+                self.assertEqual(c['expected']['stage0']['code'], 'E3006')
+        self.assertTrue({'MT-56', 'MT-62', 'MT-63', 'MT-67'}.issubset(v.TAIL_VM))
 
     def test_borrow_refusal_must_match_stage0_position(self):
         doc = self.doc()
