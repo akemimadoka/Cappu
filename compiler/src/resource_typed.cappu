@@ -927,10 +927,14 @@ fn generic_views(c: &mut Context, program: &bind::Types) -> bool {
 fn result_saturation(c: &mut Context, program: &bind::Types) -> bool {
     let mut pending = true;
     while pending {
-        if !generic_views(&mut *c, program) || !drain_projections(&mut *c, program) || !propagate_results(&mut *c) { return false; }
+        if !drain_projections(&mut *c, program) || !propagate_results(&mut *c) { return false; }
         if c.ready_at == vec_len(&c.ready_roots) && bind::match_count(program) != 0 && c.normal_dirty {
             if !normal_shape(&mut *c, program) || !activate_results(&mut *c, program) { return false; }
         }
+        // A projection can resolve T in id(&p.x) and exhaust both queues
+        // in this pass. Propagate that type to &T before testing for quiescence.
+        // Any narrowing here queues its root, including for nested calls.
+        if !generic_views(&mut *c, program) { return false; }
         pending = c.ready_at != vec_len(&c.ready_roots) || vec_len(&c.domain_work) != 0;
     }
     return true;

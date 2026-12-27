@@ -13,7 +13,7 @@ class NativeGenerics(unittest.TestCase):
 
     def test_outcomes_cover_runs_and_refusals(self):
         statuses = [c['expected']['status'] for c in v.fixtures()]
-        self.assertEqual(statuses.count('rejected'), 15)
+        self.assertEqual(statuses.count('rejected'), 17)
         self.assertTrue(set(v.VM) <= set(self.cases()))
 
     def test_reference_priors_keep_frozen_sources(self):
