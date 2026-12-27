@@ -858,7 +858,7 @@ def accept(recorder, binary, cc):
     rec_payload, rec_ctx = v2_emitted["v2-aggregate-records"]
     v2_mutations = (
         ("v2-resource-feature", '"features":["aggregate-v1","scalar-v1"]',
-         '"features":["aggregate-v1","resource-v1","scalar-v1"]', "unsupported_feature", "E0002"),
+         '"features":["aggregate-v1","resource-v1","scalar-v1"]', "semantic_mismatch", "E1012"),
         ("v2-unknown-feature", '"features":["aggregate-v1","scalar-v1"]',
          '"features":["aggregate-v1","generic-v1","scalar-v1"]', "unsupported_feature", "E0002"),
         ("v2-wrong-offset", '"name":"y","offset":4', '"name":"y","offset":5', "semantic_mismatch", "E1012"),
@@ -873,8 +873,8 @@ def accept(recorder, binary, cc):
          '"capabilities":[{"linear":true,"name":"Live"}],"copy":true,"destructor":null,"fields":[{"align":4,"name":"x"',
          "unsupported_feature", "E0002"),
         ("v2-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"f"',
-         '{"borrows":[{"kind":"static"}],"effects":[],"kind":"fn","name":"f"', "unsupported_feature", "E0002"),
-        ("v2-reference-param", '"params":["i32"]', '"params":["&i32"]', "unsupported_feature", "E0002"),
+         '{"borrows":[{"kind":"static"}],"effects":[],"kind":"fn","name":"f"', "semantic_mismatch", "E1012"),
+        ("v2-reference-param", '"params":["i32"]', '"params":["&i32"]', "semantic_mismatch", "E1012"),
         ("v2-foreign-class-param", '"params":["i32"]', '"params":["root::dep::C"]', "semantic_mismatch", "E1012"),
         ("v2-broken-shape", '"params":["i32"]', '"params":["{x:i32"]', "malformed_format", "E0001"),
         ("v2-missing-borrows", '{"borrows":[],"effects":[],"kind":"fn","name":"g"',
@@ -1299,6 +1299,163 @@ def accept(recorder, binary, cc):
         if nc_s0_obj.get("status") != "error" or nc_s0_obj.get("category") != "malformed_format" or nc_s0_obj.get("code") != "E0001":
             raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {nc_s0_obj}")
 
+    # 4. SLICE 3b: resource-v1 references (&T, &mut T, &[u8]), borrows (incl. D077 record leaves), and writes
+    res_v1_probes = (
+        ("res-static-bytes", 'pub fn tag() -> &[u8] { return b"ok"; }\n'),
+        ("res-field-borrows-and-weaken",
+         "pub type Pair = { x: i32, y: i32 };\n"
+         "pub fn get_x(p: &Pair) -> &i32 ensures borrows { return <- p.x; } { return &p.x; }\n"
+         "pub fn get_y_mut(p: &mut Pair) -> &mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\n"
+         "pub fn weaken_x(p: &mut Pair) -> &i32 ensures borrows { return <- p.x; } { let r: &i32 = &mut p.x; return r; }\n"),
+        ("res-d077-record-leaves",
+         "pub type Pair = { x: i32, y: i32 };\n"
+         "pub type Split = { a: &i32, b: &mut i32 };\n"
+         "pub fn split(p: &mut Pair) -> Split ensures borrows { return.a <- p.x; return.b <- p.y; } { return Split { a: &p.x, b: &mut p.y }; }\n"),
+        ("res-writes-clauses",
+         "pub type Pair = { x: i32, y: i32 };\n"
+         "pub fn no_write(p: &mut Pair) -> i32 writes() { return p.x; }\n"
+         "pub fn write_x(p: &mut Pair) writes(p.x) { p.x = 7; }\n"
+         "pub fn write_norm(p: &mut Pair, q: &mut i32) writes(p.x, p, q) { p.y = *q; }\n"),
+        ("res-ensures-borrows",
+         "pub type Pair = { x: i32, y: i32 };\n"
+         "pub fn pick(p: &Pair) -> &i32 ensures borrows { return <- p.y; } { return &p.y; }\n"),
+    )
+    res_emitted = {}
+    for label, src_t in res_v1_probes:
+        rdir = root / label
+        rdir.mkdir()
+        f0_in = rdir / "f0-emit.bundle"
+        f0_in.write_bytes(build_bundle("emit", v2_base_ctx, source=src_t))
+        f0_out = rdir / "f0-emit.json"
+        _parse_driver_stdout(recorder.run(
+            [copied, "--input", f0_in, "--output", f0_out, "--fuel", "20000000"],
+            expected=0,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0-emit")
+        f0_obj = _parse_strict_json(f0_out.read_bytes(), f"{label}:f0-emit")
+        s0_in = rdir / "s0-emit.bundle"
+        s0_in.write_bytes(build_bundle("emit", v2_s0_ctx, source=src_t))
+        s0_text = recorder.run([binary, "interface", s0_in], expected=0, kind="decision_mismatch", separate_stderr=True)
+        s0_obj = _parse_strict_json(s0_text.encode("utf-8"), f"{label}:s0-emit")
+        if f0_obj.get("status") != "ok" or f0_obj["cappui"] != s0_obj["cappui"] or f0_obj["interface_sha256"] != s0_obj["interface_sha256"]:
+            raise LexerFailure("outcome_mismatch", f"{label}: F0 vs Stage 0 resource-v1 cappui mismatch\nF0={f0_obj.get('cappui')!r}\nS0={s0_obj.get('cappui')!r}")
+        res_emitted[label] = f0_obj
+        # Cross-read: Stage 0 reads F0's output, F0 reads Stage 0's output
+        chk_s0_in = rdir / "s0-chk.bundle"
+        chk_s0_in.write_bytes(build_bundle("check", {**v2_base_ctx, "source_sha256": f0_obj["source_sha256"]}, cappui=f0_obj["cappui"], check=f0_obj["check"]))
+        chk_s0_obj = _parse_strict_json(recorder.run([binary, "interface", chk_s0_in], expected=0, kind="decision_mismatch", separate_stderr=True).encode("utf-8"), f"{label}:s0-chk")
+        if chk_s0_obj.get("status") != "ok" or chk_s0_obj.get("canonical_cappui") != f0_obj["cappui"]:
+            raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 CHECK failed on F0 output")
+        chk_f0_in = rdir / "f0-chk.bundle"
+        chk_f0_in.write_bytes(build_bundle("check", {**v2_s0_ctx, "source_sha256": s0_obj["source_sha256"]}, cappui=s0_obj["cappui"], check=s0_obj["check"]))
+        chk_f0_out = rdir / "f0-chk.json"
+        _parse_driver_stdout(recorder.run(
+            [copied, "--input", chk_f0_in, "--output", chk_f0_out, "--fuel", "20000000"],
+            expected=0,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0-chk")
+        chk_f0_obj = _parse_strict_json(chk_f0_out.read_bytes(), f"{label}:f0-chk")
+        if chk_f0_obj.get("status") != "ok" or chk_f0_obj.get("canonical_cappui") != s0_obj["cappui"]:
+            raise LexerFailure("outcome_mismatch", f"{label}: F0 CHECK failed on Stage 0 output")
+
+    res_v1_emit_neg = (
+        ("res-write-outside-domain", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &mut Pair) writes(p.x) { p.y = 1; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-write-through-shared", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &Pair) { p.x = 1; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-dangling-local-ref", "pub fn f(p: &i32) -> &i32 ensures borrows { return <- p; } { let x = 1; return &x; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-exclusive-from-shared", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &Pair) -> &mut i32 ensures borrows { return <- p.x; } { return &mut p.x; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-overlapping-d077", "pub type Pair = { x: i32, y: i32 };\npub type Both = { a: &mut i32, b: &i32 };\npub fn f(p: &mut Pair) -> Both ensures borrows { return.a <- p.x; return.b <- p.x; } { return Both { a: &mut p.x, b: &p.x }; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-missing-ensures-borrows", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &Pair) -> &i32 { return &p.x; }\n", [], [], False, "unsupported_feature", "E0002"),
+        ("res-ref-in-class-unsup", "pub class C { pub r: &i32 }\n", [], [], False, "unsupported_feature", "E0002"),
+        ("res-ref-in-union-unsup", "pub type U = union { r: &i32 };\n", [], [], False, "unsupported_feature", "E0002"),
+        ("res-ref-to-ref-unsup", "pub fn f(r: &&i32) -> i32 { return 1; }\n", [], [], False, "unsupported_feature", "E0002"),
+        ("res-slice-i32-unsup", "pub fn f(s: &[i32]) -> i32 { return 1; }\n", [], [], False, "unsupported_feature", "E0002"),
+        ("res-qual-ref-unexpected", "import dep_a::core as a;\npub fn f(x: &a::T) -> i32 { return 1; }\n", [("dep_a", "dep:alpha")], ["dep:alpha::other"], False, "semantic_mismatch", "E1012"),
+        ("res-qual-ref-expected", "import dep_a::core as a;\npub fn f(x: &a::T) -> i32 { return 1; }\n", [("dep_a", "dep:alpha")], ["dep:alpha::core"], False, "unsupported_feature", "E0002"),
+        ("res-dep-missing-item", "import root::dep as d;\npub fn f(x: d::Zz) -> i32 { return 1; }\n", [], ["root::dep"], True, "semantic_mismatch", "E1012"),
+    )
+    for label, src_t, aliases, dep_mods, attach_dep, category, code in res_v1_emit_neg:
+        rdir = root / label
+        rdir.mkdir()
+        deps_l = [{"module": m, "sha256": (dep_sha if attach_dep else dummy_sha)} for m in dep_mods]
+        b_f0 = _with_aliases(build_bundle("emit", {**v2_base_ctx, "deps": deps_l}, source=src_t), aliases)
+        b_s0 = _with_aliases(build_bundle("emit", {**v2_s0_ctx, "deps": deps_l}, source=src_t), aliases)
+        if attach_dep:
+            b_f0 = _with_dep_iface(b_f0, "root::dep", dep_sha, dep_block, "valid")
+            b_s0 = _with_dep_iface(b_s0, "root::dep", dep_sha, dep_block, "valid")
+        exp_exit = 2 if category == "unsupported_feature" else 1
+        f0_in = rdir / "f0.bundle"
+        f0_in.write_bytes(b_f0)
+        f0_out = rdir / "f0.json"
+        f0_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", f0_in, "--output", f0_out, "--fuel", "20000000"],
+            expected=exp_exit,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0")
+        f0_err = check_case_output(
+            {"id": label, "mode": "emit", "expected": {"status": "error", "category": category, "code": code}},
+            f0_res,
+            f0_out.read_bytes(),
+        )
+        if "cappui" in f0_err or "check" in f0_err:
+            raise LexerFailure("outcome_mismatch", f"{label}: rejected F0 emit minted cappui/check")
+        s0_in = rdir / "s0.bundle"
+        s0_in.write_bytes(b_s0)
+        s0_obj = _parse_strict_json(recorder.run([binary, "interface", s0_in], expected=exp_exit, kind="decision_mismatch", separate_stderr=True).encode("utf-8"), f"{label}:s0")
+        if s0_obj.get("status") != "error" or s0_obj.get("category") != category or s0_obj.get("code") != code:
+            raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {s0_obj}, expected {category}/{code}")
+
+    # Negative CHECK mutations on resource-v1 borrows and writes (differential against Stage 0)
+    d077_obj = res_emitted["res-d077-record-leaves"]
+    fb_obj = res_emitted["res-field-borrows-and-weaken"]
+    res_v1_check_neg = (
+        ("res-chk-missing-resource-feat", d077_obj, lambda s: s.replace('"aggregate-v1","resource-v1","scalar-v1"', '"aggregate-v1","scalar-v1"'), "semantic_mismatch", "E1012"),
+        ("res-chk-empty-borrows-for-ref", fb_obj, lambda s: s.replace('[{"kind":"shared","param":0,"source_path":[{"i":0,"k":"field"}]}]', '[]', 1), "semantic_mismatch", "E1012"),
+        ("res-chk-static-on-i32-ref", fb_obj, lambda s: s.replace('[{"kind":"shared","param":0,"source_path":[{"i":0,"k":"field"}]}]', '[{"kind":"static"}]', 1), "semantic_mismatch", "E1012"),
+        ("res-chk-empty-return-path", fb_obj, lambda s: s.replace('"param":0,"source_path"', '"param":0,"return_path":[],"source_path"', 1), "malformed_format", "E0001"),
+        ("res-chk-unsorted-borrows", d077_obj, lambda s: s.replace(
+            '[{"kind":"shared","param":0,"return_path":[{"i":0,"k":"field"}],"source_path":[{"i":0,"k":"field"}]},{"kind":"exclusive","param":0,"return_path":[{"i":1,"k":"field"}],"source_path":[{"i":1,"k":"field"}]}]',
+            '[{"kind":"exclusive","param":0,"return_path":[{"i":1,"k":"field"}],"source_path":[{"i":1,"k":"field"}]},{"kind":"shared","param":0,"return_path":[{"i":0,"k":"field"}],"source_path":[{"i":0,"k":"field"}]}]',
+        ), "malformed_format", "E0001"),
+        ("res-chk-default-writes-no-mut", fb_obj, lambda s: s.replace('"name":"get_x","ownership":[],"params":["&{x:i32,y:i32}"],"reads":[],"ret":"&i32","visibility":"pub","writes":[]', '"name":"get_x","ownership":[],"params":["&{x:i32,y:i32}"],"reads":[],"ret":"&i32","visibility":"pub","writes":[{"kind":"default"}]'), "semantic_mismatch", "E1012"),
+        ("res-chk-writes-redundant-prefix", fb_obj, lambda s: s.replace('"writes":[{"kind":"default"}]', '"writes":[{"kind":"param","param":0,"path":[]},{"kind":"param","param":0,"path":[{"i":0,"k":"field"}]}]', 1), "malformed_format", "E0001"),
+        ("res-chk-writes-mixed-default", fb_obj, lambda s: s.replace('"writes":[{"kind":"default"}]', '"writes":[{"kind":"default"},{"kind":"param","param":0,"path":[]}]', 1), "malformed_format", "E0001"),
+    )
+    for label, base_obj, mut_fn, category, code in res_v1_check_neg:
+        mdir = root / label
+        mdir.mkdir()
+        mcappui = mut_fn(base_obj["cappui"])
+        if mcappui == base_obj["cappui"]:
+            raise LexerFailure("verification_error", f"{label}: mutation had no effect")
+        msha = digest_bytes(mcappui.encode("utf-8"))
+        mcheck = base_obj["check"].replace(base_obj["interface_sha256"], msha)
+        mctx = {**v2_base_ctx, "source_sha256": base_obj["source_sha256"]}
+        mbundle = build_bundle("check", mctx, cappui=mcappui, check=mcheck)
+        exp_exit = 2 if category == "unsupported_feature" else 1
+        f0_in = mdir / "f0.bundle"
+        f0_in.write_bytes(mbundle)
+        f0_out = mdir / "f0.json"
+        f0_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", f0_in, "--output", f0_out, "--fuel", "20000000"],
+            expected=exp_exit,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0")
+        check_case_output(
+            {"id": label, "mode": "check", "expected": {"status": "error", "category": category, "code": code}},
+            f0_res,
+            f0_out.read_bytes(),
+        )
+        s0_obj = _parse_strict_json(recorder.run([binary, "interface", f0_in], expected=exp_exit, kind="decision_mismatch", separate_stderr=True).encode("utf-8"), f"{label}:s0")
+        if s0_obj.get("status") != "error" or s0_obj.get("category") != category or s0_obj.get("code") != code:
+            raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {s0_obj}, expected {category}/{code}")
+
     return {
         "status": "passed",
         "binary": copied.relative_to(recorder.directory).as_posix(),
@@ -1311,6 +1468,9 @@ def accept(recorder, binary, cc):
         "dep_controls": len(dep_controls),
         "alias_probes": len(alias_probes),
         "foreign_checks": len(foreign_checks) + 1,
+        "res_v1_probes": len(res_v1_probes),
+        "res_v1_emit_neg": len(res_v1_emit_neg),
+        "res_v1_check_neg": len(res_v1_check_neg),
     }
 
 
