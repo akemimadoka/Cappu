@@ -805,6 +805,14 @@ def accept(recorder, binary, cc):
         ("v2-match-missing-binding", tag_decl + "pub fn f(o: V) -> i32 { match o { A => { return 0; }, B => { return 1; } }; }\n", "semantic_mismatch", "E1012"),
         ("v2-while-cond-move", "pub class H { x: i32 }\nfn g(h: H) -> bool { return true; }\npub fn f(h: H) { while g(h) {} }\n", "semantic_mismatch", "E1012"),
         ("v2-while-zero-iter-unmoved", "pub class H { x: i32 }\nfn eat(h: H) {}\npub fn f(h: H, c: bool) -> H { let mut m = h; eat(m); while c { m = H { x: 4 }; } return m; }\n", "semantic_mismatch", "E1012"),
+        # PR #326 Lane B fuzz regressions: builtin type shadowing, missing comma in class, duplicate copy, pub priv
+        ("v2-class-shadows-i32", "pub class i32 { pub x: u8 }\npub fn g() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
+        ("v2-type-shadows-bool", "pub type bool = { x: u8 };\npub fn g() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
+        ("v2-class-missing-comma-fields", "pub class A { x: i32 y: i32 }\npub fn g() -> i32 { return 1; }\n", "malformed_format", "E0001"),
+        ("v2-class-missing-comma-copy", "pub class A { x: i32 pub copy }\npub fn g() -> i32 { return 1; }\n", "malformed_format", "E0001"),
+        ("v2-class-missing-comma-invariant", "type U = union { a: i32, b: i32 };\npub class A { priv t: u8, priv p: U invariant((self.t == 0 && active(self.p.a)) || (self.t == 1 && active(self.p.b))) }\npub fn g() -> i32 { return 1; }\n", "malformed_format", "E0001"),
+        ("v2-class-duplicate-copy", "pub class A { x: i32, pub copy, pub copy }\npub fn g() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
+        ("v2-class-pub-priv-field", "pub class A { pub priv: i32 }\npub fn g() -> i32 { return 1; }\n", "unsupported_feature", "E0002"),
     )
     for label, source, category, code in v2_source_probes:
         pdir = root / label
