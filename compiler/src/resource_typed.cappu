@@ -400,6 +400,14 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
                         // Keep the binding's own descriptor. Check a shared
                         // reborrow after parameter/local types have settled.
                         forwarding = mode == 4 && (arg.kind == 2 || arg.kind == 7);
+                        // A concrete direct result can also supply a shared
+                        // argument. Keep its exclusive source and result type
+                        // intact, including for the nested call's loan check.
+                        if mode == 4 && arg.kind == 4 && bind::function_type_parameters(program, arg.index).count == 0 {
+                            let result_type = bind::function(program, arg.index).result_type;
+                            let returned = bind::type_info(program, result_type);
+                            forwarding = returned.kind == 5 && returned.base == formal_info.base;
+                        }
                         if arg.kind == 17 || arg.kind == 18 {
                             if mode != 4 && (mode != 5 || arg.kind != 18) { return fail(c, 10, at); }
                             arg.index = parameter.type_id;

@@ -204,6 +204,10 @@ def accept(recorder, compiler, cc, result):
         prior = recorder.run([compiler, 'check', source], expected=1 if diagnostic else 0, kind='decision_mismatch')
         if diagnostic:
             require(f'error[{diagnostic}]' in prior, f"{case['id']}: missing Stage 0 {diagnostic}")
+            if diagnostic == 'E3006':
+                pos = position(case['source'].encode(), case['expected']['at'])
+                require(f":{pos['line']}:{pos['column']}: error[E3006]" in prior.splitlines()[0],
+                        f"{case['id']}: Stage 0 conflict location changed")
         prepared.append((case, source, row))
     writes = []
     for case in write_cases():

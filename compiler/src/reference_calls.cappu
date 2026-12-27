@@ -629,7 +629,7 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
             match v.place {
                 Some(id) => {
                     let code = conflict(p, &active, Active { place: id, exclusive: moving });
-                    if code != 0 { return argument_error(p, held, code, n.start); }
+                    if code != 0 { return argument_error(p, held, code, local_loans::leftmost(p, i)); }
                 }, None => {
                     if moving {
                         let mut root = n.index;
@@ -650,8 +650,18 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
                 Some(id) => {
                     let loan = Active { place: id, exclusive: paths::argument_exclusive(p, s.call - 1, s.argument) };
                     let code = conflict(p, &active, loan);
-                    if code != 0 { return argument_error(p, held, code, n.start); }
-                    if !push(&mut active, loan) { return error(p, 7, n.start); }
+                    if code != 0 { return argument_error(p, held, code, local_loans::leftmost(p, i)); }
+                    // Keep the source loan of a direct return across later
+                    // arguments. The argument witness must still describe
+                    // the actual projected view passed to the callee.
+                    let mut held_arg = loan;
+                    match paths::result_origin(p, i) {
+                        Some(origin) => {
+                            held_arg.place = origin.place;
+                            held_arg.exclusive = held_arg.exclusive || origin.exclusive;
+                        }, None => {},
+                    };
+                    if !push(&mut active, held_arg) { return error(p, 7, n.start); }
                     let record = Loan { call: s.call - 1, argument: s.argument, value: i, place: id, exclusive: loan.exclusive };
                     if !push(&mut loans, record) { return error(p, 7, n.start); }
                     if loan.exclusive { counts.exclusive = counts.exclusive + 1; }
