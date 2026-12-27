@@ -8,6 +8,8 @@ from compiler.verify_lexer import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/locals.json'
+TAILS = FIXTURES.with_name('match-tails.json')
+TAIL_VM = ('MT-01', 'MT-04', 'MT-09', 'MT-12', 'MT-14', 'MT-19')
 VM = ('LR-01', 'LR-23', 'LR-85', 'LR-86', 'LR-99', 'LR-102', 'LR-104', 'LR-107', 'LR-113', 'LR-122')
 # Borrow-check diagnostics F0 must reproduce at Stage 0's exact position.
 EXACT = {'E3006': 11, 'E3001': 13}
@@ -41,8 +43,15 @@ def fixtures():
     return validate(json.loads(FIXTURES.read_text(encoding='utf-8')))
 
 
+def match_tails():
+    cases = native.validate(json.loads(TAILS.read_text(encoding='utf-8')),
+                            scope='f0-match-tail-references', prefix='MT')
+    return parity(cases, EXACT, CODED, TAIL_VM, 'match_tail_references_mismatch')
+
+
 def accept(recorder, compiler, cc, result):
-    native.run_cases(recorder, compiler, cc, result, fixtures(), 'local-references', VM, 'local_references_verified')
+    native.run_cases(recorder, compiler, cc, result, fixtures() + match_tails(), 'local-references',
+                     VM + TAIL_VM, 'local_references_verified')
 
 
 def main(argv=None):

@@ -20,6 +20,19 @@ class LocalReferences(unittest.TestCase):
         self.assertGreaterEqual(codes.count('E3006'), 24)
         self.assertGreaterEqual(codes.count('E3001'), 2)
 
+    def test_match_tail_priors(self):
+        cases = v.match_tails()
+        self.assertEqual(len(cases), 20)
+        self.assertTrue(all('match o' in c['source'] for c in cases))
+        rejected = {c['id']: c['expected']['stage0']['code'] for c in cases
+                    if c['expected']['status'] == 'rejected'}
+        self.assertEqual(rejected['MT-14'], 'E3001')
+        self.assertEqual({key for key, code in rejected.items() if code == 'E3006'},
+                         {'MT-01', 'MT-02', 'MT-03', 'MT-04', 'MT-07', 'MT-08', 'MT-09',
+                          'MT-11', 'MT-13', 'MT-16'})
+        self.assertNotIn('MT-12', rejected)
+        self.assertNotIn('MT-20', rejected)
+
     def test_borrow_refusal_must_match_stage0_position(self):
         doc = self.doc()
         case = next(c for c in doc['cases'] if c['expected']['status'] == 'rejected'
