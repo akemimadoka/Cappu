@@ -817,6 +817,7 @@ def accept(recorder, binary, cc):
         ("v2-class-pub-priv-field", "pub class A { pub priv: i32 }\npub fn g() -> i32 { return 1; }\n", "unsupported_feature", "E0002"),
         ("v2-pub-class-bare-copy", "pub class A { x: i32, copy }\npub fn g() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
         ("v2-stmt-match-missing-comma", tag_decl + "pub fn f(o: V) -> i32 { match o { A(x) => { return x; } B(y) => { return y; } }; }\n", "malformed_format", "E0001"),
+        ("v2-stmt-match-missing-semicolon", tag_decl + "pub fn f(o: V) -> i32 { match o { A(x) => { return x; }, B(y) => { return y; } } }\n", "malformed_format", "E0001"),
         *tuple(
             (f"v2-builtin-class-{bname}", f"class {bname} {{ x: u8 }}\npub fn g() -> i32 {{ return 1; }}\n", "semantic_mismatch", "E1012")
             for bname in ("char", "str", "u16", "u64", "u128", "i8", "i16", "i64", "i128", "isize", "f32", "f64", "HeapSlot")

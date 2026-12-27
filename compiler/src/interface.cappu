@@ -4269,7 +4269,8 @@ fn check_fn_body(
                 if i < limit && tok_is_byte(src, lex::get(tokens, i), 44) { had_comma = true; i = i + 1; }
                 if i < limit && tok_is_byte(src, lex::get(tokens, i), 125) {
                     i = i + 1;
-                    if i < limit && tok_is_byte(src, lex::get(tokens, i), 59) { i = i + 1; }
+                    if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 59) { return fail_fmt(st, 22, pos.line, pos.column); }
+                    i = i + 1;
                     let _ = vec_pop(&mut mframes);
                     let mut ci = 0usize;
                     while ci < mf.cov_count {
