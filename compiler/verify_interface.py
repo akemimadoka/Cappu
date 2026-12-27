@@ -1351,6 +1351,16 @@ def accept(recorder, binary, cc):
          "pub fn h_nested_sibling_ok(p: &mut O) { set_i32(&mut p.i.u, p.i.v); }\n"
          "pub fn loop_disjoint_ok(p: &mut O) { let s = &p.x; let mut i = 0; while i < 2 { i = i + *s; p.y = 3; } }\n"
          "pub fn loop_inner_borrow_ok(p: &mut O) { let mut i = 0; while i < 2 { let s = &p.x; i = i + *s; p.x = 3; } }\n"),
+        ("res-shared-arg-and-writeback-ok",
+         "pub type Pair = { x: i32, y: i32 };\n"
+         "fn see(p: &i32, y: i32) -> i32 { return *p + y; }\n"
+         "fn bump(p: &mut i32) -> i32 { *p = *p + 1; return *p; }\n"
+         "fn read(p: &i32) -> i32 { return *p; }\n"
+         "pub fn see_disjoint_ok(p: &mut Pair) -> i32 { return see(&p.x, bump(&mut p.y)); }\n"
+         "pub fn see_read_same_ok(p: &mut Pair) -> i32 { return see(&p.x, read(&p.x)); }\n"
+         "pub fn see_weak_read_a_ok(p: &mut Pair) -> i32 { let a = &mut p.x; return see(a, read(a)); }\n"
+         "pub fn assign_read_self_ok(p: &mut Pair) { p.x = read(&p.x); }\n"
+         "pub fn assign_bump_self_ok(p: &mut Pair) { p.x = bump(&mut p.x); }\n"),
     )
     res_emitted = {}
     for label, src_t in res_v1_probes:
@@ -1436,6 +1446,12 @@ def accept(recorder, binary, cc):
         # PR #340 r4 regressions: nested call arg lock (g), 2-level overlap, and ref-returning calls fail-closed E0002
         ("res-nested-call-active-lock", "pub type O = { x: i32, y: i32 };\nfn set(a: &mut i32, y: i32) { *a = y; }\nfn get(a: &i32) -> i32 { return *a; }\npub fn g(p: &mut O) { let r = &mut p.x; set(r, get(r)); }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-nested-field-active-lock", "pub type I = { u: i32, v: i32 };\npub type O = { x: i32, y: i32, i: I };\nfn set(a: &mut i32, y: i32) { *a = y; }\npub fn h_bad(p: &mut O) { set(&mut p.i.u, p.i.u); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        # PR #340 r5 regressions: shared call-arg lock, weakened exclusive source lock, and derived LHS vs parent read
+        ("res-shared-arg-nested-bump", "pub type Pair = { x: i32, y: i32 };\nfn see(p: &i32, y: i32) -> i32 { return *p + y; }\nfn bump(p: &mut i32) -> i32 { *p = *p + 1; return *p; }\npub fn f(p: &mut Pair) -> i32 { return see(&p.x, bump(&mut p.x)); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-shared-local-nested-bump", "pub type Pair = { x: i32, y: i32 };\nfn see(p: &i32, y: i32) -> i32 { return *p + y; }\nfn bump(p: &mut i32) -> i32 { *p = *p + 1; return *p; }\npub fn f(p: &mut Pair) -> i32 { let r = &p.x; return see(r, bump(&mut p.x)); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-weakened-mut-arg-parent-read", "pub type Pair = { x: i32, y: i32 };\nfn see(p: &i32, y: i32) -> i32 { return *p + y; }\npub fn f(p: &mut Pair) -> i32 { let a = &mut p.x; return see(a, p.x); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-weakened-mut-arg-nested-bump", "pub type Pair = { x: i32, y: i32 };\nfn see(p: &i32, y: i32) -> i32 { return *p + y; }\nfn bump(p: &mut i32) -> i32 { *p = *p + 1; return *p; }\npub fn f(p: &mut Pair) -> i32 { let a = &mut p.x; return see(a, bump(a)); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-deref-lhs-read-parent-call", "pub type Pair = { x: i32, y: i32 };\nfn read(p: &i32) -> i32 { return *p; }\npub fn f(p: &mut Pair) { let a = &mut p.x; *a = read(&p.x); }\n", [], [], False, "semantic_mismatch", "E1012"),
     )
     for label, src_t, aliases, dep_mods, attach_dep, category, code in res_v1_emit_neg:
         rdir = root / label

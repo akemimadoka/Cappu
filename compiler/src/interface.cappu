@@ -4538,7 +4538,7 @@ fn reduce_chk_op(st: &mut State, locals: &Vec<LocalSlot>, ops: &mut Vec<ChkOp>, 
             // unary '*' dereference
             let rk = type_ref_kind(&*st, v.ty);
             if rk != 2 && rk != 3 { return fail_sem(st, 20, line, col); }
-            if has_conflicting_active_lock(&*st, locals, v.orig_kind, v.orig_param, v.orig_path_start, v.orig_path_len, v.src_local, v.has_src_local) {
+            if has_conflicting_active_lock(&*st, locals, false, v.orig_kind, v.orig_param, v.orig_path_start, v.orig_path_len, v.src_local, v.has_src_local) {
                 return fail_sem(st, 26, line, col);
             }
             let inner = vec_get_copy(&st.shapes, v.ty - 7).inner_ty;
@@ -4690,6 +4690,7 @@ fn is_descendant_local(locals: &Vec<LocalSlot>, child: usize, ancestor: usize) -
 fn has_conflicting_active_lock(
     st: &State,
     locals: &Vec<LocalSlot>,
+    need_mut: bool,
     root_kind: u8,
     root_id: usize,
     p_start: usize,
@@ -4701,7 +4702,7 @@ fn has_conflicting_active_lock(
     let mut i = 0usize;
     while i < vec_len(&st.active_locks) {
         let lk = vec_get_copy(&st.active_locks, i);
-        if lk.is_mut && lk.orig_kind == root_kind && lk.orig_param == root_id {
+        if (lk.is_mut || need_mut) && lk.orig_kind == root_kind && lk.orig_param == root_id {
             let same_owner = lk.has_owner && has_access_local
                 && (lk.owner_local == access_local || (lk.allow_descendant && is_descendant_local(locals, access_local, lk.owner_local)));
             if !same_owner && paths_overlap(&st.body_steps, lk.path_start, lk.path_len, p_start, p_len) {
@@ -4795,6 +4796,7 @@ fn check_call_arg_effects(
     arg_idx: usize,
     exp_p: usize,
     uv: ChkVal,
+    orig_is_mut: bool,
     call_refs: &mut Vec<CallArgRef>,
     call_ref_start: usize,
     line: usize,
@@ -4854,10 +4856,13 @@ fn check_call_arg_effects(
         }
     }
     if rk == 2 || rk == 3 {
-        if has_conflicting_active_lock(&*st, &*locals, uv.orig_kind, uv.orig_param, uv.orig_path_start, uv.orig_path_len, uv.src_local, uv.has_src_local) {
+        let is_m = rk == 3;
+        let has_acc = uv.has_src_local || uv.has_parent_local;
+        let mut acc_loc = uv.parent_local;
+        if uv.has_src_local { acc_loc = uv.src_local; }
+        if has_conflicting_active_lock(&*st, &*locals, is_m, uv.orig_kind, uv.orig_param, uv.orig_path_start, uv.orig_path_len, acc_loc, has_acc) {
             return fail_sem(st, 26, line, col);
         }
-        let is_m = rk == 3;
         let mut ci = call_ref_start;
         while ci < vec_len(call_refs) {
             let prev = vec_get_copy(call_refs, ci);
@@ -4880,16 +4885,28 @@ fn check_call_arg_effects(
         }) {
             return fail_fmt(st, 99, 0, 0);
         }
-        if is_m {
+        if !push_call_arg_ref(&mut st.active_locks, CallArgRef {
+            is_mut: is_m,
+            orig_kind: uv.orig_kind,
+            orig_param: uv.orig_param,
+            path_start: uv.orig_path_start,
+            path_len: uv.orig_path_len,
+            has_owner: false,
+            owner_local: 0,
+            allow_descendant: false,
+        }) {
+            return fail_fmt(st, 99, 0, 0);
+        }
+        if !is_m && orig_is_mut && uv.has_src_local {
             if !push_call_arg_ref(&mut st.active_locks, CallArgRef {
                 is_mut: true,
                 orig_kind: uv.orig_kind,
                 orig_param: uv.orig_param,
                 path_start: uv.orig_path_start,
                 path_len: uv.orig_path_len,
-                has_owner: false,
-                owner_local: 0,
-                allow_descendant: false,
+                has_owner: true,
+                owner_local: uv.src_local,
+                allow_descendant: true,
             }) {
                 return fail_fmt(st, 99, 0, 0);
             }
@@ -5181,7 +5198,7 @@ fn check_expr_until(
                         Some(li) => {
                             let mut lv = vec_get_copy(locals, li);
                             if lv.moved || lv.invalidated { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
-                            if type_ref_kind(&*st, lv.ty) == 0 && has_conflicting_active_lock(&*st, &*locals, 3, li, 0, 0, li, false) {
+                            if type_ref_kind(&*st, lv.ty) == 0 && has_conflicting_active_lock(&*st, &*locals, false, 3, li, 0, 0, li, false) {
                                 let _ = fail_sem(st, 26, pos.line, pos.column);
                                 return fail_e;
                             }
@@ -5295,7 +5312,7 @@ fn check_expr_until(
                     let _ = fail_sem(st, 31, pos.line, pos.column);
                     return fail_e;
                 }
-                if has_conflicting_active_lock(&*st, &*locals, out_orig_kind, out_orig_param, path_start, path_len, base_lidx, true) {
+                if has_conflicting_active_lock(&*st, &*locals, want_mut, out_orig_kind, out_orig_param, path_start, path_len, base_lidx, true) {
                     let _ = fail_sem(st, 26, pos.line, pos.column);
                     return fail_e;
                 }
@@ -5358,7 +5375,7 @@ fn check_expr_until(
                     i = i + 2;
                 }
                 if (base_rk == 2 || base_rk == 3) && (base_v.orig_kind == 2 || base_v.orig_kind == 3) {
-                    if has_conflicting_active_lock(&*st, &*locals, base_v.orig_kind, base_v.orig_param, rps, rpl, base_v.src_local, base_v.has_src_local) {
+                    if has_conflicting_active_lock(&*st, &*locals, false, base_v.orig_kind, base_v.orig_param, rps, rpl, base_v.src_local, base_v.has_src_local) {
                         let _ = fail_sem(st, 26, pos.line, pos.column);
                         return fail_e;
                     }
@@ -5400,7 +5417,8 @@ fn check_expr_until(
                         None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
                     };
                     let crs = vec_get_copy(&call_ref_starts, vec_len(&call_ref_starts) - 1);
-                    if !check_call_arg_effects(&mut *st, locals, cf, ce.arg_count, exp_p, uav, &mut call_refs, crs, pos.line, pos.column) {
+                    let av_is_mut = type_ref_kind(&*st, av.ty) == 3;
+                    if !check_call_arg_effects(&mut *st, locals, cf, ce.arg_count, exp_p, uav, av_is_mut, &mut call_refs, crs, pos.line, pos.column) {
                         return fail_e;
                     }
                     ce.arg_count = ce.arg_count + 1;
@@ -5561,7 +5579,8 @@ fn check_expr_until(
                     match vec_pop(&mut call_ref_starts) { Some(x) => { crs = x; }, None => {} };
                     let mut cls = 0usize;
                     match vec_pop(&mut call_lock_starts) { Some(x) => { cls = x; }, None => {} };
-                    if !check_call_arg_effects(&mut *st, locals, cf, open_op.arg_count, exp_p, uav, &mut call_refs, crs, pos.line, pos.column) {
+                    let av_is_mut = type_ref_kind(&*st, av.ty) == 3;
+                    if !check_call_arg_effects(&mut *st, locals, cf, open_op.arg_count, exp_p, uav, av_is_mut, &mut call_refs, crs, pos.line, pos.column) {
                         return fail_e;
                     }
                     while vec_len(&call_refs) > crs { let _ = vec_pop(&mut call_refs); }
