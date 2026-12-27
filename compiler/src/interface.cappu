@@ -3663,6 +3663,7 @@ type LocalSlot = {
     is_mut: bool,
     moved: bool,
     invalidated: bool,
+    last_use_tok: usize,
     orig_kind: u8,
     orig_param: usize,
     orig_path_start: usize,
@@ -3721,6 +3722,7 @@ type ChkBlock = {
     always_returns: bool,
     then_returns: bool,
     cond_known: u8, // 0=unknown, 1=known_false, 2=known_true
+    start_tok: usize,
 };
 
 fn mk_local(name_s: Slice, ty: usize, is_mut: bool) -> LocalSlot {
@@ -3730,6 +3732,7 @@ fn mk_local(name_s: Slice, ty: usize, is_mut: bool) -> LocalSlot {
         is_mut: is_mut,
         moved: false,
         invalidated: false,
+        last_use_tok: 0,
         orig_kind: 0,
         orig_param: 0,
         orig_path_start: 0,
@@ -5141,12 +5144,14 @@ fn check_expr_until(
                     // Local variable reference
                     match resolve_local_slot(&st.pool, locals, name_s) {
                         Some(li) => {
-                            let lv = vec_get_copy(locals, li);
+                            let mut lv = vec_get_copy(locals, li);
                             if lv.moved || lv.invalidated { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
                             if type_ref_kind(&*st, lv.ty) == 0 && has_conflicting_active_lock(&*st, 3, li, 0, 0, li, false) {
                                 let _ = fail_sem(st, 26, pos.line, pos.column);
                                 return fail_e;
                             }
+                            lv.last_use_tok = i;
+                            vec_set_copy(locals, li, lv);
                             let mut rv = mk_val(lv.ty);
                             rv.has_src_local = true;
                             rv.src_local = li;
@@ -5197,6 +5202,8 @@ fn check_expr_until(
                     None => { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; },
                 };
                 if lv.moved || lv.invalidated { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
+                lv.last_use_tok = i;
+                vec_set_copy(locals, base_lidx, lv);
                 let lv_rk = type_ref_kind(&*st, lv.ty);
                 let mut cur_ty = lv.ty;
                 let mut out_orig_kind = 3u8; // local stack borrow by default
@@ -5346,7 +5353,7 @@ fn check_expr_until(
                     let exp_p = vec_get_copy(mod_params, cf.param_start + ce.arg_count).ty;
                     let mut uav = av;
                     match unify_chk_val(&*st, av, exp_p) {
-                        Some(uv) => { uav = uv; consume_chk_val(&*st, locals, uv); },
+                        Some(uv) => { uav = uv; if type_ref_kind(&*st, exp_p) != 3 { consume_chk_val(&*st, locals, uv); } },
                         None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
                     };
                     let crs = vec_get_copy(&call_ref_starts, vec_len(&call_ref_starts) - 1);
@@ -5504,7 +5511,7 @@ fn check_expr_until(
                     let exp_p = vec_get_copy(mod_params, cf.param_start + open_op.arg_count).ty;
                     let mut uav = av;
                     match unify_chk_val(&*st, av, exp_p) {
-                        Some(uv) => { uav = uv; consume_chk_val(&*st, locals, uv); },
+                        Some(uv) => { uav = uv; if type_ref_kind(&*st, exp_p) != 3 { consume_chk_val(&*st, locals, uv); } },
                         None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
                     };
                     let mut crs = 0usize;
@@ -6124,7 +6131,7 @@ fn check_fn_body(
     let mut mframes = vec_new::<MatchFrame>();
     let mut mcov = vec_new::<bool>();
     let mut moved_stack = vec_new::<u8>();
-    if !push_chk_blk(&mut blocks, ChkBlock { kind: 1, saved_locals: vec_len(&locals), saved_moved_start: 0, then_moved_start: 0, always_returns: false, then_returns: false, cond_known: 0 }) {
+    if !push_chk_blk(&mut blocks, ChkBlock { kind: 1, saved_locals: vec_len(&locals), saved_moved_start: 0, then_moved_start: 0, always_returns: false, then_returns: false, cond_known: 0, start_tok: 0 }) {
         return fail_fmt(st, 99, 0, 0);
     }
     let mut fn_returns = false;
@@ -6135,7 +6142,7 @@ fn check_fn_body(
         let t = lex::get(tokens, i);
         let pos = text::position(src, t.start);
         if tok_is_byte(src, t, 125) {
-            let mut popped = ChkBlock { kind: 1, saved_locals: 0, saved_moved_start: 0, then_moved_start: 0, always_returns: false, then_returns: false, cond_known: 0 };
+            let mut popped = ChkBlock { kind: 1, saved_locals: 0, saved_moved_start: 0, then_moved_start: 0, always_returns: false, then_returns: false, cond_known: 0, start_tok: 0 };
             match vec_pop(&mut blocks) { Some(bf) => { popped = bf; }, None => { return fail_fmt(st, 22, pos.line, pos.column); } };
             while vec_len(&locals) > popped.saved_locals { let _ = vec_pop(&mut locals); }
             i = i + 1;
@@ -6155,7 +6162,7 @@ fn check_fn_body(
                 i = i + 1;
                 if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 123) { return fail_fmt(st, 22, pos.line, pos.column); }
                 i = i + 1;
-                if !push_chk_blk(&mut blocks, ChkBlock { kind: 3, saved_locals: vec_len(&locals), saved_moved_start: popped.saved_moved_start, then_moved_start: then_start, always_returns: false, then_returns: popped.always_returns, cond_known: popped.cond_known }) {
+                if !push_chk_blk(&mut blocks, ChkBlock { kind: 3, saved_locals: vec_len(&locals), saved_moved_start: popped.saved_moved_start, then_moved_start: then_start, always_returns: false, then_returns: popped.always_returns, cond_known: popped.cond_known, start_tok: 0 }) {
                     return fail_fmt(st, 99, 0, 0);
                 }
             } else if popped.kind == 1 {
@@ -6188,10 +6195,14 @@ fn check_fn_body(
                     let pre_b = vec_get_copy(&moved_stack, popped.saved_moved_start + k);
                     let post_b = vec_get_copy(&moved_stack, popped.then_moved_start + k);
                     let pre_m = snap_moved(pre_b);
+                    let pre_i = snap_inv(pre_b);
                     let post_c = snap_moved(post_b);
                     let post_ci = snap_inv(post_b);
                     let mut sl = vec_get_copy(&locals, k);
                     if back_edge && !pre_m && sl.moved {
+                        return fail_sem(st, 26, pos.line, pos.column);
+                    }
+                    if back_edge && !pre_i && sl.invalidated && sl.last_use_tok >= popped.start_tok {
                         return fail_sem(st, 26, pos.line, pos.column);
                     }
                     // Loop exit is always immediately after `cond == false` (0-iteration path has state `post_c`).
@@ -6274,7 +6285,7 @@ fn check_fn_body(
                     i = ah.next;
                     if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 123) { return fail_fmt(st, 22, pos.line, pos.column); }
                     i = i + 1;
-                    if !push_chk_blk(&mut blocks, ChkBlock { kind: 5, saved_locals: saved, saved_moved_start: popped.saved_moved_start, then_moved_start: popped.then_moved_start, always_returns: false, then_returns: false, cond_known: 0 }) {
+                    if !push_chk_blk(&mut blocks, ChkBlock { kind: 5, saved_locals: saved, saved_moved_start: popped.saved_moved_start, then_moved_start: popped.then_moved_start, always_returns: false, then_returns: false, cond_known: 0, start_tok: 0 }) {
                         return fail_fmt(st, 99, 0, 0);
                     }
                 }
@@ -6484,7 +6495,7 @@ fn check_fn_body(
             if er.val.ty != 1 { return fail_sem(st, 30, pos.line, pos.column); }
             let mut mstart = 0usize;
             match push_moved_snapshot(&locals, &mut moved_stack) { Some(s) => { mstart = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
-            if !push_chk_blk(&mut blocks, ChkBlock { kind: 2, saved_locals: vec_len(&locals), saved_moved_start: mstart, then_moved_start: 0, always_returns: false, then_returns: false, cond_known: er.val.const_bool }) {
+            if !push_chk_blk(&mut blocks, ChkBlock { kind: 2, saved_locals: vec_len(&locals), saved_moved_start: mstart, then_moved_start: 0, always_returns: false, then_returns: false, cond_known: er.val.const_bool, start_tok: 0 }) {
                 return fail_fmt(st, 99, 0, 0);
             }
             i = er.next + 1;
@@ -6533,11 +6544,12 @@ fn check_fn_body(
             i = ah.next;
             if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 123) { return fail_fmt(st, 22, pos.line, pos.column); }
             i = i + 1;
-            if !push_chk_blk(&mut blocks, ChkBlock { kind: 5, saved_locals: saved, saved_moved_start: m_pre, then_moved_start: m_join, always_returns: false, then_returns: false, cond_known: 0 }) {
+            if !push_chk_blk(&mut blocks, ChkBlock { kind: 5, saved_locals: saved, saved_moved_start: m_pre, then_moved_start: m_join, always_returns: false, then_returns: false, cond_known: 0, start_tok: 0 }) {
                 return fail_fmt(st, 99, 0, 0);
             }
         } else if t.kind == 1 && tok_eq_5(src, t, 119, 104, 105, 108, 101) {
             // while cond {
+            let while_tok = i;
             i = i + 1;
             let mut pre_cond = 0usize;
             match push_moved_snapshot(&locals, &mut moved_stack) { Some(s) => { pre_cond = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
@@ -6546,7 +6558,7 @@ fn check_fn_body(
             if er.val.ty != 1 { return fail_sem(st, 30, pos.line, pos.column); }
             let mut post_cond = 0usize;
             match push_moved_snapshot(&locals, &mut moved_stack) { Some(s) => { post_cond = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
-            if !push_chk_blk(&mut blocks, ChkBlock { kind: 4, saved_locals: vec_len(&locals), saved_moved_start: pre_cond, then_moved_start: post_cond, always_returns: false, then_returns: false, cond_known: er.val.const_bool }) {
+            if !push_chk_blk(&mut blocks, ChkBlock { kind: 4, saved_locals: vec_len(&locals), saved_moved_start: pre_cond, then_moved_start: post_cond, always_returns: false, then_returns: false, cond_known: er.val.const_bool, start_tok: while_tok }) {
                 return fail_fmt(st, 99, 0, 0);
             }
             i = er.next + 1;
@@ -6578,6 +6590,8 @@ fn check_fn_body(
                     None => { return fail_sem(st, 26, pos.line, pos.column); },
                 };
                 if lv.moved || lv.invalidated || type_ref_kind(&*st, lv.ty) != 3 { return fail_sem(st, 31, pos.line, pos.column); }
+                lv.last_use_tok = i;
+                vec_set_copy(&mut locals, dlidx, lv);
                 let mut target_ty = vec_get_copy(&st.shapes, lv.ty - 7).inner_ty;
                 let wps = vec_len(&st.body_steps);
                 let mut wpl = 0usize;
@@ -6658,6 +6672,10 @@ fn check_fn_body(
                 if !through_mut_ref && !lv.is_mut { return fail_sem(st, 31, pos.line, pos.column); }
                 if assign_eq > i + 1 && lv_rk == 2 { return fail_sem(st, 31, pos.line, pos.column); }
                 if assign_eq > i + 1 && (lv.moved || lv.invalidated) { return fail_sem(st, 26, pos.line, pos.column); }
+                if through_mut_ref {
+                    lv.last_use_tok = i;
+                    vec_set_copy(&mut locals, lidx, lv);
+                }
                 let mut target_ty = lv.ty;
                 let wps = vec_len(&st.body_steps);
                 let mut wpl = 0usize;
