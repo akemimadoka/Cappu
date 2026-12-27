@@ -1325,7 +1325,11 @@ def accept(recorder, binary, cc):
          "pub fn f_ro(p: &mut Pair) -> i32 writes() { return g_ro(p); }\n"
          "pub fn g_wy(q: &mut Pair) writes(q.y) { q.y = 0; }\n"
          "pub fn f_wy(p: &mut Pair) writes(p.y) { g_wy(p); }\n"
-         "pub fn disjoint_write(p: &mut Pair) -> i32 { let a = &p.x; p.y = 1; return *a; }\n"),
+         "pub fn disjoint_write(p: &mut Pair) -> i32 { let a = &p.x; p.y = 1; return *a; }\n"
+         "pub fn sub_borrow_read_sibling(p: &mut Pair) { let a = &mut p.x; let y = p.y; *a = y; }\n"
+         "pub fn sub_borrow_then_parent_write(p: &mut Pair) { let a = &mut p.x; *a = 2; p.x = 3; }\n"
+         "pub fn branch_disjoint_inv(p: &mut Pair) { let a = &p.x; if p.y == 0 { p.x = 1; } else { let y = *a; } }\n"
+         "pub fn writes_x_sub_borrow(p: &mut Pair) writes(p.x) { let a = &mut p.x; *a = 1; }\n"),
     )
     res_emitted = {}
     for label, src_t in res_v1_probes:
@@ -1392,6 +1396,11 @@ def accept(recorder, binary, cc):
         ("res-two-overlapping-mut-borrows", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &mut Pair) { let a = &mut p.x; let b = &mut p.x; *a = 1; *b = 2; }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-write-then-return-ref", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &mut Pair) -> &i32 ensures borrows { return <- p.x; } { let a = &p.x; p.x = 1; return a; }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-call-invalidates-live-borrow", "pub type Pair = { x: i32, y: i32 };\npub fn g(q: &mut Pair) { q.x = 0; }\npub fn f(p: &mut Pair) -> i32 { let a = &p.x; g(p); return *a; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        # PR #340 r2 regressions: exclusive transfer write-domain check, reassignable ref local E0002, field read conflict
+        ("res-mut-reborrow-writes-empty", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &mut Pair) writes() { let a = &mut p.x; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-mut-move-writes-narrow", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &mut Pair) writes(p.x) { let a = p; a.x = 1; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-mut-ref-local-unsup", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &mut Pair) { let mut z = 0; let mut a = &mut z; a = &mut p.y; *a = 1; }\n", [], [], False, "unsupported_feature", "E0002"),
+        ("res-sub-borrow-read-same-conflict", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &mut Pair) { let a = &mut p.x; let y = p.x; *a = y; }\n", [], [], False, "semantic_mismatch", "E1012"),
     )
     for label, src_t, aliases, dep_mods, attach_dep, category, code in res_v1_emit_neg:
         rdir = root / label
