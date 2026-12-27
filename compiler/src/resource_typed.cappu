@@ -306,6 +306,13 @@ fn generic_instances(c: &mut Context, program: &bind::Types) -> bool {
     }
     return true;
 }
+// A call of a concrete function that returns `&mut T`. Its solved type is the
+// declared result, which may weaken where `&T` is expected.
+fn direct_result(c: &Context, program: &bind::Types, value: usize) -> bool {
+    let n = vec_get_copy(&c.data.nodes, value);
+    if n.kind != 4 || bind::function_type_parameters(program, n.index).count != 0 { return false; }
+    return bind::type_info(program, bind::function(program, n.index).result_type).kind == 5;
+}
 fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
     let raw = bind::expression_at(program, index);
     let mut start = 0usize; let mut end = 0usize;
@@ -596,7 +603,7 @@ fn constraints(c: &mut Context, program: &bind::Types, function: usize) -> bool 
                                     let raw = bind::expression_at(program, value);
                                     let mut borrow = false;
                                     if raw.kind == 7 { match raw.token { Some(t) => { borrow = bind::source_byte(program, t.start) == 38; }, None => {}, }; }
-                                    if c.references && f.result_type != 0 && bind::type_info(program, f.result_type).kind == 4 && (raw.kind == 2 || raw.kind == 6 || borrow) {
+                                    if c.references && f.result_type != 0 && bind::type_info(program, f.result_type).kind == 4 && (raw.kind == 2 || raw.kind == 6 || borrow || direct_result(&*c, program, value)) {
                                         if !push(&mut c.weakened, Edge { left: value, right: f.result_type, code: 4, at: s.byte_offset }) { return fail(c, 7, s.byte_offset); }
                                     } else if !anchor(&mut *c, value, domain::exact(f.result_type), 4, s.byte_offset) { return false; }
                                 },
@@ -616,10 +623,10 @@ fn constraints(c: &mut Context, program: &bind::Types, function: usize) -> bool 
                                         let mut at = s.byte_offset;
                                         match s.type_name { Some(token) => { at = token.start; }, None => {}, };
                                         // `let r: &T = q` keeps q's own descriptor; a `&mut T`
-                                        // name or record leaf weakens to the annotated shared view
+                                        // name, record leaf or direct result weakens to the shared view
                                         // after solving.
                                         let shape = bind::expression_at(program, value).kind;
-                                        if c.references && bind::type_info(program, ty).kind == 4 && (shape == 2 || shape == 6) {
+                                        if c.references && bind::type_info(program, ty).kind == 4 && (shape == 2 || shape == 6 || direct_result(&*c, program, value)) {
                                             if !push(&mut c.weakened, Edge { left: value, right: ty, code: 11, at: at }) { return fail(c, 7, at); }
                                         } else if !anchor(&mut *c, value, domain::exact(ty), 11, at) { return false; }
                                     }, None => {},
