@@ -208,14 +208,14 @@ python -m unittest compiler.tests.test_variant_reference
 
 最初的解析单元在普通布局层关闭 union。普通 union 布局接通后，该关闭边界移到 [函数体绑定入口](../../compiler/src/bind.cappu)：即使 types::Program 已有布局，也以 code 10 拒绝创建包含 union 的旧函数体 owner；未使用的声明同样关闭。资源完整类型单元允许非空 union 进入 Signatures / Bound / Types，现也接通普通 BodyTypes / Prepared；空 union 仍为 phase 2 / code 10。[契约入口](../../compiler/src/resource_contracts.cappu)现允许普通 union、局部带票 union 与新建条件输出；裸线性输入及原身份输出路由穿过 union 时以 phase7/code10 显式关闭，互斥输出保留条件性。资源语法在普通入口的既有范围拒绝保持。BodyTypes / Prepared 只证明普通类型 / 存储，成员状态另由共享状态引擎检查，不能混作最终资源或代码生成 owner。
 
-[解析清单 C1600–C1623](../../compiler/fixtures/variants/parser.json)有 17 个合法语法树和 7 个语法拒绝，登记区间 C1600–C1649。先验手写树覆盖三类声明区别、字段顺序、构造 / 投影 / 切换语句、前向字段类型、参数 / 返回、UTF-8 / CRLF、能力记录、零存储成员，亦刻意保留重复字段、多个构造成员、递归 union 等尚未做语义裁决的语法树。两个普通 struct / class 对照不带 union 关闭预期。泛型 union 与成员访问修饰尚未开放，语法错误精确核对当前位置。
+[解析清单 C1600–C1623](../../compiler/fixtures/variants/parser.json)有 18 个合法语法树和 6 个语法拒绝，登记区间 C1600–C1649。先验手写树覆盖三类声明区别、字段顺序、构造 / 投影 / 切换语句、前向字段类型、参数 / 返回、UTF-8 / CRLF、能力记录、零存储成员，亦刻意保留重复字段、多个构造成员、递归 union 等尚未做语义裁决的语法树。两个普通 struct / class 对照不带 union 关闭预期。C1622 的泛型 union 声明可解析，字段类型保留为 T。类型参数的区间由 G1-14 另验。单态类型、资源签名和检查入口仍在声明名处拒绝模板，两个旧发射器也不得生成 C。成员访问修饰仍在语法阶段拒绝。
 
 ```powershell
 python compiler/verify_variant_parser.py --cappu <stage0-cappu.exe>
 python -m unittest compiler.tests.test_variant_parser
 ```
 
-[专项](../../compiler/verify_variant_parser.py)实际构建 Cappu AST 驱动，逐项比较 VM / 隔离本机序列化结果与独立树。九个损坏控制覆盖将 union 冒充 struct / class、未定义 kind、布尔 / 浮点冒充整数、外部字段范围、无归属字段和错误来源。15 个 union 语法场景另在双端查询普通 types 的布局成功或精确错误、资源 Signatures 的接受 / 原声明错误，以及最终 Checked 的关闭阶段 / code / 字节位置，再实际调用两种 C11 驱动，要求精确失败且没有 C 输出。重复字段、递归与多成员构造各保留其更早的精确错误。成功的语法报告始终 `active_member_semantics_verified=false`；不将范围关闭定义为 union 的最终语言语义。
+[专项](../../compiler/verify_variant_parser.py)实际构建 Cappu AST 驱动，逐项比较 VM / 隔离本机序列化结果与独立树。九个损坏控制覆盖将 union 冒充 struct / class、未定义 kind、布尔 / 浮点冒充整数、外部字段范围、无归属字段和错误来源。16 个 union 语法场景另在双端查询普通 types 的布局成功或精确错误、资源 Signatures 的接受 / 原声明错误，以及最终 Checked 的关闭阶段 / code / 字节位置，再实际调用两种 C11 驱动，要求精确失败且没有 C 输出。重复字段、递归与多成员构造各保留其更早的精确错误。成功的语法报告始终 `active_member_semantics_verified=false`；不将范围关闭定义为 union 的最终语言语义。
 
 ## 普通 union 的完整成员类型与重叠布局
 

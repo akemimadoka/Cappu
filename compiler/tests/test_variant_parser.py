@@ -36,11 +36,20 @@ class VariantParserTests(unittest.TestCase):
             with self.assertRaises((ValueError, IndexError, KeyError)):
                 v.check_tree(raw, source, expected)
 
+    def test_generic_union_parses_but_stays_out_of_monomorphic_owners(self):
+        case = next(c for c in v.fixtures() if c["id"] == "C1622")
+        self.assertEqual(case["source"], "type U<T> = union {x:T};fn main(){}")
+        union, = case["expected"]["aggregates"]
+        self.assertEqual((union["kind"], union["fields"][0]["type"]), ("union", "T"))
+        self.assertEqual(case["union_name_offset"], 5)
+        for owner, phase in (("layout_error", 1), ("signature_error", 2), ("checked_error", 2)):
+            self.assertEqual(case[owner], dict(phase=phase, code=10, at=5))
+
     def test_fixture_boundaries_do_not_certify_constructor_or_member_validity(self):
         cases = v.fixtures()
         self.assertEqual(len(cases), 24)
-        self.assertEqual(sum("union_name_offset" in c for c in cases), 15)
-        self.assertEqual(sum("diagnostic" in c["expected"] for c in cases), 7)
+        self.assertEqual(sum("union_name_offset" in c for c in cases), 16)
+        self.assertEqual(sum("diagnostic" in c["expected"] for c in cases), 6)
         for name in ["two-constructor-members-not-certified", "duplicate-member-not-certified",
                      "recursive-union-not-certified", "unused-union-still-closes-check-owners"]:
             case = next(c for c in cases if c["name"] == name)
