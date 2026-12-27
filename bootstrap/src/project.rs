@@ -112,6 +112,9 @@ pub(crate) enum Stub {
 
 #[derive(Default)]
 struct Loader {
+    /// B6 interface check: other modules are stubs, so an item import that
+    /// names nothing is an error only where the item is used.
+    stubs: bool,
     packages: Vec<Package>,
     manifests: Vec<PathBuf>,
     package_ids: BTreeMap<PathBuf, usize>,
@@ -354,6 +357,7 @@ impl Loader {
                 values,
                 imported_types: BTreeMap::new(),
                 imported_values: BTreeMap::new(),
+                missing_imports: BTreeMap::new(),
             });
         }
         // Item imports need every module's own declarations first.
@@ -363,8 +367,17 @@ impl Loader {
                     continue;
                 };
                 for item in items {
-                    let (types, values) = scopes[*target].exports(import, item)?;
+                    let exports = scopes[*target].exports(import, item);
                     let scope = &mut scopes[id];
+                    let (types, values) = match exports {
+                        Err(diagnostic) if self.stubs => {
+                            (scope.missing_imports)
+                                .entry(item.local.clone())
+                                .or_insert(diagnostic);
+                            continue;
+                        }
+                        exports => exports?,
+                    };
                     if let Some(qualified) = types {
                         if crate::resolve::reserved_import_type(&item.local) {
                             return Err(Diagnostic::error(
@@ -449,6 +462,8 @@ struct Scope {
     /// Item imports: local name to the defining module's qualified name.
     imported_types: BTreeMap<String, String>,
     imported_values: BTreeMap<String, String>,
+    /// Item imports a stub cannot supply, reported at the first use.
+    missing_imports: BTreeMap<String, Diagnostic>,
 }
 
 impl Scope {
@@ -553,6 +568,8 @@ impl Scopes {
             *name = source.qualified(name);
         } else if let Some(qualified) = names(source).1.get(name) {
             name.clone_from(qualified);
+        } else if let Some(diagnostic) = source.missing_imports.get(name) {
+            return Err(diagnostic.clone());
         }
         Ok(())
     }
@@ -676,7 +693,10 @@ fn check_module_inner(
     scope: impl FnOnce(&Program) -> Result<(), Diagnostic> + Send,
     stub: impl Fn(&str, &str) -> Stub,
 ) -> Result<(Vec<Function>, CheckedProgram, Vec<String>), Diagnostic> {
-    let mut loader = Loader::default();
+    let mut loader = Loader {
+        stubs: true,
+        ..Loader::default()
+    };
     loader.packages.push(Package::default());
     let first_line = 2;
     let program = crate::syntax::parse_module(source, first_line, &mut loader.next_parameter)?;
