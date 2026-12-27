@@ -1340,12 +1340,15 @@ def accept(recorder, binary, cc):
          "pub fn writeback_mut_ok(p: &mut Pair) { let a = &mut p.x; p.x = *a; }\n"
          "pub fn writeback_deref_self_ok(p: &mut Pair) { let a = &mut p.x; *a = *a + 1; }\n"),
         ("res-reborrow-and-loop-ok",
-         "pub type O = { x: i32, y: i32 };\n"
+         "pub type I = { u: i32, v: i32 };\n"
+         "pub type O = { x: i32, y: i32, i: I };\n"
          "fn sx(p: &mut O) writes(p.x) { p.x = 1; }\n"
          "fn inc(q: &mut i32) { *q = *q + 1; }\n"
+         "fn set_i32(a: &mut i32, y: i32) { *a = y; }\n"
          "pub fn e_ok(p: &mut O) { sx(p); p.y = 2; }\n"
          "pub fn f_ok(p: &mut O) { sx(p); sx(p); }\n"
          "pub fn g_ok(p: &mut O) { let q = &mut p.x; inc(q); inc(q); }\n"
+         "pub fn h_nested_sibling_ok(p: &mut O) { set_i32(&mut p.i.u, p.i.v); }\n"
          "pub fn loop_disjoint_ok(p: &mut O) { let s = &p.x; let mut i = 0; while i < 2 { i = i + *s; p.y = 3; } }\n"
          "pub fn loop_inner_borrow_ok(p: &mut O) { let mut i = 0; while i < 2 { let s = &p.x; i = i + *s; p.x = 3; } }\n"),
     )
@@ -1430,6 +1433,9 @@ def accept(recorder, binary, cc):
         ("res-loop-backedge-b", "pub type O = { x: i32, y: i32 };\npub fn b(p: &mut O) { let s = &p.x; let mut i = 0; while i < 2 { i = i + *s; p.x = 3; } }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-loop-backedge-c", "pub type O = { x: i32, y: i32 };\npub fn c(p: &mut O) { let r = &mut p.x; let mut i = 0; while i < 2 { *r = 1; i = p.x + 1; } }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-loop-backedge-d", "pub type O = { x: i32, y: i32 };\npub fn d(p: &mut O) { let s = &p.x; while *s < 2 { p.x = 5; } }\n", [], [], False, "semantic_mismatch", "E1012"),
+        # PR #340 r4 regressions: nested call arg lock (g), 2-level overlap, and ref-returning calls fail-closed E0002
+        ("res-nested-call-active-lock", "pub type O = { x: i32, y: i32 };\nfn set(a: &mut i32, y: i32) { *a = y; }\nfn get(a: &i32) -> i32 { return *a; }\npub fn g(p: &mut O) { let r = &mut p.x; set(r, get(r)); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-nested-field-active-lock", "pub type I = { u: i32, v: i32 };\npub type O = { x: i32, y: i32, i: I };\nfn set(a: &mut i32, y: i32) { *a = y; }\npub fn h_bad(p: &mut O) { set(&mut p.i.u, p.i.u); }\n", [], [], False, "semantic_mismatch", "E1012"),
     )
     for label, src_t, aliases, dep_mods, attach_dep, category, code in res_v1_emit_neg:
         rdir = root / label
@@ -1463,6 +1469,31 @@ def accept(recorder, binary, cc):
         s0_obj = _parse_strict_json(recorder.run([binary, "interface", s0_in], expected=exp_exit, kind="decision_mismatch", separate_stderr=True).encode("utf-8"), f"{label}:s0")
         if s0_obj.get("status") != "error" or s0_obj.get("category") != category or s0_obj.get("code") != code:
             raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {s0_obj}, expected {category}/{code}")
+
+    # Slice 3b fail-closed scope boundary probes (F0 E0002 for calls returning references or D077 ref records)
+    for label, src_t in (
+        ("res-call-ret-mut-ref-unsup", "pub type O = { x: i32, y: i32 };\nfn fx(p: &mut O) -> &mut i32 ensures borrows { return <- p.x; } { return &mut p.x; }\npub fn a(p: &mut O) { let r = fx(p); let s = &mut p.x; let m = *r; }\n"),
+        ("res-call-ret-ref-record-unsup", "pub type O = { x: i32, y: i32 };\npub type RR = { a: &mut i32, b: &i32 };\nfn rr(p: &mut O) -> RR ensures borrows { return.a <- p.x; return.b <- p.y; } { return RR { a: &mut p.x, b: &p.y }; }\npub fn c(p: &mut O) { let h = rr(p); p.x = 2; let m = *h.b; }\n"),
+    ):
+        rdir = root / label
+        rdir.mkdir()
+        f0_in = rdir / "f0.bundle"
+        f0_in.write_bytes(build_bundle("emit", {**v2_base_ctx, "deps": []}, source=src_t))
+        f0_out = rdir / "f0.json"
+        f0_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", f0_in, "--output", f0_out, "--fuel", "20000000"],
+            expected=2,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0")
+        f0_err = check_case_output(
+            {"id": label, "mode": "emit", "expected": {"status": "error", "category": "unsupported_feature", "code": "E0002"}},
+            f0_res,
+            f0_out.read_bytes(),
+        )
+        if "cappui" in f0_err or "check" in f0_err:
+            raise LexerFailure("outcome_mismatch", f"{label}: rejected F0 emit minted cappui/check")
 
     # Negative CHECK mutations on resource-v1 borrows and writes (differential against Stage 0)
     d077_obj = res_emitted["res-d077-record-leaves"]
