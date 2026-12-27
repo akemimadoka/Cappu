@@ -461,9 +461,22 @@ fn resolve_value(p: model::Types, bits: u8, applied: bool) -> result::Result<Con
 // Reference programs: signature contracts, reference body types, then the
 // sealed access check, then storage. Access diagnostics precede storage.
 pub fn resolve_references(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic> {
-    match build(&p, false) {
+    return reference_contracts(p, bits, false);
+}
+pub fn analyze_data_references(source: text::Source, bits: u8) -> result::Result<Contracts,Diagnostic> {
+    match model::analyze_data_references(source) {
+        Err(e) => { return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position }); },
+        Ok(p) => { return reference_contracts(p, bits, true); },
+    };
+}
+fn reference_body(p: model::Types, bits: u8, applied: bool) -> result::Result<typed::BodyTypes,typed::Diagnostic> {
+    if applied { return typed::check_data_reference_model(p, bits); }
+    return typed::check_reference_types(p, bits);
+}
+fn reference_contracts(p: model::Types, bits: u8, applied: bool) -> result::Result<Contracts,Diagnostic> {
+    match build(&p, applied) {
         Err(e)=>{return result::err(Diagnostic { phase:7,code:e.code,position:model::position(&p,e.at) });},
-        Ok(data)=>{match typed::check_reference_types(p,bits) {
+        Ok(data)=>{match reference_body(p,bits,applied) {
             Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},
             Ok(body)=>{match refpaths::resolve(body) {
                 Err(e)=>{return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position });},

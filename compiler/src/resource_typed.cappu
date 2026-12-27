@@ -1653,10 +1653,16 @@ fn solve_body(model: bind::Types, bits: u8, references: bool, instances: bool) -
 // Opt into by-value data instances only for a model built by that factory.
 // Generic function calls from concrete bodies still require expansion.
 pub fn check_data_model(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
+    return solve_data_body(model, bits, false);
+}
+pub fn check_data_reference_model(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> {
+    return solve_data_body(model, bits, true);
+}
+fn solve_data_body(model: bind::Types, bits: u8, references: bool) -> result::Result<BodyTypes, Diagnostic> {
     if !bind::has_data_instances(&model) {
         return result::err(Diagnostic { phase: 5, code: 10, position: bind::position(&model, 0) });
     }
-    return solve_body(model, bits, false, false);
+    return solve_body(model, bits, references, false);
 }
 pub fn has_data_instances(p: &BodyTypes) -> bool { return bind::has_data_instances(&p.model); }
 // The observation entry only lends this body to its caller.
