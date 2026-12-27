@@ -464,6 +464,7 @@ pub fn analyze_references(source: text::Source, bits: u8) -> result::Result<Prep
         }; },
     };
 }
+pub fn has_data_instances(p: &Prepared) -> bool { return typed::has_data_instances(&p.body); }
 pub fn references(p: &Prepared) -> bool { match &p.references { Ok(_) => { return true; }, Err(_) => { return false; }, }; }
 pub fn loan_count(p: &Prepared) -> usize { match &p.references { Ok(r) => { return calls::loan_count(&r.accesses); }, Err(_) => { return 0; }, }; }
 pub fn loan(p: &Prepared, i: usize) -> Option<calls::Loan> {

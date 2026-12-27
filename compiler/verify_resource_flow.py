@@ -199,6 +199,7 @@ SUB_SUITES = (
     ('reference-execution', 'verify_reference_execution', 'reference_execution'),
     ('reference-native', 'verify_reference_native', 'reference_native'),
     ('generic-native', 'verify_generic_native', 'generic_native'),
+    ('instance-flow', 'verify_instance_flow', 'instance_flow'),
     ('local-references', 'verify_local_references', 'local_references'),
     ('reference-returns', 'verify_reference_returns', 'reference_returns'),
     ('reference-leaves', 'verify_reference_leaves', 'reference_leaves'),
