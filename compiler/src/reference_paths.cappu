@@ -20,7 +20,11 @@ type Failure = { code: u8, at: usize };
 // A4c-R4c (D077): the view of each reference leaf of a record value that
 // holds references; leaf_ranges parallels values.
 pub type Leaf = { field: usize, view: usize };
-class Data { places: Vec<Place>, paths: Vec<usize>, values: Vec<Value>, leaves: Vec<Leaf>, leaf_ranges: Vec<parser::Range> }
+// A direct result may view a projection but keeps the source argument
+// borrowed. Track the outermost source place separately from the returned
+// view. The immediate argument ID still identifies the selected local/leaf.
+pub type Origin = { argument: usize, place: usize, exclusive: bool };
+class Data { origins: Vec<Option<Origin>>, places: Vec<Place>, paths: Vec<usize>, values: Vec<Value>, leaves: Vec<Leaf>, leaf_ranges: Vec<parser::Range> }
 pub class Paths { priv body: typed::BodyTypes, priv data: Data }
 // The path tables of a Paths split from its BodyTypes. Read-only queries; no
 // factory rebuilds a Paths from parts, so a Table cannot be paired with a
@@ -104,17 +108,31 @@ fn returned(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::Node) 
     let mut steps = vec_new::<usize>();
     let source = typed::borrows_source(body, n.index, &mut steps);
     if source.code != 0 || !source.present { let _ = fail(b, 10, n.start); return None; }
+    if source.field != returns::none() { let _ = fail(b, 9, n.start); return None; }
     return sourced(b, body, i, n, source, &steps, typed::type_info(body, n.type_id).base);
 }
 // The view of one summarized result (leaf): the declared argument's view
 // extended by the clause's input path.
 fn sourced(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::Node, source: returns::Resolved, steps: &Vec<usize>, base: usize) -> Option<usize> {
-    let index = source.parameter - typed::function(body, n.index).parameters.start;
+    let start = typed::function(body, n.index).parameters.start;
+    if source.parameter < start { let _ = fail(b, 9, n.start); return None; }
+    let index = source.parameter - start;
     if index >= n.arguments.count { let _ = fail(b, 9, n.start); return None; }
     let argument = typed::link(body, n.arguments.start + index);
     if argument >= i { let _ = fail(b, 9, n.start); return None; }
     match vec_get_copy(&b.data.values, argument).view {
         Some(id) => {
+            if source.field == returns::none() {
+                // A direct result retains only its selected input. In postorder
+                // a nested call has already recorded its own source loan.
+                let mut exclusive = exclusive_argument(body, n, index);
+                let mut place = id;
+                match vec_get_copy(&b.data.origins, argument) {
+                    Some(parent) => { place = parent.place; exclusive = exclusive || parent.exclusive; },
+                    None => {},
+                };
+                vec_set_copy(&mut b.data.origins, i, Some(Origin { argument: argument, place: place, exclusive: exclusive }));
+            }
             let old = vec_get_copy(&b.data.places, id); let mut path = vec_new::<usize>(); let mut k = 0usize;
             if old.path.count > 128 || vec_len(steps) > 128 - old.path.count { let _ = fail(b, 10, n.start); return None; }
             while k < old.path.count { if !push(&mut path, vec_get_copy(&b.data.paths, old.path.start + k)) { let _ = fail(b, 7, n.start); return None; } k = k + 1; }
@@ -183,7 +201,7 @@ fn record_leaves(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::N
     return true;
 }
 fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
-    let mut b = Builder { data: Data { places: vec_new(), paths: vec_new(), values: vec_new(), leaves: vec_new(), leaf_ranges: vec_new() },
+    let mut b = Builder { data: Data { origins: vec_new(), places: vec_new(), paths: vec_new(), values: vec_new(), leaves: vec_new(), leaf_ranges: vec_new() },
         error: Failure { code: 0, at: 0 } };
     let mut i = 0usize;
     let mut tracked = vec_new::<bool>();
@@ -217,6 +235,7 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
         let n = typed::node(body, i); let ty = typed::type_info(body, n.type_id);
         let reference = ty.kind == 4 || ty.kind == 5;
         let mut value = Value { view: None, place: None };
+        if !push(&mut b.data.origins, None) { return result::err(Failure { code: 7, at: n.start }); }
         let first_leaf = vec_len(&b.data.leaves);
         if ty.kind == 1 && typed::holds_references(body, n.type_id) && !record_leaves(&mut b, body, i, n) { return result::err(b.error); }
         if n.kind == 2 && reference {
@@ -312,10 +331,16 @@ pub fn argument(p: &Paths, call: usize, index: usize) -> usize {
 // Explicit &mut keeps its exclusive loan even when the callee gets &T.
 // A bare descriptor instead reborrows according to the formal parameter.
 pub fn argument_exclusive(p: &Paths, call: usize, index: usize) -> bool {
-    let arg = typed::node(&p.body, argument(p, call, index));
-    let f = typed::function(&p.body, typed::node(&p.body, call).index);
-    let formal = typed::parameter(&p.body, f.parameters.start + index);
-    return arg.kind == 18 || typed::type_info(&p.body, formal.type_id).kind == 5;
+    return exclusive_argument(&p.body, typed::node(&p.body, call), index);
+}
+fn exclusive_argument(body: &typed::BodyTypes, call: typed::Node, index: usize) -> bool {
+    let arg = typed::node(body, typed::link(body, call.arguments.start + index));
+    let f = typed::function(body, call.index);
+    let formal = typed::parameter(body, f.parameters.start + index);
+    return arg.kind == 18 || typed::type_info(body, formal.type_id).kind == 5;
+}
+pub fn result_origin(p: &Paths, i: usize) -> Option<Origin> {
+    return vec_get_copy(&p.data.origins, i);
 }
 // Check the declared entry mode of the original formal, including for
 // projections and forwarded descriptors. This does not prove caller validity.

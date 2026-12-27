@@ -161,7 +161,7 @@ Paths 以 `(local, root)` 区分局部与全局参数编号。模式 0 表示自
 
 [C4920–C4939](../../compiler/fixtures/references/calls.json) 覆盖实参顺序、共享重借用、提升字段、
 构造器内部读取、嵌套与顺序调用释放。 [专项](../../compiler/verify_reference_calls.py)
-核对 Stage 0 接受或 E3006，逐例比较 F0 直接和分层入口的 VM 与空 PATH 本机查询。
+核对 Stage 0 的接受结果或 E3006 首诊及位置，逐例比较 F0 直接和分层入口的 VM 与空 PATH 本机查询。字段读取冲突指向整条路径的起点，例如 `p.x` 中的 `p`。
 资源 typing 门槛包含该专项，完整借用验收仍为 `reference_borrowing_verified=false`。
 
 ```text
@@ -300,10 +300,11 @@ A4c-R4b 接通 `ensures borrows { return <- p.path; }` 的直接引用结果（�
 - 签名：`reference_returns` 解析摘要，要求恰有一条 `return <- 形参路径`，来源为借用形参，字段路径存在且终点类型与结果所指类型一致，独占结果只能来自独占形参。违反时契约阶段报 7/11（Stage 0 E2010；Stage 0 位置在函数起点，F0 指向出错的摘要记号）。逐叶结果路径见下一节。
 - 类型：`return &p.x`、返回独占名称或 `&mut *p` 作为共享结果时与注解 `let` 相同地弱化。
 - 定义处：每条可达正常返回的视图须恰为声明形参的所指位置加摘要路径，否则在 `return` 处报 6/15（E3010）。
-- 调用者：结果的视图为声明实参的视图加摘要路径，不读取被调函数体。由调用初始化的引用局部以结果的共享 / 独占模式持有实际源实参借用直至其最后使用，并保持经引用局部重借用时的持有者存活；作为临时值的结果在外层调用期间保持借用。计划以位置种类 6（返回描述符临时值的所指）对其解引用。
+- 调用者通过摘要投影得到结果的实际视图，另行保留来源实参的借用范围与独占性。若 `yb` 从 `&mut p` 返回 `p.y` 的引用，`set(yb(&mut p), p.x)` 在读取 `p.x` 时报 6/11。若来源仅为 `&mut w.l`，则允许读取 `w.r.x`。多层调用逐层只沿摘要指定的实参延续借用。
+- 局部绑定的来源借用延续到持有者或其派生引用最后一次使用。作为外层实参的临时引用保留来源借用至外层调用完成，已读成标量的值不再保留引用。非泛型调用返回的独占引用可传给所指类型相同的共享形参，原独占来源仍受保护。实参记录中的位置保持为实际投影，不扩大被调方的读写范围。
 - 调用期检查另修正：移动非 Copy 局部或按值形参时，与以该变量为根的活动实参借用冲突（`observe(&t, release(t))` 报 6/11）。
 
-[returns.json](../../compiler/fixtures/references/returns.json)（RR-01–RR-56）收录 Stage 0 `returned_references` 测试中的完整程序及补充用例，由 [verify_reference_returns.py](../../compiler/verify_reference_returns.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3005 / E3010 的代码与位置均与 Stage 0 一致，E2010 核对代码。
+[returns.json](../../compiler/fixtures/references/returns.json)（RR-01–RR-103）收录 Stage 0 `returned_references` 测试中的完整程序及补充用例，由 [verify_reference_returns.py](../../compiler/verify_reference_returns.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3005 / E3010 的代码与位置均与 Stage 0 一致，E2010 核对代码。
 
 已知限制：经能力子集视图借用（`&Ticket +Live` 借用 `Ticket +Live +Ready`）仍报 5/10；重借用返回临时值（`&*f(&x)`）报 5/10（Stage 0 E0002）；`Option<&T>` 及外部引用返回不支持；F0 本机代码不含 Stage 0 的返回地址守卫。
 

@@ -118,14 +118,10 @@ fn roots(c: &mut Checker, p: &paths::Paths) -> Fault {
         let n = paths::body_node(p, i); let mut input = i;
         if n.kind == 9 || n.kind == 16 || n.kind == 17 || n.kind == 18 { input = n.left; }
         else if n.kind == 4 && paths::reference_type(p, n.type_id) {
-            let mut steps = vec_new::<usize>();
-            let source = paths::borrows_source(p, n.index, &mut steps);
-            if source.code != 0 { return Fault { code: source.code, at: n.start }; }
-            let start = paths::parameter_start(p, n.index);
-            if !source.present || source.field != returns::none() || source.parameter < start || source.parameter - start >= n.arguments.count {
-                return Fault { code: 9, at: n.start };
-            }
-            input = paths::argument(p, i, source.parameter - start);
+            match paths::result_origin(p, i) {
+                Some(origin) => { input = origin.argument; },
+                None => { return Fault { code: 9, at: n.start }; },
+            };
         }
         let mut root = i;
         if input != i {
@@ -189,7 +185,7 @@ fn owned_access(c: &mut Checker, p: &paths::Paths, i: usize, exclusive: bool) ->
         view: None, exclusive: exclusive, via: 0, at: leftmost(p, i) });
 }
 // Diagnostics point at the start of the whole place path, not at its last member.
-fn leftmost(p: &paths::Paths, i: usize) -> usize {
+pub fn leftmost(p: &paths::Paths, i: usize) -> usize {
     let mut at = i;
     while paths::body_node(p, at).kind == 9 { at = paths::body_node(p, at).left; }
     return paths::body_node(p, at).start;
@@ -417,10 +413,11 @@ fn initialize(c: &mut Checker, p: &paths::Paths, k: usize, e: usize, annotated: 
     } else if n.kind == 4 {
         // A4c-R4b: the result keeps the actual source argument borrowed (and
         // its holder live) until its own last use.
-        let mut steps = vec_new::<usize>(); let source = paths::borrows_source(p, n.index, &mut steps);
-        if source.code == 0 && source.present && source.field == returns::none() {
-            return argument_loan(c, p, k, e, source.parameter - paths::parameter_start(p, n.index), exclusive, returns::none());
-        }
+        match paths::result_origin(p, e) {
+            Some(origin) => {
+                return keep_source(c, p, k, origin.argument, origin.place, origin.exclusive, returns::none());
+            }, None => { record(c, 9, n.start); return false; },
+        };
     } else {
         let from = read_slot(&*c, p, vec_get_copy(&c.roots, e));
         if from != 0 { join(c, from, k); }
@@ -440,16 +437,21 @@ fn initialize(c: &mut Checker, p: &paths::Paths, k: usize, e: usize, annotated: 
 // Slot k keeps argument index of call e borrowed.
 fn argument_loan(c: &mut Checker, p: &paths::Paths, k: usize, e: usize, index: usize, exclusive: bool, family: usize) -> bool {
     let argument = paths::argument(p, e, index);
-    let a = paths::body_node(p, argument);
+    let lock = exclusive || paths::argument_exclusive(p, e, index);
+    match paths::result_origin(p, argument) {
+        Some(origin) => { return keep_source(c, p, k, argument, origin.place, lock || origin.exclusive, family); },
+        None => {},
+    };
+    match paths::value(p, argument).view {
+        Some(place) => { return keep_source(c, p, k, argument, place, lock, family); },
+        None => { record(c, 9, paths::body_node(p, argument).start); return false; },
+    };
+}
+fn keep_source(c: &mut Checker, p: &paths::Paths, k: usize, argument: usize, place: usize, exclusive: bool, family: usize) -> bool {
     let through = read_slot(&*c, p, vec_get_copy(&c.roots, argument));
     if through != 0 { join(c, through, k); }
-    match paths::value(p, argument).view {
-        Some(place) => {
-            if vec_len(&c.loans) >= 32 { record(c, 10, a.start); return false; }
-            if !push(&mut c.loans, Loan { holder: k, place: place, exclusive: exclusive, group: bit(k), family: family }) { return false; }
-        }, None => {},
-    };
-    return true;
+    if vec_len(&c.loans) >= 32 { record(c, 10, paths::body_node(p, argument).start); return false; }
+    return push(&mut c.loans, Loan { holder: k, place: place, exclusive: exclusive, group: bit(k), family: family });
 }
 // A4c-R4b: a normal return must view exactly the declared parameter path
 // (6/15, Stage 0 E3010).
