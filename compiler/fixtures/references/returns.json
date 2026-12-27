@@ -2087,6 +2087,120 @@
      "choices_used": 0
     }
    }
+  },
+  {
+   "id": "RR-104",
+   "source": "type P = { x: i32, y: i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn id(r: &mut i32) -> &mut i32 ensures borrows { return <- r; } { return r; }\nfn yb(p: &mut P) -> &mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; let s: &i32 = yb(&mut p); let k = *s; p.x = 1; return k * 10 + p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 41,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RR-105",
+   "source": "type P = { x: i32, y: i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn id(r: &mut i32) -> &mut i32 ensures borrows { return <- r; } { return r; }\nfn yb(p: &mut P) -> &mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; let s: &i32 = yb(&mut p); let k = p.x; return *s + k; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 5,
+     "column": 84
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 5,
+     "column": 84
+    }
+   }
+  },
+  {
+   "id": "RR-106",
+   "source": "type P = { x: i32, y: i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn id(r: &mut i32) -> &mut i32 ensures borrows { return <- r; } { return r; }\nfn yb(p: &mut P) -> &mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; let m = &mut p.x; let s: &i32 = id(m); let k = *s; set(m, 9); return k * 10 + p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 39,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RR-107",
+   "source": "type P = { x: i32, y: i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn id(r: &mut i32) -> &mut i32 ensures borrows { return <- r; } { return r; }\nfn yb(p: &mut P) -> &mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; let m = &mut p.x; let s: &i32 = id(m); set(m, 1); return *s; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 5,
+     "column": 93
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 5,
+     "column": 93
+    }
+   }
+  },
+  {
+   "id": "RR-108",
+   "source": "type P = { x: i32, y: i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn id(r: &mut i32) -> &mut i32 ensures borrows { return <- r; } { return r; }\nfn yb(p: &mut P) -> &mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; return *w(&mut p); }\nfn w(p: &mut P) -> &i32 ensures borrows { return <- p.y; } { return yb(&mut *p); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RR-109",
+   "source": "type P = { x: i32, y: i32 };\nfn set(q: &mut i32, v: i32) { *q = v; }\nfn id(r: &mut i32) -> &mut i32 ensures borrows { return <- r; } { return r; }\nfn yb(p: &mut P) -> &mut i32 ensures borrows { return <- p.y; } { return &mut p.y; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; return *w(&mut p); }\nfn w(p: &mut P) -> &i32 ensures borrows { return <- p.x; } { return yb(&mut *p); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3010",
+     "line": 6,
+     "column": 62
+    },
+    "f0": {
+     "stage": 4,
+     "code": 15,
+     "line": 6,
+     "column": 62
+    }
+   }
   }
  ]
 }
