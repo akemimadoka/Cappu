@@ -304,7 +304,7 @@ A4c-R4b 接通 `ensures borrows { return <- p.path; }` 的直接引用结果（�
 - 局部绑定的来源借用延续到持有者或其派生引用最后一次使用。作为外层实参的临时引用保留来源借用至外层调用完成，已读成标量的值不再保留引用。非泛型调用返回的独占引用可传给所指类型相同的共享形参，原独占来源仍受保护。实参记录中的位置保持为实际投影，不扩大被调方的读写范围。
 - 调用期检查另修正：移动非 Copy 局部或按值形参时，与以该变量为根的活动实参借用冲突（`observe(&t, release(t))` 报 6/11）。
 
-[returns.json](../../compiler/fixtures/references/returns.json)（RR-01–RR-109）收录 Stage 0 `returned_references` 测试中的完整程序及补充用例，由 [verify_reference_returns.py](../../compiler/verify_reference_returns.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3005 / E3010 的代码与位置均与 Stage 0 一致，E2010 核对代码。
+[returns.json](../../compiler/fixtures/references/returns.json)（RR-01–RR-111）收录 Stage 0 `returned_references` 测试中的完整程序及补充用例，由 [verify_reference_returns.py](../../compiler/verify_reference_returns.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3005 / E3010 的代码与位置均与 Stage 0 一致，E2010 核对代码。
 
 已知限制：经能力子集视图借用（`&Ticket +Live` 借用 `Ticket +Live +Ready`）仍报 5/10；重借用返回临时值（`&*f(&x)`）报 5/10（Stage 0 E0002）；`Option<&T>` 及外部引用返回不支持；F0 本机代码不含 Stage 0 的返回地址守卫。
 
@@ -323,7 +323,7 @@ A4c-R4c 接通 D077 的标量引用叶：`type` 记录的字段可为 `&T` / `&m
 
 直接写 `&*v.a` 或 `&mut *v.a` 需要在重借用计划中保留字段描述符的位置。当前 F0 在定型阶段报 5/10，不生成 C，Stage 0 报 E0002。两端均支持先取出 `let a = v.a` 再写 `&*a` 或 `&mut *a`。
 
-[leaves.json](../../compiler/fixtures/references/leaves.json)（RL-01–RL-123）收录 Stage 0 `leaf_borrows` 测试中标量叶的程序及补充用例，由 [verify_reference_leaves.py](../../compiler/verify_reference_leaves.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 / E3010 的代码与位置均与 Stage 0 一致，E2010 / E0002 / E2001 核对代码。同一门槛还用 [allocation_faults.py](../../compiler/allocation_faults.py) 让发射器的每次向量扩容依次失败，要求被拒绝的程序不会因此被接受，失败时也不写出 C。
+[leaves.json](../../compiler/fixtures/references/leaves.json)（RL-01–RL-129）收录 Stage 0 `leaf_borrows` 测试中标量叶的程序及补充用例，由 [verify_reference_leaves.py](../../compiler/verify_reference_leaves.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 / E3010 的代码与位置均与 Stage 0 一致，E2010 / E0002 / E2001 核对代码。同一门槛还用 [allocation_faults.py](../../compiler/allocation_faults.py) 让发射器的每次向量扩容依次失败，要求被拒绝的程序不会因此被接受，失败时也不写出 C。
 
 已知差异与限制：
 

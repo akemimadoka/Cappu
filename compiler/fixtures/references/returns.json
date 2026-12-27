@@ -2201,6 +2201,42 @@
      "column": 62
     }
    }
+  },
+  {
+   "id": "RR-110",
+   "source": "type P = { x: i32, y: i32 };\ntype V = { r: &i32 };\ntype W = { v: V, n: i32 };\nfn w(p: &mut P) -> &i32 ensures borrows { return <- p.x; } { return &mut p.x; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; let mut n = 5; return *w(&mut p); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RR-111",
+   "source": "type P = { x: i32, y: i32 };\ntype V = { r: &i32 };\ntype W = { v: V, n: i32 };\nfn w(p: &mut P) -> &P ensures borrows { return <- p; } { return &mut *p; }\nfn main() -> i32 { let mut p = P { x: 3, y: 4 }; let mut n = 5; let q = w(&mut p); return q.y; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
   }
  ]
 }
