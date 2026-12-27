@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "scope": "stage0-project-priors",
+  "manifest": "[modules]\nmain = \"main.cappu\"\napi = \"api.cappu\"\n",
+  "providers": {
+    "plain": "pub type Pair = { x: i32, y: i32 };\n\npub fn make(x: i32, y: i32) -> Pair {\n    return Pair { x: x, y: y };\n}\n\npub fn total(p: Pair) -> i32 {\n    return p.x + p.y;\n}\n",
+    "borrow": "pub type Pair = { x: i32, y: i32 };\n\npub fn make(x: i32, y: i32) -> Pair {\n    return Pair { x: x, y: y };\n}\n\npub fn first(p: &Pair) -> &i32\n    ensures borrows { return <- p.x; }\n{\n    return &p.x;\n}\n",
+    "ticket": "pub linear concept Live {}\npub class Ticket {}\n\nunsafe extern fn issue_raw() -> Ticket +Live;\nunsafe extern fn release_raw(t: Ticket ~Live);\n\npub fn issue() -> Ticket +Live {\n    unsafe { return issue_raw(); }\n}\n\npub fn relay(t: Ticket +Live) -> Ticket +Live {\n    return t;\n}\n\npub fn release(t: Ticket ~Live) {\n    unsafe { release_raw(t); }\n}\n",
+    "privacy": "pub class Box { priv value: i32 }\n\npub fn make(n: i32) -> Box {\n    return Box { value: n };\n}\n\npub fn reveal(b: Box) -> i32 {\n    return b.value;\n}\n",
+    "wrongorigin": "pub type Pair = { x: i32, y: i32 };\n\npub fn make(x: i32, y: i32) -> Pair {\n    return Pair { x: x, y: y };\n}\n\npub fn first(p: &Pair) -> &i32\n    ensures borrows { return <- p.x; }\n{\n    return &p.y;\n}\n"
+  },
+  "cases": [
+    {
+      "id": "A6-01",
+      "name": "plain",
+      "provider": "plain",
+      "main": "import root::api as api;\n\nfn main() -> i32 {\n    let p = api::make(17, 25);\n    return api::total(p);\n}\n",
+      "single": "type Pair = { x: i32, y: i32 };\n\nfn make(x: i32, y: i32) -> Pair {\n    return Pair { x: x, y: y };\n}\n\nfn total(p: Pair) -> i32 {\n    return p.x + p.y;\n}\n\nfn main() -> i32 {\n    let p = make(17, 25);\n    return total(p);\n}\n",
+      "inputs_sha256": "9903a91af6c3e69703cd7a026009e44bf19c348c6182e351aad026517733f508",
+      "project_outcome": 42,
+      "single_outcome": 42
+    },
+    {
+      "id": "A6-02",
+      "name": "borrow",
+      "provider": "borrow",
+      "main": "import root::api as api;\n\npub fn load(r: &i32) -> i32 { return *r; }\n\nfn main() -> i32 {\n    let mut p = api::make(17, 25);\n    let r = api::first(&p);\n    let x = load(r);\n    p.y = 26;\n    return x + p.y;\n}\n",
+      "single": "type Pair = { x: i32, y: i32 };\n\nfn make(x: i32, y: i32) -> Pair {\n    return Pair { x: x, y: y };\n}\n\nfn first(p: &Pair) -> &i32\n    ensures borrows { return <- p.x; }\n{\n    return &p.x;\n}\n\nfn load(r: &i32) -> i32 { return *r; }\n\nfn main() -> i32 {\n    let mut p = make(17, 25);\n    let r = first(&p);\n    let x = load(r);\n    p.y = 26;\n    return x + p.y;\n}\n",
+      "inputs_sha256": "1b1033bdb70b8c0caca83fd4f41fcc5b949bf227eb1e5d5d128870a5df672f3b",
+      "project_outcome": 43,
+      "single_outcome": 43
+    },
+    {
+      "id": "A6-03",
+      "name": "ticket",
+      "provider": "ticket",
+      "main": "import root::api as api;\n\nfn main() -> i32 {\n    let a = api::issue();\n    let b = api::issue();\n    let c = api::relay(b);\n    api::release(c);\n    api::release(a);\n    return 7;\n}\n",
+      "single": "linear concept Live {}\nclass Ticket {}\n\nunsafe extern fn issue_raw() -> Ticket +Live;\nunsafe extern fn release_raw(t: Ticket ~Live);\n\nfn issue() -> Ticket +Live {\n    unsafe { return issue_raw(); }\n}\n\nfn relay(t: Ticket +Live) -> Ticket +Live {\n    return t;\n}\n\nfn release(t: Ticket ~Live) {\n    unsafe { release_raw(t); }\n}\n\nfn main() -> i32 {\n    let a = issue();\n    let b = issue();\n    let c = relay(b);\n    release(c);\n    release(a);\n    return 7;\n}\n",
+      "inputs_sha256": "9b67f2ac9ec4bb028728a2360e2e49a10372b9f289dc250c284f88ff7e230337",
+      "project_outcome": 7,
+      "single_outcome": 7
+    },
+    {
+      "id": "A6-04",
+      "name": "privacy",
+      "provider": "privacy",
+      "main": "import root::api as api;\n\nfn main() -> i32 {\n    let b = api::make(19);\n    return api::reveal(b);\n}\n",
+      "single": "class Box { priv value: i32 }\n\nfn make(n: i32) -> Box {\n    return Box { value: n };\n}\n\nfn reveal(b: Box) -> i32 {\n    return b.value;\n}\n\nfn main() -> i32 {\n    let b = make(19);\n    return reveal(b);\n}\n",
+      "inputs_sha256": "63a97e6133db385ecd0052d29cc447cc8ef000e252769d4a50245c0896752f0a",
+      "project_outcome": 19,
+      "single_outcome": 19
+    },
+    {
+      "id": "A6-05",
+      "name": "badprivate",
+      "provider": "privacy",
+      "main": "import root::api as api;\n\nfn main() -> i32 {\n    let b = api::make(19);\n    return b.value;\n}\n",
+      "single": "class Box { priv value: i32 }\n\nfn make(n: i32) -> Box {\n    return Box { value: n };\n}\n\nfn reveal(b: Box) -> i32 {\n    return b.value;\n}\n\nfn main() -> i32 {\n    let b = make(19);\n    return b.value;\n}\n",
+      "inputs_sha256": "b2fa2f5699ec5db5ed2ad0ddd2dec1d70c64ba97e25528777cf6da968af58b4b",
+      "project_outcome": "main.cappu:5:12:E1012",
+      "single_outcome": 19
+    },
+    {
+      "id": "A6-06",
+      "name": "wrongorigin",
+      "provider": "wrongorigin",
+      "main": "import root::api as api;\n\npub fn load(r: &i32) -> i32 { return *r; }\n\nfn main() -> i32 {\n    let mut p = api::make(17, 25);\n    let r = api::first(&p);\n    let x = load(r);\n    p.y = 26;\n    return x + p.y;\n}\n",
+      "single": "type Pair = { x: i32, y: i32 };\n\nfn make(x: i32, y: i32) -> Pair {\n    return Pair { x: x, y: y };\n}\n\nfn first(p: &Pair) -> &i32\n    ensures borrows { return <- p.x; }\n{\n    return &p.y;\n}\n\nfn load(r: &i32) -> i32 { return *r; }\n\nfn main() -> i32 {\n    let mut p = make(17, 25);\n    let r = first(&p);\n    let x = load(r);\n    p.y = 26;\n    return x + p.y;\n}\n",
+      "inputs_sha256": "d4f65941cddd52e83d81fa405a2afe3d3f18b4737dfa35508a23d58c8cb28231",
+      "project_outcome": "api.cappu:10:5:E3010",
+      "single_outcome": "single.cappu:10:5:E3010"
+    },
+    {
+      "id": "A6-07",
+      "name": "conflict",
+      "provider": "borrow",
+      "main": "import root::api as api;\n\npub fn load(r: &i32) -> i32 { return *r; }\n\nfn main() -> i32 {\n    let mut p = api::make(17, 25);\n    let r = api::first(&p);\n    p.x = 26;\n    let x = load(r);\n    p.y = 26;\n    return x + p.y;\n}\n",
+      "single": "type Pair = { x: i32, y: i32 };\n\nfn make(x: i32, y: i32) -> Pair {\n    return Pair { x: x, y: y };\n}\n\nfn first(p: &Pair) -> &i32\n    ensures borrows { return <- p.x; }\n{\n    return &p.x;\n}\n\nfn load(r: &i32) -> i32 { return *r; }\n\nfn main() -> i32 {\n    let mut p = make(17, 25);\n    let r = first(&p);\n    p.x = 26;\n    let x = load(r);\n    p.y = 26;\n    return x + p.y;\n}\n",
+      "inputs_sha256": "811be2b59f7735dbe11086712aef8a21770e836c6a114fbd1f63a7807f97af4d",
+      "project_outcome": "main.cappu:8:5:E3006",
+      "single_outcome": "single.cappu:18:5:E3006"
+    },
+    {
+      "id": "A6-08",
+      "name": "leak",
+      "provider": "ticket",
+      "main": "import root::api as api;\n\nfn main() -> i32 {\n    let a = api::issue();\n    let b = api::issue();\n    let c = api::relay(b);\n    api::release(c);\n\n    return 7;\n}\n",
+      "single": "linear concept Live {}\nclass Ticket {}\n\nunsafe extern fn issue_raw() -> Ticket +Live;\nunsafe extern fn release_raw(t: Ticket ~Live);\n\nfn issue() -> Ticket +Live {\n    unsafe { return issue_raw(); }\n}\n\nfn relay(t: Ticket +Live) -> Ticket +Live {\n    return t;\n}\n\nfn release(t: Ticket ~Live) {\n    unsafe { release_raw(t); }\n}\n\nfn main() -> i32 {\n    let a = issue();\n    let b = issue();\n    let c = relay(b);\n    release(c);\n\n    return 7;\n}\n",
+      "inputs_sha256": "b39a98a70477aebe4fa5a19e82744a65a776dc1805f97899a25e39d0207007fa",
+      "project_outcome": "main.cappu:9:5:E3002",
+      "single_outcome": "single.cappu:25:5:E3002"
+    },
+    {
+      "id": "A6-09",
+      "name": "selfmove",
+      "provider": "ticket",
+      "main": "import root::api as api;\n\nfn main() -> i32 {\n    let a = api::issue();\n    let b = api::issue();\n    let c = api::relay(b);\n    api::release(c);\n    api::release(b);\n    return 7;\n}\n",
+      "single": "linear concept Live {}\nclass Ticket {}\n\nunsafe extern fn issue_raw() -> Ticket +Live;\nunsafe extern fn release_raw(t: Ticket ~Live);\n\nfn issue() -> Ticket +Live {\n    unsafe { return issue_raw(); }\n}\n\nfn relay(t: Ticket +Live) -> Ticket +Live {\n    return t;\n}\n\nfn release(t: Ticket ~Live) {\n    unsafe { release_raw(t); }\n}\n\nfn main() -> i32 {\n    let a = issue();\n    let b = issue();\n    let c = relay(b);\n    release(c);\n    release(b);\n    return 7;\n}\n",
+      "inputs_sha256": "0fdc9e84a19ac408be1313dd3ecaf93a3c3a5b1e8d0f2697c406055efab44991",
+      "project_outcome": "main.cappu:8:18:E3001",
+      "single_outcome": "single.cappu:24:13:E3001"
+    }
+  ]
+}
