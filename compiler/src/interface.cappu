@@ -101,6 +101,7 @@ type CallArgRef = {
     path_len: usize,
     has_owner: bool,
     owner_local: usize,
+    allow_descendant: bool,
 };
 
 type WriteEntry = {
@@ -4678,7 +4679,8 @@ fn has_conflicting_active_lock(
     while i < vec_len(&st.active_locks) {
         let lk = vec_get_copy(&st.active_locks, i);
         if lk.is_mut && lk.orig_kind == root_kind && lk.orig_param == root_id {
-            let same_owner = lk.has_owner && has_access_local && lk.owner_local == access_local;
+            let same_owner = lk.has_owner && has_access_local
+                && (lk.owner_local == access_local || (lk.allow_descendant && access_local > lk.owner_local));
             if !same_owner && paths_overlap(&st.body_steps, lk.path_start, lk.path_len, p_start, p_len) {
                 return true;
             }
@@ -4848,6 +4850,7 @@ fn check_call_arg_effects(
             path_len: uv.orig_path_len,
             has_owner: uv.has_src_local,
             owner_local: uv.src_local,
+            allow_descendant: false,
         }) {
             return fail_fmt(st, 99, 0, 0);
         }
@@ -4860,6 +4863,7 @@ fn check_call_arg_effects(
                 path_len: uv.orig_path_len,
                 has_owner: false,
                 owner_local: 0,
+                allow_descendant: false,
             }) {
                 return fail_fmt(st, 99, 0, 0);
             }
@@ -6635,6 +6639,7 @@ fn check_fn_body(
                         path_len: wpl,
                         has_owner: true,
                         owner_local: dlidx,
+                        allow_descendant: true,
                     }) { return fail_fmt(st, 99, 0, 0); }
                 }
                 let er = check_expr_until(&mut *st, src, tokens, deref_eq + 1, limit, 59, 0, mod_types, &*mod_fns, mod_params, &mut locals, target_ty);
@@ -6726,6 +6731,7 @@ fn check_fn_body(
                         path_len: wpl,
                         has_owner: true,
                         owner_local: lidx,
+                        allow_descendant: true,
                     }) { return fail_fmt(st, 99, 0, 0); }
                 }
                 let er = check_expr_until(&mut *st, src, tokens, assign_eq + 1, limit, 59, 0, mod_types, &*mod_fns, mod_params, &mut locals, target_ty);
