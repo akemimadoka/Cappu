@@ -905,13 +905,47 @@
     },
     {
       "id": "C1622",
-      "name": "generic-union-stays-unsupported-syntax",
+      "name": "generic-union-parse-before-semantic-boundary",
       "source": "type U<T> = union {x:T};fn main(){}",
       "expected": {
-        "diagnostic": {
-          "code": 3,
-          "byte_offset": 6
-        }
+        "aggregates": [
+          {
+            "kind": "union",
+            "name": "U",
+            "fields": [
+              {
+                "name": "x",
+                "type": "T",
+                "embedded": false,
+                "visibility": 0
+              }
+            ]
+          }
+        ],
+        "functions": [
+          {
+            "name": "main",
+            "params": [],
+            "result": null,
+            "body": []
+          }
+        ]
+      },
+      "union_name_offset": 5,
+      "layout_error": {
+        "phase": 1,
+        "code": 10,
+        "at": 5
+      },
+      "signature_error": {
+        "phase": 2,
+        "code": 10,
+        "at": 5
+      },
+      "checked_error": {
+        "phase": 2,
+        "code": 10,
+        "at": 5
       }
     },
     {

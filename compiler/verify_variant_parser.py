@@ -28,7 +28,7 @@ def fixtures():
             or [c["id"] for c in data["cases"]] != [f"C{i}" for i in range(1600, 1624)]):
         raise LexerFailure("manifest_error", "invalid union parser matrix")
     cases = data["cases"]
-    if len({c["name"] for c in cases}) != 24 or sum("diagnostic" in c["expected"] for c in cases) != 7:
+    if len({c["name"] for c in cases}) != 24 or sum("diagnostic" in c["expected"] for c in cases) != 6:
         raise LexerFailure("manifest_error", "incomplete union parser matrix")
     for c in cases:
         if not isinstance(c["source"], str) or not c["source"] or not isinstance(c["expected"], dict):
@@ -36,7 +36,7 @@ def fixtures():
         if "union_name_offset" in c:
             at = c["union_name_offset"]
             if (type(at) is not int or at < 5 or c["source"].encode()[at-5:at] != b"type "
-                    or not re.match(rb"[A-Za-z_][A-Za-z0-9_]* = union \{", c["source"].encode()[at:])):
+                    or not re.match(rb"[A-Za-z_][A-Za-z0-9_]*(?:<[A-Za-z_][A-Za-z0-9_]*>)? = union \{", c["source"].encode()[at:])):
                 raise LexerFailure("manifest_error", "invalid union refusal location")
     return cases
 
