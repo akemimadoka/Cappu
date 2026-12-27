@@ -657,6 +657,16 @@ fn walk(c: &mut Checker, p: &paths::Paths, body: usize, truths: &Vec<u8>, live: 
             if next {
                 t.phase = 1; t.head = 1; needed = t.before; vec_set_copy(&mut stack, top, t);
                 if !push(&mut stack, frame(1, arm, paths::block(p, arm).count, 0)) { return false; }
+                // Walk backwards from this arm's result into its statements. Keep
+                // short-circuit joins in the enclosing expression on the stack.
+                match paths::block_tail(p, arm) {
+                    Some(e) => {
+                        if vec_get_copy(live, e) {
+                            let mut scan = frame(3, e, e + 1, 0); scan.c = vec_len(&joins);
+                            if !push(&mut stack, scan) { return false; }
+                        }
+                    }, None => {},
+                };
             } else {
                 if t.head == 1 { needed = t.after; } else { needed = t.before; }
                 done = true;

@@ -179,6 +179,12 @@ fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>, writes: &
                         }
                         j = j + 1;
                     }
+                    // An arm result is a separate expression root after its statements.
+                    if normal {
+                        match paths::block_tail(p, v.index) {
+                            Some(e) => { if !push(&mut work, Visit { kind: 2, index: e }) { return false; } }, None => {},
+                        };
+                    }
                 }
             },
         };
@@ -527,7 +533,14 @@ fn moves(p: &paths::Paths, truths: &Vec<u8>, skipped: &Vec<bool>, fault: &mut Fa
                     }
                     if done {
                         let _ = vec_pop(&mut stack);
-                        if t.kind == 3 && vec_len(&stack) > 0 {
+                        if t.kind == 1 && t.normal {
+                            // Apply moves in the tail before joining this arm with its siblings.
+                            match paths::block_tail(p, t.a) {
+                                Some(e) => {
+                                    if !push(&mut stack, step(2, e, vec_get_copy(&first, e), 0)) { fault.code = 7; return false; }
+                                }, None => {},
+                            };
+                        } else if t.kind == 3 && vec_len(&stack) > 0 {
                             // A statement's completion decides whether its block goes on.
                             let below = vec_len(&stack) - 1;
                             let mut b = vec_get_copy(&stack, below);
