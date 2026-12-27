@@ -241,6 +241,16 @@ fn record_leaves(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::N
     }
     return true;
 }
+// Whether place expression i goes through a `&T`. The canonical place names
+// the referent's storage, not the permission of the reference that reached it.
+fn through_shared(body: &typed::BodyTypes, i: usize) -> bool {
+    let mut n = typed::node(body, i);
+    while n.kind == 9 || n.kind == 16 {
+        n = typed::node(body, n.left);
+        if typed::type_info(body, n.type_id).kind == 4 { return true; }
+    }
+    return false;
+}
 fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data { origins: vec_new(), places: vec_new(), paths: vec_new(), values: vec_new(), leaves: vec_new(), leaf_ranges: vec_new() },
         error: Failure { code: 0, at: 0 } };
@@ -303,6 +313,7 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
                 None => { return result::err(b.error); },
                 Some(id) => {
                     let source = vec_get_copy(&b.data.places, id);
+                    if n.kind == 18 && through_shared(body, n.left) { return result::err(Failure { code: 12, at: n.start }); }
                     if n.kind == 18 && source.mode != 2 {
                         if !source.local || typed::statement(body, typed::local(body, source.root).statement).kind != 5 {
                             return result::err(Failure { code: 12, at: n.start });
