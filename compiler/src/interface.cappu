@@ -7095,7 +7095,7 @@ fn own_finalize_fn(st: &mut State, f: &mut ModFn, param_leaf_count: usize, line:
         }) { return fail_fmt(st, 99, 0, 0); }
         ti = ti + 1;
     }
-    if f.has_ensures_own {
+    if f.has_ensures_own || f.eo_count > 0 {
         if f.eo_count != param_leaf_count { return fail_sem(st, 29, line, col); }
         let mut ei = 0usize;
         while ei < param_leaf_count {
@@ -7650,8 +7650,10 @@ fn check_expr_until(
                     fv.orig_path_start = rps;
                     fv.orig_path_len = rpl;
                 } else if base_rk == 0 {
-                    fv.has_src_local = base_v.has_src_local;
-                    fv.src_local = base_v.src_local;
+                    if cur_own_c == 0 {
+                        fv.has_src_local = base_v.has_src_local;
+                        fv.src_local = base_v.src_local;
+                    }
                 } else if !type_is_copy(&*st, cur_ty) {
                     let _ = fail_sem(st, 22, pos.line, pos.column);
                     return fail_e;
@@ -8702,6 +8704,8 @@ fn derive_default_fn_ownership(st: &mut State, mod_params: &Vec<ModParam>, mf: &
         }) { return fail_fmt(st, 99, 0, 0); }
         li = li + 1;
     }
+    mf.eo_start = os;
+    mf.eo_count = ic;
     if all_trivial_inplace {
         mf.own_start = 0;
         mf.own_count = 0;
