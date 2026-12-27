@@ -677,6 +677,10 @@ pub fn check_loans(p: &paths::Paths, truths: &Vec<u8>, live: &Vec<bool>, skipped
     return c.fault;
 }
 
+// A store happens only when it is reached and its right side completes.
+fn commits(p: &paths::Paths, live: &Vec<bool>, s: parser::Statement) -> bool {
+    match s.item { Some(e) => { return vec_get_copy(live, e) && paths::expression_normal(p, e); }, None => { return true; }, };
+}
 fn walk(c: &mut Checker, p: &paths::Paths, body: usize, truths: &Vec<u8>, live: &Vec<bool>, skipped: &Vec<bool>, sites: &Vec<Site>) -> bool {
     let mut needed = 0usize;
     let mut stack = vec_new::<Frame>(); let mut joins = vec_new::<Join>();
@@ -782,7 +786,7 @@ fn walk(c: &mut Checker, p: &paths::Paths, body: usize, truths: &Vec<u8>, live: 
                     }
                     match s.item { Some(e) => { target = e; push_expr = true; }, None => {}, };
                 } else if s.kind == 6 {
-                    statement_write(c, p, id, s, needed);
+                    if commits(p, live, s) { statement_write(c, p, id, s, needed); }
                     match s.item { Some(e) => { target = e; push_expr = true; }, None => {}, };
                 } else if s.kind == 9 {
                     // A store commits after its RHS. Its target is a bound
@@ -790,7 +794,7 @@ fn walk(c: &mut Checker, p: &paths::Paths, body: usize, truths: &Vec<u8>, live: 
                     // a read of the old value before evaluating the RHS.
                     match s.then_block {
                         Some(place) => {
-                            if vec_get_copy(live, place) {
+                            if vec_get_copy(live, place) && commits(p, live, s) {
                                 statement_write(c, p, id, s, needed);
                                 // The descriptor used for the pending write
                                 // keeps its loan and ancestors live in the RHS.
