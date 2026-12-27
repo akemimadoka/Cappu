@@ -1586,10 +1586,12 @@ pub fn borrows_clause(p: &BodyTypes, f: usize, k: usize, steps: &mut Vec<usize>)
 pub fn holds_references(p: &BodyTypes, ty: usize) -> bool { return bind::holds_references(&p.model, ty); }
 pub fn leaf_child(p: &BodyTypes, path: usize, step: usize) -> Option<usize> { return bind::leaf_child(&p.model, path, step); }
 pub fn leaf_type(p: &BodyTypes, path: usize) -> usize { return bind::leaf_type(&p.model, path); }
-pub fn leaf_steps(p: &BodyTypes, path: usize) -> Vec<usize> { return bind::leaf_steps(&p.model, path); }
+pub fn leaf_depth(p: &BodyTypes, path: usize) -> usize { return bind::leaf_depth(&p.model, path); }
+pub fn leaf_step(p: &BodyTypes, path: usize, k: usize) -> usize { return bind::leaf_step(&p.model, path, k); }
 pub fn leaf_below(p: &BodyTypes, prefix: usize, path: usize) -> Option<usize> { return bind::leaf_below(&p.model, prefix, path); }
 pub fn leaf_join(p: &BodyTypes, prefix: usize, path: usize) -> Option<usize> { return bind::leaf_join(&p.model, prefix, path); }
-pub fn reference_leaves(p: &BodyTypes, ty: usize) -> Vec<usize> { return bind::reference_leaves(&p.model, ty); }
+pub fn leaf_limit(p: &BodyTypes) -> usize { return bind::leaf_limit(&p.model); }
+pub fn reference_leaf(p: &BodyTypes, ty: usize, path: usize) -> bool { return bind::reference_leaf(&p.model, ty, path); }
 pub fn tagged_count(p: &BodyTypes) -> usize { return bind::tagged_count(&p.model); }
 pub fn tagged(p: &BodyTypes, i: usize) -> bind::Tagged { return bind::tagged(&p.model, i); }
 pub fn tag_case_count(p: &BodyTypes) -> usize { return bind::tag_case_count(&p.model); }

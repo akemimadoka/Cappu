@@ -449,19 +449,23 @@ pub fn leaf_range(p: &Paths, i: usize) -> parser::Range { return vec_get_copy(&p
 pub fn leaf(p: &Paths, i: usize) -> Leaf { return vec_get_copy(&p.data.leaves, i); }
 pub fn leaf_type(p: &Paths, path: usize) -> usize { return typed::leaf_type(&p.body, path); }
 pub fn leaf_child(p: &Paths, path: usize, step: usize) -> Option<usize> { return typed::leaf_child(&p.body, path, step); }
-pub fn leaf_steps(p: &Paths, path: usize) -> Vec<usize> { return typed::leaf_steps(&p.body, path); }
+pub fn leaf_depth(p: &Paths, path: usize) -> usize { return typed::leaf_depth(&p.body, path); }
+pub fn leaf_step(p: &Paths, path: usize, k: usize) -> usize { return typed::leaf_step(&p.body, path, k); }
 pub fn leaf_below(p: &Paths, prefix: usize, path: usize) -> Option<usize> { return typed::leaf_below(&p.body, prefix, path); }
 pub fn leaf_join(p: &Paths, prefix: usize, path: usize) -> Option<usize> { return typed::leaf_join(&p.body, prefix, path); }
-pub fn reference_leaves(p: &Paths, ty: usize) -> Vec<usize> { return typed::reference_leaves(&p.body, ty); }
+pub fn leaf_limit(p: &Paths) -> usize { return typed::leaf_limit(&p.body); }
+pub fn reference_leaf(p: &Paths, ty: usize, path: usize) -> bool { return typed::reference_leaf(&p.body, ty, path); }
 // The leaf path that projection chain i selects inside the record at its
 // root (`w.v.a` or `w.v` below w); None for other expressions.
 pub fn selected(p: &Paths, i: usize) -> Option<usize> {
-    let mut chain = vec_new::<usize>(); let mut at = i;
-    while body_node(p, at).kind == 9 { let _ = vec_try_push(&mut chain, body_node(p, at).index); at = body_node(p, at).left; }
-    let mut out = 0usize; let mut started = false; let mut k = vec_len(&chain);
-    while k > 0 {
-        k = k - 1;
-        match projected(&p.body, typed::projection(&p.body, vec_get_copy(&chain, k))) {
+    let mut depth = 0usize; let mut at = i;
+    while body_node(p, at).kind == 9 { depth = depth + 1; at = body_node(p, at).left; }
+    let mut out = 0usize; let mut started = false;
+    while depth > 0 {
+        // The projection at this depth, from the root outwards.
+        depth = depth - 1; at = i; let mut k = 0usize;
+        while k < depth { at = body_node(p, at).left; k = k + 1; }
+        match projected(&p.body, typed::projection(&p.body, body_node(p, at).index)) {
             Some(path) => {
                 if !started { out = path; started = true; }
                 else { match leaf_join(p, out, path) { Some(id) => { out = id; }, None => { return None; }, }; }
