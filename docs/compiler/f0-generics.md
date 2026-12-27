@@ -125,10 +125,15 @@ python -m compiler.verify_generic_combinations --cappu build/stage0/release/capp
 ```
 
 此入口核对 Stage 0 的解释器与实际编译的本机程序，静态反例同时经 check 与 build 拒绝且不产出 C。
-报告固定标明 `f0_generics_verified=false`。目前为独立专项，尚未注册到统一 Full。
-后续 F0 实现须逐项接入这些相同源码与预期，不能把 Stage 0 的通过作为 G4 完成。
-G3 展开修复之后，先补公开摘要和引用结果的定义期检查与调用处实例化，再补 Option 与双向归宿的组合。
-各片继续验证泛型体未使用时也会检查，能力不能因具体实例可丢弃而擦除。
+独立专项的报告固定标明 `f0_generics_verified=false`，不计为 F0 通过。
+
+统一 Full 的 [generic-native](../../compiler/verify_generic_native.py) 已接入 GC-05–GC-12。
+GN-43–GN-48 对应引用返回及其冲突，GN-73 核对 `T: Copy` 允许复制嵌套调用的结果，
+GN-74 核对从未调用的无约束泛型函数仍须在定义处拒绝重复移动。
+八例逐项核对冻结源码、宿主绑定和预期，两种 F0 发射器均须给出相同结果。
+正例实际运行 Stage 0 解释器及 F0 生成的 C11，反例核对两端诊断且不得生成 C。
+
+GC-01–GC-04 和 GC-13 仍待接入 F0，涉及 `Option<T>` 和 `exchange<T>` 的双向存储归宿。
 
 ## G5 参数化数据声明的语法准备
 
