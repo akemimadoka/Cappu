@@ -425,6 +425,14 @@ fn generic_references(b: &mut Builder, p: &bound::Bound, references: bool) -> bo
         }
         s = s + 1;
     }
+    // Any `&mut` borrow may weaken to a written `&T` (a field or a result)
+    // while its own `&mut T` is written nowhere.
+    s = 0;
+    while references && !needed && s < bound::expression_count(p) {
+        let e = bound::expression_at(p, s);
+        match e.token { Some(t) => { if e.kind == 7 && e.right != 0 && bound::source_byte(p, t.start) == 38 { needed = true; } }, None => {}, };
+        s = s + 1;
+    }
     while i < count {
         let t = vec_get_copy(&b.data.types, i);
         if (t.kind == 4 || t.kind == 5) && vec_get_copy(&b.data.types, t.base).kind == 6 { needed = true; }
