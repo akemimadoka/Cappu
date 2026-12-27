@@ -22,16 +22,28 @@ class LocalReferences(unittest.TestCase):
 
     def test_match_tail_priors(self):
         cases = v.match_tails()
-        self.assertEqual(len(cases), 20)
+        self.assertEqual(len(cases), 55)
         self.assertTrue(all('match o' in c['source'] for c in cases))
         rejected = {c['id']: c['expected']['stage0']['code'] for c in cases
                     if c['expected']['status'] == 'rejected'}
         self.assertEqual(rejected['MT-14'], 'E3001')
-        self.assertEqual({key for key, code in rejected.items() if code == 'E3006'},
+        self.assertEqual({key for key, code in rejected.items() if key <= 'MT-20' and code == 'E3006'},
                          {'MT-01', 'MT-02', 'MT-03', 'MT-04', 'MT-07', 'MT-08', 'MT-09',
                           'MT-11', 'MT-13', 'MT-16'})
         self.assertNotIn('MT-12', rejected)
         self.assertNotIn('MT-20', rejected)
+
+    def test_later_match_arguments_keep_only_live_loans(self):
+        cases = v.match_tails()[20:]
+        self.assertTrue(all('two(' in c['source'] for c in cases))
+        for c in cases:
+            if c['expected']['status'] == 'rejected':
+                self.assertEqual(c['expected']['stage0']['code'], 'E3006')
+        accepted = {c['id'] for c in cases if c['expected']['status'] == 'ok'}
+        self.assertEqual(accepted, {
+            'MT-23', 'MT-26', 'MT-31', 'MT-32', 'MT-34', 'MT-36', 'MT-39',
+            'MT-41', 'MT-43', 'MT-45', 'MT-46', 'MT-50', 'MT-51', 'MT-55',
+        })
 
     def test_borrow_refusal_must_match_stage0_position(self):
         doc = self.doc()

@@ -24,6 +24,8 @@ pub class Sealed { priv paths: paths::Paths, priv accesses: Accesses }
 pub type Opened = { body: typed::BodyTypes, table: paths::Table, accesses: Accesses };
 type Active = { place: usize, exclusive: bool };
 type Frame = { target: usize, next: usize, start: usize };
+// 1 visits a block, 2 evaluates an expression, 3 commits a store
+// identified by its statement link. Only 2 and 3 are evaluation events.
 type Visit = { kind: u8, index: usize };
 fn push<T: Copy>(items: &mut Vec<T>, value: T) -> bool {
     match vec_try_push(items, value) { None => { return true; }, Some(_) => { return false; }, };
@@ -74,6 +76,68 @@ fn moved_under_loan(p: &paths::Paths, active: &Vec<Active>, local: bool, root: u
     }
     return false;
 }
+// A plain owner borrowed only through a shared reference can have no
+// materialized Place on the write target. Compare the common prefix of
+// its projections against the protected path, walking leaf to root.
+fn owned_store_overlap(p: &paths::Paths, target: usize, loan: paths::Place) -> bool {
+    if !loan.local { return false; }
+    let mut n = paths::body_node(p, target); let mut depth = 0usize;
+    while n.kind == 9 {
+        depth = depth + paths::projection_path(p, n.index).count;
+        n = paths::body_node(p, n.left);
+    }
+    if n.kind != 7 || n.index != loan.root { return false; }
+    n = paths::body_node(p, target);
+    while n.kind == 9 {
+        let path = paths::projection_path(p, n.index); depth = depth - path.count;
+        let mut j = 0usize;
+        while j < path.count && depth + j < loan.path.count {
+            if paths::projection_step(p, path.start + j) != paths::path_step(p, loan.path.start + depth + j) { return false; }
+            j = j + 1;
+        }
+        n = paths::body_node(p, n.left);
+    }
+    return true;
+}
+// Assignments inside a later argument commit while earlier arguments
+// still hold their loans. Direct stores identify the local by declaration.
+fn store_conflict(p: &paths::Paths, active: &Vec<Active>, link: usize) -> u8 {
+    let s = paths::statement_at(p, link);
+    if s.kind == 9 {
+        match s.then_block {
+            Some(t) => {
+                match paths::value(p, t).place {
+                    Some(id) => { return conflict(p, active, Active { place: id, exclusive: true }); },
+                    None => {
+                        let mut j = 0usize;
+                        while j < vec_len(active) {
+                            if owned_store_overlap(p, t, paths::place(p, vec_get_copy(active, j).place)) { return 11; }
+                            j = j + 1;
+                        }
+                    },
+                };
+            }, None => { return 9; },
+        };
+        return 0;
+    }
+    let id = paths::statement_id(p, link); let mut t = 0usize;
+    while t < paths::target_count(p) {
+        if paths::target_statement(p, t) == id {
+            match paths::target_local(p, t) {
+                Some(decl) => {
+                    let mut j = 0usize;
+                    while j < vec_len(active) {
+                        let a = paths::place(p, vec_get_copy(active, j).place);
+                        if a.local && paths::local(p, a.root).statement == decl { return 11; }
+                        j = j + 1;
+                    }
+                }, None => {},
+            };
+        }
+        t = t + 1;
+    }
+    return 0;
+}
 // Visit statement blocks with the same known boolean conditions as typing.
 // All functions are roots, including functions never called by main.
 fn record_write(p: &paths::Paths, writes: &mut Vec<Write>, target: usize, value: Option<usize>) -> bool {
@@ -101,7 +165,10 @@ fn record_write(p: &paths::Paths, writes: &mut Vec<Write>, target: usize, value:
         },
     };
 }
-fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>, writes: &mut Vec<Write>) -> bool {
+// The work stack visits siblings last to first. Saving each expression
+// before its children gives reverse evaluation order, including the blocks
+// of match arms that are stored outside their enclosing expression.
+fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>, writes: &mut Vec<Write>, order: &mut Vec<Visit>) -> bool {
     let mut work = vec_new::<Visit>(); let mut i = 0usize;
     while i < paths::function_count(p) {
         match paths::function_body(p, i) {
@@ -113,10 +180,24 @@ fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>, writes: &
         match vec_pop(&mut work) {
             None => { return false; },
             Some(v) => {
+                if v.kind != 1 {
+                    match vec_try_push(order, v) { None => {}, Some(_) => { return false; }, };
+                }
                 if v.kind == 2 {
                     vec_set_copy(live, v.index, true);
                     let n = paths::body_node(p, v.index);
                     let mut j = 0usize;
+                    let mut children = 0usize;
+                    match paths::child_count(p, v.index) { Some(count) => { children = count; }, None => { return false; }, };
+                    while j < children {
+                        let mut include = true;
+                        if n.kind == 3 && j == 1 && n.operator >= 12 {
+                            let known = vec_get_copy(truths, n.left);
+                            include = !((n.operator == 12 && known == 1) || (n.operator == 13 && known == 2));
+                        }
+                        if include && !push(&mut work, Visit { kind: 2, index: paths::child(p, v.index, j) }) { return false; }
+                        j = j + 1;
+                    }
                     if n.kind == 14 && paths::expression_normal(p, n.left) {
                         let arms = paths::arm_range(p, n.index);
                         let mut a = 0usize;
@@ -129,18 +210,7 @@ fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>, writes: &
                             a = a + 1;
                         }
                     }
-                    let mut children = 0usize;
-                    match paths::child_count(p, v.index) { Some(count) => { children = count; }, None => { return false; }, };
-                    while j < children {
-                        let mut include = true;
-                        if n.kind == 3 && j == 1 && n.operator >= 12 {
-                            let known = vec_get_copy(truths, n.left);
-                            include = !((n.operator == 12 && known == 1) || (n.operator == 13 && known == 2));
-                        }
-                        if include && !push(&mut work, Visit { kind: 2, index: paths::child(p, v.index, j) }) { return false; }
-                        j = j + 1;
-                    }
-                } else {
+                } else if v.kind == 1 {
                     let b = paths::block(p, v.index); let mut j = 0usize; let mut normal = true;
                     while normal && j < b.count {
                         let s = paths::statement_at(p, b.start + j); let mut known = 0u8;
@@ -159,6 +229,9 @@ fn reachable(p: &paths::Paths, truths: &Vec<u8>, live: &mut Vec<bool>, writes: &
                                     if !push(&mut work, Visit { kind: 2, index: expr }) { return false; }
                                     if !record_write(p, writes, expr, s.item) { return false; }
                                 }, None => {}, };
+                            }
+                            if normal && (s.kind == 6 || s.kind == 9) {
+                                if !push(&mut work, Visit { kind: 3, index: b.start + j }) { return false; }
                             }
                             if s.kind == 1 { normal = false; }
                             if s.kind == 7 || s.kind == 8 {
@@ -610,7 +683,8 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
         }
         i = i + 1;
     }
-    if !reachable(p, &truths, &mut live, &mut writes) { return error(p, 7, 0); }
+    let mut order = vec_new::<Visit>();
+    if !reachable(p, &truths, &mut live, &mut writes, &mut order) { return error(p, 7, 0); }
     // Parents follow their children. Propagate dead RHS roots backwards,
     // including nested call targets, arguments and constructor fields.
     i = paths::value_count(p);
@@ -663,9 +737,17 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
     }
     let held = local_loans::check_loans(p, &truths, &live, &skipped, &sites);
     let mut fault = Fault { code: 0, at: 0 }; let ordered = moves(p, &truths, &skipped, &mut fault);
-    i = 0;
-    while i < paths::value_count(p) {
-        if vec_get_copy(&live, i) && !vec_get_copy(&skipped, i) {
+    let mut pending = vec_len(&order);
+    while pending > 0 {
+        pending = pending - 1;
+        let event = vec_get_copy(&order, pending);
+        i = event.index;
+        if event.kind == 3 {
+            if vec_len(&active) != 0 {
+                let code = store_conflict(p, &active, i);
+                if code != 0 { return argument_error(p, held, fault, code, paths::statement_at(p, i).byte_offset); }
+            }
+        } else if !vec_get_copy(&skipped, i) {
         let n = paths::body_node(p, i);
         let s = vec_get_copy(&sites, i);
         let v = paths::value(p, i);
@@ -696,6 +778,16 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
                         if moved_under_loan(p, &active, n.kind == 7, root) { return argument_error(p, held, fault, 11, n.start); }
                     }
                 },
+            };
+        }
+        // An explicit borrow in an arm can be stored in a local instead
+        // of passed directly as an argument of a nested call.
+        if s.call == 0 && (n.kind == 17 || n.kind == 18) && vec_len(&active) != 0 {
+            match v.view {
+                Some(id) => {
+                    let code = conflict(p, &active, Active { place: id, exclusive: n.kind == 18 });
+                    if code != 0 { return argument_error(p, held, fault, code, n.start); }
+                }, None => { return error(p, 9, n.start); },
             };
         }
         if s.call != 0 {
@@ -730,7 +822,6 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
             };
         }
         }
-        i = i + 1;
     }
     if vec_len(&frames) != 0 || vec_len(&active) != 0 { return error(p, 9, 0); }
     if !ordered && fault.code != 13 { return error(p, fault.code, fault.at); }
