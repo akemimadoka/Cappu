@@ -8,9 +8,11 @@ from compiler.verify_lexer import digest
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/locals.json'
-VM = ('LR-01', 'LR-23', 'LR-85', 'LR-86', 'LR-99', 'LR-102', 'LR-104', 'LR-107', 'LR-113')
+VM = ('LR-01', 'LR-23', 'LR-85', 'LR-86', 'LR-99', 'LR-102', 'LR-104', 'LR-107', 'LR-113', 'LR-122')
 # Borrow-check diagnostics F0 must reproduce at Stage 0's exact position.
 EXACT = {'E3006': 11, 'E3001': 13}
+# Writes through a shared local are unsupported in F0 (10); exclusive borrows through one are 12.
+CODED = {'E2007': (10, 12)}
 
 
 def parity(cases, exact, coded, vm, kind):
@@ -32,7 +34,7 @@ def parity(cases, exact, coded, vm, kind):
 
 def validate(doc):
     cases = native.validate(doc, scope='f0-local-references', prefix='LR')
-    return parity(cases, EXACT, {}, VM, 'local_references_mismatch')
+    return parity(cases, EXACT, CODED, VM, 'local_references_mismatch')
 
 
 def fixtures():

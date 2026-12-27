@@ -289,10 +289,11 @@ A4c-R4a 开放函数体内的局部借用：`let r = &x` / `&mut x`、经引用�
 - 逆向存活按语句、表达式求值顺序、已知条件剪枝、`return` 截断和循环回边不动点计算。引用实参的持有者保持存活至调用返回。直接引用结果经多层调用转发时，按各层摘要选择实际来源。按值读出的标量只在读取时使用原引用。
 - 按位置赋值时，写入发生在右侧求值后。`*m = rhs` 的目标引用及其来源必须在右侧保持存活，`*m = *m + 1` 允许经同一持有者访问。`q.y = *m` 不会在右侧之前读取 `q.y`。若 `m` 独占借用 `q.y` 并在右侧最后一次使用，写入时借用已结束；后续还要使用 `m` 则拒绝写入。
 - 直接传递或移动引用名称时也要检查所指位置。以 `let q = &*a` 为例，若后续还需 `q`，传 `a` 给独占形参或移走 `a` 均冲突，传给共享形参则允许。若 `q` 是独占子借用，共享读取父引用也冲突。带注解的局部按目标类型判断共享弱化，显式 `&mut` 保留独占检查。
+- `&mut` 的操作数沿途经过任何 `&T`（包括弱化得到的共享局部、共享结果与共享叶）时报 6/12（E2007）。规范位置只说明所指存储，不说明途经引用的权限。
 - 存活贷款与访问重叠且任一方独占时报 6/11（E3006），位置为整条访问路径的起点；经贷款持有者自身的访问不冲突。经引用形参或解引用的访问使用所指位置参与比较。
 - 每个函数至多 32 个引用局部或贷款，超出报 6/10。
 
-[locals.json](../../compiler/fixtures/references/locals.json)（LR-01–LR-114）收录 Stage 0 `local_references` 测试中的完整程序及补充用例。接受用例由 F0 生成 C，以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 拒绝的代码与位置均与 Stage 0 一致。由 [verify_local_references.py](../../compiler/verify_local_references.py) 在资源流程门槛中执行。
+[locals.json](../../compiler/fixtures/references/locals.json)（LR-01–LR-122）收录 Stage 0 `local_references` 测试中的完整程序及补充用例。接受用例由 F0 生成 C，以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 拒绝的代码与位置均与 Stage 0 一致。由 [verify_local_references.py](../../compiler/verify_local_references.py) 在资源流程门槛中执行。
 
 已知差异：经共享引用局部写入报 5/10 而非 E2007；Stage 0 报 E0002 的输入不在两端一致性承诺内；注解类型不符的位置沿用现有类型检查约定，指向注解。
 
@@ -308,7 +309,7 @@ A4c-R4b 接通 `ensures borrows { return <- p.path; }` 的直接引用结果（�
 - 局部绑定的来源借用延续到持有者或其派生引用最后一次使用。作为外层实参的临时引用保留来源借用至外层调用完成，已读成标量的值不再保留引用。非泛型调用返回的独占引用可传给所指类型相同的共享形参，原独占来源仍受保护。实参记录中的位置保持为实际投影，不扩大被调方的读写范围。
 - 调用期检查另修正：移动非 Copy 局部或按值形参时，与以该变量为根的活动实参借用冲突（`observe(&t, release(t))` 报 6/11）。
 
-[returns.json](../../compiler/fixtures/references/returns.json)（RR-01–RR-111）收录 Stage 0 `returned_references` 测试中的完整程序及补充用例，由 [verify_reference_returns.py](../../compiler/verify_reference_returns.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3005 / E3010 的代码与位置均与 Stage 0 一致，E2010 核对代码。
+[returns.json](../../compiler/fixtures/references/returns.json)（RR-01–RR-115）收录 Stage 0 `returned_references` 测试中的完整程序及补充用例，由 [verify_reference_returns.py](../../compiler/verify_reference_returns.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3005 / E3010 的代码与位置均与 Stage 0 一致，E2010 核对代码。
 
 已知限制：经能力子集视图借用（`&Ticket +Live` 借用 `Ticket +Live +Ready`）仍报 5/10；重借用返回临时值（`&*f(&x)`）报 5/10（Stage 0 E0002）；`Option<&T>` 及外部引用返回不支持；F0 本机代码不含 Stage 0 的返回地址守卫。
 
@@ -327,7 +328,7 @@ A4c-R4c 接通 D077 的标量引用叶：`type` 记录的字段可为 `&T` / `&m
 
 直接写 `&*v.a` 或 `&mut *v.a` 需要在重借用计划中保留字段描述符的位置。当前 F0 在定型阶段报 5/10，不生成 C，Stage 0 报 E0002。两端均支持先取出 `let a = v.a` 再写 `&*a` 或 `&mut *a`。
 
-[leaves.json](../../compiler/fixtures/references/leaves.json)（RL-01–RL-129）收录 Stage 0 `leaf_borrows` 测试中标量叶的程序及补充用例，由 [verify_reference_leaves.py](../../compiler/verify_reference_leaves.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 / E3010 的代码与位置均与 Stage 0 一致，E2010 / E0002 / E2001 核对代码。同一门槛还用 [allocation_faults.py](../../compiler/allocation_faults.py) 让发射器的每次向量扩容依次失败，要求被拒绝的程序不会因此被接受，失败时也不写出 C。
+[leaves.json](../../compiler/fixtures/references/leaves.json)（RL-01–RL-132）收录 Stage 0 `leaf_borrows` 测试中标量叶的程序及补充用例，由 [verify_reference_leaves.py](../../compiler/verify_reference_leaves.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 / E3010 的代码与位置均与 Stage 0 一致，E2010 / E0002 / E2001 核对代码。同一门槛还用 [allocation_faults.py](../../compiler/allocation_faults.py) 让发射器的每次向量扩容依次失败，要求被拒绝的程序不会因此被接受，失败时也不写出 C。
 
 已知差异与限制：
 

@@ -2184,6 +2184,164 @@
      "column": 32
     }
    }
+  },
+  {
+   "id": "LR-115",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn main() -> i32 { let mut p = P { x: 1 }; let s = &p.x; let m = &mut *s; *m = 5; return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 4,
+     "column": 66
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 4,
+     "column": 66
+    }
+   }
+  },
+  {
+   "id": "LR-116",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn main() -> i32 { let mut p = P { x: 1 }; let s: &i32 = &p.x; let m = &mut *s; *m = 5; return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 4,
+     "column": 72
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 4,
+     "column": 72
+    }
+   }
+  },
+  {
+   "id": "LR-117",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn main() -> i32 { let mut p = P { x: 1 }; let s = &p.x; wr(&mut *s); return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 4,
+     "column": 61
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 4,
+     "column": 61
+    }
+   }
+  },
+  {
+   "id": "LR-118",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn main() -> i32 { let mut p = P { x: 1 }; let s = &p.x; let m: &i32 = &mut *s; return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 4,
+     "column": 72
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 4,
+     "column": 72
+    }
+   }
+  },
+  {
+   "id": "LR-119",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn main() -> i32 { let mut p = P { x: 1 }; let s: &i32 = &mut p.x; let m = &mut *s; *m = 5; return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 4,
+     "column": 76
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 4,
+     "column": 76
+    }
+   }
+  },
+  {
+   "id": "LR-120",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn main() -> i32 { let mut p = P { x: 1 }; let s = &p; let m = &mut *s; m.x = 5; return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 4,
+     "column": 64
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 4,
+     "column": 64
+    }
+   }
+  },
+  {
+   "id": "LR-121",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn main() -> i32 { let mut p = P { x: 1 }; let s = &p; let m = &mut s.x; *m = 5; return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 4,
+     "column": 64
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 4,
+     "column": 64
+    }
+   }
+  },
+  {
+   "id": "LR-122",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn main() -> i32 { let mut p = P { x: 1 }; let m = &mut p; let k = &mut m.x; *k = 5; wr(&mut *k); return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
   }
  ]
 }

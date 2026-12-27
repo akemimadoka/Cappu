@@ -2482,6 +2482,64 @@
      "choices_used": 0
     }
    }
+  },
+  {
+   "id": "RL-130",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn main() -> i32 { let mut p = P { x: 1 }; let s = &p.x; let v = V { r: &mut *s }; return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 4,
+     "column": 73
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 4,
+     "column": 73
+    }
+   }
+  },
+  {
+   "id": "RL-131",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn main() -> i32 { let mut p = P { x: 1 }; let v = V { r: &p.x }; let r = v.r; wr(&mut *r); return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 4,
+     "column": 83
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 4,
+     "column": 83
+    }
+   }
+  },
+  {
+   "id": "RL-132",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\ntype E = { r: &mut i32 };\nfn main() -> i32 { let mut p = P { x: 1 }; let v = E { r: &mut p.x }; let r = v.r; wr(&mut *r); return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
   }
  ]
 }

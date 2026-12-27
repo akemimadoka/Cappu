@@ -2237,6 +2237,84 @@
      "choices_used": 0
     }
    }
+  },
+  {
+   "id": "RR-112",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn f(s: &i32) { let m = &mut *s; *m = 5; }\nfn main() -> i32 { let mut p = P { x: 1 }; f(&p.x); return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 4,
+     "column": 25
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 4,
+     "column": 25
+    }
+   }
+  },
+  {
+   "id": "RR-113",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn f(s: &i32) -> &i32 ensures borrows { return <- s; } { return &mut *s; }\nfn main() -> i32 { let mut p = P { x: 1 };  return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 4,
+     "column": 65
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 4,
+     "column": 65
+    }
+   }
+  },
+  {
+   "id": "RR-114",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn id(s: &i32) -> &i32 ensures borrows { return <- s; } { return s; }\nfn main() -> i32 { let mut p = P { x: 1 }; let s = id(&p.x); let m = &mut *s; *m = 5; return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2007",
+     "line": 5,
+     "column": 70
+    },
+    "f0": {
+     "stage": 4,
+     "code": 12,
+     "line": 5,
+     "column": 70
+    }
+   }
+  },
+  {
+   "id": "RR-115",
+   "source": "type P = { x: i32 };\ntype V = { r: &i32 };\nfn wr(r: &mut i32) { *r = 9; }\nfn f(p: &mut P) { let m = &mut *p; let k = &mut (*m).x; wr(k); }\nfn main() -> i32 { let mut p = P { x: 1 }; f(&mut p); return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
   }
  ]
 }
