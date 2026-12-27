@@ -4897,16 +4897,16 @@ fn check_call_arg_effects(
         }) {
             return fail_fmt(st, 99, 0, 0);
         }
-        if !is_m && orig_is_mut && uv.has_src_local {
+        if !is_m && orig_is_mut {
             if !push_call_arg_ref(&mut st.active_locks, CallArgRef {
                 is_mut: true,
                 orig_kind: uv.orig_kind,
                 orig_param: uv.orig_param,
                 path_start: uv.orig_path_start,
                 path_len: uv.orig_path_len,
-                has_owner: true,
+                has_owner: uv.has_src_local,
                 owner_local: uv.src_local,
-                allow_descendant: true,
+                allow_descendant: uv.has_src_local,
             }) {
                 return fail_fmt(st, 99, 0, 0);
             }

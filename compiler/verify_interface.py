@@ -1358,6 +1358,8 @@ def accept(recorder, binary, cc):
          "fn read(p: &i32) -> i32 { return *p; }\n"
          "pub fn see_disjoint_ok(p: &mut Pair) -> i32 { return see(&p.x, bump(&mut p.y)); }\n"
          "pub fn see_read_same_ok(p: &mut Pair) -> i32 { return see(&p.x, read(&p.x)); }\n"
+         "pub fn see_shared_parent_ok(p: &mut Pair) -> i32 { return see(&p.x, p.x); }\n"
+         "pub fn see_temp_mut_sibling_ok(p: &mut Pair) -> i32 { return see(&mut p.x, p.y); }\n"
          "pub fn see_weak_read_a_ok(p: &mut Pair) -> i32 { let a = &mut p.x; return see(a, read(a)); }\n"
          "pub fn assign_read_self_ok(p: &mut Pair) { p.x = read(&p.x); }\n"
          "pub fn assign_bump_self_ok(p: &mut Pair) { p.x = bump(&mut p.x); }\n"),
@@ -1452,6 +1454,10 @@ def accept(recorder, binary, cc):
         ("res-weakened-mut-arg-parent-read", "pub type Pair = { x: i32, y: i32 };\nfn see(p: &i32, y: i32) -> i32 { return *p + y; }\npub fn f(p: &mut Pair) -> i32 { let a = &mut p.x; return see(a, p.x); }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-weakened-mut-arg-nested-bump", "pub type Pair = { x: i32, y: i32 };\nfn see(p: &i32, y: i32) -> i32 { return *p + y; }\nfn bump(p: &mut i32) -> i32 { *p = *p + 1; return *p; }\npub fn f(p: &mut Pair) -> i32 { let a = &mut p.x; return see(a, bump(a)); }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-deref-lhs-read-parent-call", "pub type Pair = { x: i32, y: i32 };\nfn read(p: &i32) -> i32 { return *p; }\npub fn f(p: &mut Pair) { let a = &mut p.x; *a = read(&p.x); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        # PR #340 r6 regressions: temporary &mut weakened to & must keep ownerless exclusive lock
+        ("res-temp-mut-weak-parent-read", "pub type Pair = { x: i32, y: i32 };\nfn see(p: &i32, y: i32) -> i32 { return *p + y; }\npub fn f(p: &mut Pair) -> i32 { return see(&mut p.x, p.x); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-temp-mut-weak-nested-read", "pub type Pair = { x: i32, y: i32 };\nfn see(p: &i32, y: i32) -> i32 { return *p + y; }\nfn read(p: &i32) -> i32 { return *p; }\npub fn f(p: &mut Pair) -> i32 { return see(&mut p.x, read(&p.x)); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-temp-mut-weak-local-read", "fn see(p: &i32, y: i32) -> i32 { return *p + y; }\npub fn f() -> i32 { let mut x = 1; return see(&mut x, x); }\n", [], [], False, "semantic_mismatch", "E1012"),
     )
     for label, src_t, aliases, dep_mods, attach_dep, category, code in res_v1_emit_neg:
         rdir = root / label
