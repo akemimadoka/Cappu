@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 
+from compiler import verify_generic_combinations as combinations
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import digest, position
 
@@ -49,8 +50,26 @@ def validate(doc, scope='f0-generic-native', prefix='GN'):
     return cases
 
 
+def check_combinations(cases, priors):
+    # Keep the G4 sources and expected results independent of the F0 diagnostics.
+    covered = [c for c in cases if 'combination' in c]
+    require(sorted(c['combination'] for c in covered) == [f'GC-{i:02d}' for i in range(5, 13)],
+            'missing or repeated G4 combination')
+    by_id = {prior['id']: prior for prior in priors}
+    for case in covered:
+        prior = by_id[case['combination']]
+        expected = case['expected']
+        outcome = (expected['output'] if expected['status'] == 'ok' else
+                   dict(status='rejected', code=expected['stage0']['code']))
+        require(case['source'] == prior['source'] and case['bindings'] == prior['bindings']
+                and protocol.exact(outcome, prior['expected']),
+                f"{case['id']}: changed G4 prior {prior['id']}")
+
+
 def fixtures():
-    return validate(json.loads(FIXTURES.read_text(encoding='utf-8')))
+    cases = validate(json.loads(FIXTURES.read_text(encoding='utf-8')))
+    check_combinations(cases, combinations.fixtures())
+    return cases
 
 
 def encode(case):
@@ -117,7 +136,13 @@ def run_cases(recorder, compiler, cc, result, cases, name, vm, verified):
             s0 = expected['stage0']
             require(found is not None and (int(found.group(1)), int(found.group(2)), found.group(3))
                     == (s0['line'], s0['column'], s0['code']), f'{cid}: Stage 0 diagnostic changed: {text}')
-        modes = ('vm', 'native') if cid in vm else ('native',)
+        if 'combination' in case:
+            row['combination'] = case['combination']
+            if not rejected:
+                flags = [a for n, op in case['bindings'].items() for a in ('--bind', n + '=' + op)]
+                actual = recorder.run([compiler, 'run', source, *flags], separate_stderr=True)
+                protocol.require_equal(case, protocol.decode(actual), expected['output'], 'vm_mismatch')
+        modes = ('vm', 'native') if cid in vm or 'combination' in case else ('native',)
         outcomes, targets = [], []
         for mode in modes:
             target = work / (mode + '.c')

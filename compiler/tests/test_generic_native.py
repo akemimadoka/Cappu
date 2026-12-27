@@ -13,15 +13,31 @@ class NativeGenerics(unittest.TestCase):
 
     def test_outcomes_cover_runs_and_refusals(self):
         statuses = [c['expected']['status'] for c in v.fixtures()]
-        self.assertEqual(statuses.count('rejected'), 24)
+        self.assertEqual(statuses.count('rejected'), 25)
         self.assertTrue(set(v.VM) <= set(self.cases()))
 
-    def test_reference_priors_keep_frozen_sources(self):
-        import json
-        priors = json.loads((v.ROOT / 'compiler/fixtures/generics/combinations.json').read_text(encoding='utf-8'))
-        cases = self.cases()
-        for current, prior in zip(range(43, 49), (5, 6, 7, 9, 10, 11)):
-            self.assertEqual(cases[f'GN-{current:02d}']['source'], priors['cases'][prior - 1]['source'])
+    def test_combinations_cover_reference_and_definition_priors(self):
+        mapped = {c['combination']: c['id'] for c in v.fixtures() if 'combination' in c}
+        self.assertEqual([mapped[f'GC-{i:02d}'] for i in range(5, 13)],
+                         ['GN-43', 'GN-44', 'GN-45', 'GN-73', 'GN-46', 'GN-47', 'GN-48', 'GN-74'])
+
+    def test_changed_combinations_are_rejected(self):
+        priors = v.combinations.fixtures()
+        for key, field, value in [('GN-43', 'source', 'fn main() {}'), ('GN-44', 'bindings', {'x': 'issue'}),
+                                  ('GN-73', 'combination', 'GC-12'), ('GN-74', 'combination', 'GC-13')]:
+            with self.subTest(case=key):
+                cases = self.cases()
+                cases[key][field] = value
+                with self.assertRaises(v.protocol.ReferenceFailure):
+                    v.check_combinations(cases.values(), priors)
+
+    def test_changed_combination_outcomes_are_rejected(self):
+        for key, part, field, value in [('GN-73', 'output', 'value', 6), ('GN-74', 'stage0', 'code', 'E0002')]:
+            with self.subTest(case=key):
+                cases = self.cases()
+                cases[key]['expected'][part][field] = value
+                with self.assertRaises(v.protocol.ReferenceFailure):
+                    v.check_combinations(cases.values(), v.combinations.fixtures())
 
     def test_grants_count_generic_definitions(self):
         case = self.cases()['GN-06']
