@@ -216,19 +216,38 @@ fn merge_bits(a: usize, b: usize) -> usize {
 // above every parameter/local key; a let, call argument or constructor field
 // moves it (Stage 0), and reading h whole afterwards is a use after move.
 fn leaf_base() -> usize { return 4294967296usize; }
+fn whole() -> usize { return 65535usize; }
 fn leaf_key(p: &paths::Paths, i: usize) -> Option<usize> {
     let n = paths::body_node(p, i);
-    if n.kind != 9 || !paths::exclusive_type(p, n.type_id) { return None; }
-    let base = paths::body_node(p, n.left);
-    let range = paths::projection_path(p, n.index);
-    if base.kind != 7 || range.count != 1 { return None; }
-    return Some(leaf_base() + base.index * 65536 + paths::projection_step(p, range.start));
+    // A record holding exclusive leaves moves like one, whole or nested.
+    let record = paths::holds_references(p, n.type_id) && !paths::reference_type(p, n.type_id) && !paths::copyable(p, n.type_id);
+    let base = chain_root(p, i);
+    if base.kind != 7 || (n.kind != 7 && n.kind != 9) { return None; }
+    if n.kind == 7 { if record { return Some(leaf_base() + base.index * 65536 + whole()); } return None; }
+    if !record && !paths::exclusive_type(p, n.type_id) { return None; }
+    match paths::selected(p, i) {
+        Some(path) => { if path >= whole() { return None; } return Some(leaf_base() + base.index * 65536 + path); },
+        None => { return None; },
+    };
 }
-fn moved_leaf_of(keys: &Vec<usize>, moved: usize, local: usize) -> bool {
-    let mut k = 0usize;
+fn chain_root(p: &paths::Paths, i: usize) -> typed::Node {
+    let mut n = paths::body_node(p, i);
+    while n.kind == 9 { n = paths::body_node(p, n.left); }
+    return n;
+}
+// Whether reference or record read i overlaps a moved leaf or (nested) record.
+fn moved_overlap(p: &paths::Paths, keys: &Vec<usize>, moved: usize, i: usize) -> bool {
+    let root = chain_root(p, i); let mut k = 0usize; let mut mine = whole();
+    if root.kind != 7 { return false; }
+    match paths::selected(p, i) { Some(path) => { mine = path; }, None => { if paths::body_node(p, i).kind == 9 { return false; } }, };
     while k < vec_len(keys) {
         let key = vec_get_copy(keys, k);
-        if has(moved, k) && key >= leaf_base() && (key - leaf_base()) / 65536 == local { return true; }
+        if has(moved, k) && key >= leaf_base() && (key - leaf_base()) / 65536 == root.index {
+            let path = (key - leaf_base()) % 65536;
+            if path == whole() || mine == whole() || path == mine { return true; }
+            match paths::leaf_below(p, mine, path) { Some(_) => { return true; }, None => {}, };
+            match paths::leaf_below(p, path, mine) { Some(_) => { return true; }, None => {}, };
+        }
         k = k + 1;
     }
     return false;
@@ -354,7 +373,7 @@ fn moves(p: &paths::Paths, truths: &Vec<u8>, skipped: &Vec<bool>, fault: &mut Fa
                                             Some(k) => { if has(moved, k) {
                                                 // Report at the dereference that reads the moved reference.
                                                 let mut q = at;
-                                                if n.kind == 9 { q = n.left; }
+                                                while paths::body_node(p, q).kind == 9 { q = paths::body_node(p, q).left; }
                                                 while vec_get_copy(&parent, q) != q && paths::body_node(p, vec_get_copy(&parent, q)).kind == 16 { q = vec_get_copy(&parent, q); }
                                                 fault.code = 13; fault.at = paths::body_node(p, q).start; return false;
                                             } },
@@ -362,10 +381,13 @@ fn moves(p: &paths::Paths, truths: &Vec<u8>, skipped: &Vec<bool>, fault: &mut Fa
                                         };
                                     }, None => {},
                                 };
-                                // A whole record read after one of its leaves moved.
-                                if n.kind == 7 && paths::holds_references(p, n.type_id) && !paths::reference_type(p, n.type_id)
-                                    && paths::body_node(p, vec_get_copy(&parent, at)).kind != 9 && moved_leaf_of(&keys, moved, n.index) {
-                                    fault.code = 13; fault.at = n.start; return false;
+                                // A reference, or a record used as a value, read after
+                                // it, a part of it or a record around it moved.
+                                let outer = vec_get_copy(&parent, at);
+                                if (n.kind == 7 || n.kind == 9) && paths::holds_references(p, n.type_id)
+                                    && (paths::reference_type(p, n.type_id) || outer == at || paths::body_node(p, outer).kind != 9)
+                                    && moved_overlap(p, &keys, moved, at) {
+                                    fault.code = 13; fault.at = local_loans::leftmost(p, at); return false;
                                 }
                                 // Passing or storing an exclusive leaf moves it as soon as it is evaluated.
                                 let up = vec_get_copy(&parent, at);
@@ -609,6 +631,20 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
                     vec_set_copy(&mut sites, e, site);
                 }, None => {},
             };
+        }
+        i = i + 1;
+    }
+    // A shared constructor field weakens a name the same way.
+    i = 0;
+    while i < paths::value_count(p) {
+        let n = paths::body_node(p, i); let mut j = 0usize;
+        while n.kind == 8 && j < n.arguments.count {
+            let init = paths::initializer(p, n.arguments.start + j); let ty = paths::leaf_type(p, init.field);
+            if paths::reference_type(p, ty) && !paths::exclusive_type(p, ty) {
+                let mut site = vec_get_copy(&sites, init.value); site.shared_binding = true;
+                vec_set_copy(&mut sites, init.value, site);
+            }
+            j = j + 1;
         }
         i = i + 1;
     }

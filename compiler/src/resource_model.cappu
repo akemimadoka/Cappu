@@ -32,10 +32,14 @@ pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 // entry ID; its sole parameter is the receiver, a borrowed view, not an owner.
 pub type Destructor = { type_id: usize, function: usize, at: usize };
 type Failure = { code: u8, at: usize };
+type LeafPath = { parent: usize, field: usize };
 class Data {
     types: Vec<Type>, fields: Vec<Field>, declarations: Vec<usize>, uses: Vec<usize>,
     capabilities: Vec<usize>, projections: Vec<Projection>, paths: Vec<usize>,
-    destructors: Vec<Destructor>, generics: Vec<usize>
+    destructors: Vec<Destructor>, generics: Vec<usize>,
+    // D077: records holding references at any depth, and the interned field
+    // paths that reach below such a record field (see leaf_child).
+    holders: Vec<usize>, leaf_paths: Vec<LeafPath>
 }
 pub class Types { priv bound: bound::Bound, priv data: Data }
 type Edge = { parent: usize, next: usize };
@@ -224,27 +228,44 @@ fn add_projection(b: &mut Builder, p: &bound::Bound, start: usize, name: lex::To
     }) || fail(b, 7, at);
 }
 
-fn direct_references(b: &Builder, fields: parser::Range) -> bool {
-    let mut j = 0usize;
-    while j < fields.count {
-        let k = vec_get_copy(&b.data.types, vec_get_copy(&b.data.fields, fields.start + j).type_id).kind;
-        if k == 4 || k == 5 { return true; }
-        j = j + 1;
-    }
+fn member(items: &Vec<usize>, value: usize) -> bool {
+    let mut i = 0usize;
+    while i < vec_len(items) { if vec_get_copy(items, i) == value { return true; } i = i + 1; }
     return false;
+}
+// A path of one field has that field's ID; longer paths through records that
+// hold references are numbered after all fields, parents first.
+fn leaf_paths(b: &mut Builder) -> bool {
+    let base = vec_len(&b.data.fields); let mut id = 0usize;
+    while id < base + vec_len(&b.data.leaf_paths) {
+        let mut last = id;
+        if id >= base { last = vec_get_copy(&b.data.leaf_paths, id - base).field; }
+        let ty = vec_get_copy(&b.data.fields, last).type_id;
+        if member(&b.data.holders, ty) {
+            let fields = vec_get_copy(&b.data.types, ty).fields; let mut j = 0usize;
+            while j < fields.count {
+                if vec_len(&b.data.leaf_paths) >= 4096 { let at = vec_get_copy(&b.data.fields, last).name.start; return fail(b, 10, at); }
+                if !push(&mut b.data.leaf_paths, LeafPath { parent: id, field: fields.start + j }) { return fail(b, 7, 0); }
+                j = j + 1;
+            }
+        }
+        id = id + 1;
+    }
+    return true;
 }
 fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
     let d = bound::declaration(p, index); let mut copyable = d.kind != 2;
-    let mut discardable = true; let mut fields_copy = true; let mut j = 0usize;
+    let mut discardable = true; let mut fields_copy = true; let mut holds = false; let mut j = 0usize;
     while j < d.fields.count {
         let at = d.fields.start + j; let mut field = vec_get_copy(&b.data.fields, at);
         match resolve_use(&mut *b, p, bound::field_type_use(p, at)) {
             Some(id) => { field.type_id = id; }, None => { return false; },
         };
         let child = vec_get_copy(&b.data.types, field.type_id);
-        // A4c-R4c (D077): reference leaves sit directly in a record; a record
-        // holding references is not itself a field (no nested leaf paths yet).
-        if child.kind == 1 && direct_references(&*b, child.fields) { return fail(b, 10, field.name.start); }
+        // D077: a record holding references may only be a field of a record.
+        let nested = member(&b.data.holders, field.type_id);
+        if nested && d.kind != 1 { return fail(b, 10, field.name.start); }
+        holds = holds || nested || child.kind == 4 || child.kind == 5;
         if field.embedded {
             if d.kind == 3 || child.kind == 2 || child.kind == 3 { return fail(b, 10, field.name.start); }
             if child.kind != 1 { return fail(b, 4, field.name.start); }
@@ -290,6 +311,7 @@ fn declaration(b: &mut Builder, p: &bound::Bound, index: usize) -> bool {
         j = j + 1;
     }
     let id = vec_len(&b.data.types);
+    if holds && d.kind == 1 && !push(&mut b.data.holders, id) { return fail(b, 7, d.name.start); }
     if !push(&mut b.data.types, Type {
         kind: d.kind, declaration: index, base: id, fields: d.fields,
         projections: parser::Range { start: start, count: vec_len(&b.data.projections) - start },
@@ -326,7 +348,7 @@ fn build(p: &bound::Bound, references: bool) -> result::Result<Data, Failure> {
         types: vec_new(), fields: vec_new(), declarations: vec_new(),
         uses: vec_new(), capabilities: vec_new(),
         projections: vec_new(), paths: vec_new(),
-        destructors: vec_new(), generics: vec_new()
+        destructors: vec_new(), generics: vec_new(), holders: vec_new(), leaf_paths: vec_new()
     }, pending: vec_new(), heads: vec_new(), edges: vec_new(), queue: vec_new(),
        error: Failure { code: 0, at: 0 } };
     if !prepare(&mut b, p, references) { return result::err(b.error); }
@@ -377,6 +399,7 @@ fn build(p: &bound::Bound, references: bool) -> result::Result<Data, Failure> {
         };
         i = i + 1;
     }
+    if !leaf_paths(&mut b) { return result::err(b.error); }
     if !destructors(&mut b, p) { return result::err(b.error); }
     if !generic_references(&mut b, p, references) { return result::err(b.error); }
     return result::ok(b.data);
@@ -519,18 +542,71 @@ pub fn destructor_of(p: &Types, type_id: usize) -> Option<usize> { let mut i = 0
 }
 pub fn destructor_entry(p: &Types, function: usize) -> bool { return bound::destructor_entry(&p.bound, function); }
 pub fn declaration_syntax(p: &Types, i: usize) -> parser::Aggregate { return bound::declaration(&p.bound, i); }
-// A4c-R4c: a reference, or a record with a direct reference field (leaf).
+// A4c-R4c: a reference, or a record with a reference leaf at any depth.
 pub fn holds_references(p: &Types, ty: usize) -> bool {
     let t = type_info(p, ty);
-    if t.kind == 4 || t.kind == 5 { return true; }
-    if t.kind != 1 { return false; }
-    let mut j = 0usize;
-    while j < t.fields.count {
-        let k = type_info(p, field(p, t.fields.start + j).type_id).kind;
-        if k == 4 || k == 5 { return true; }
-        j = j + 1;
+    return t.kind == 4 || t.kind == 5 || member(&p.data.holders, ty);
+}
+// D077 leaf paths. The path of one field is that field's ID.
+pub fn leaf_child(p: &Types, path: usize, step: usize) -> Option<usize> {
+    let mut i = 0usize;
+    while i < vec_len(&p.data.leaf_paths) {
+        let item = vec_get_copy(&p.data.leaf_paths, i);
+        if item.parent == path && item.field == step { return Some(field_count(p) + i); }
+        i = i + 1;
     }
-    return false;
+    return None;
+}
+// The type of the field a path ends at.
+pub fn leaf_type(p: &Types, path: usize) -> usize {
+    let mut last = path;
+    if path >= field_count(p) { last = vec_get_copy(&p.data.leaf_paths, path - field_count(p)).field; }
+    return field(p, last).type_id;
+}
+// The field steps of a path, outermost first.
+pub fn leaf_steps(p: &Types, path: usize) -> Vec<usize> {
+    let mut reversed = vec_new::<usize>(); let mut at = path; let mut out = vec_new::<usize>();
+    while at >= field_count(p) {
+        let item = vec_get_copy(&p.data.leaf_paths, at - field_count(p));
+        let _ = vec_try_push(&mut reversed, item.field); at = item.parent;
+    }
+    let _ = vec_try_push(&mut out, at);
+    let mut i = vec_len(&reversed);
+    while i > 0 { i = i - 1; let _ = vec_try_push(&mut out, vec_get_copy(&reversed, i)); }
+    return out;
+}
+// path below prefix; None when prefix does not lead to it.
+pub fn leaf_below(p: &Types, prefix: usize, path: usize) -> Option<usize> {
+    let a = leaf_steps(p, prefix); let b = leaf_steps(p, path); let mut i = 0usize;
+    if vec_len(&a) >= vec_len(&b) { return None; }
+    while i < vec_len(&a) { if vec_get_copy(&a, i) != vec_get_copy(&b, i) { return None; } i = i + 1; }
+    let mut out = vec_get_copy(&b, i); i = i + 1;
+    while i < vec_len(&b) {
+        match leaf_child(p, out, vec_get_copy(&b, i)) { Some(id) => { out = id; }, None => { return None; }, };
+        i = i + 1;
+    }
+    return Some(out);
+}
+// path read inside the record at prefix.
+pub fn leaf_join(p: &Types, prefix: usize, path: usize) -> Option<usize> {
+    let steps = leaf_steps(p, path); let mut out = prefix; let mut i = 0usize;
+    while i < vec_len(&steps) {
+        match leaf_child(p, out, vec_get_copy(&steps, i)) { Some(id) => { out = id; }, None => { return None; }, };
+        i = i + 1;
+    }
+    return Some(out);
+}
+// Every reference leaf of record ty.
+pub fn reference_leaves(p: &Types, ty: usize) -> Vec<usize> {
+    let fields = type_info(p, ty).fields; let mut out = vec_new::<usize>(); let mut id = 0usize;
+    while id < field_count(p) + vec_len(&p.data.leaf_paths) {
+        let mut root = id;
+        while root >= field_count(p) { root = vec_get_copy(&p.data.leaf_paths, root - field_count(p)).parent; }
+        let kind = type_info(p, leaf_type(p, id)).kind;
+        if root >= fields.start && root - fields.start < fields.count && (kind == 4 || kind == 5) { let _ = vec_try_push(&mut out, id); }
+        id = id + 1;
+    }
+    return out;
 }
 pub fn field_count(p: &Types) -> usize { return vec_len(&p.data.fields); }
 pub fn field(p: &Types, i: usize) -> Field { return vec_get_copy(&p.data.fields, i); }
