@@ -1580,6 +1580,187 @@ def accept(recorder, binary, cc):
         if s0_obj.get("status") != "error" or s0_obj.get("category") != category or s0_obj.get("code") != code:
             raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {s0_obj}, expected {category}/{code}")
 
+    # Slice 3c: linear concepts, +C/~C capabilities, destructors, ownership summaries, and local disjoint-borrow regression
+    slice3c_probes = (
+        ("slice3c-concepts-caps-ok", "none-v1",
+         "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live, n: i32 };\n"
+         "pub class Holder { priv p: Pair, pub k: u8 }\npub fn f(x: i32) -> i32 { return x; }\n"
+         "pub fn n(p: &Pair) -> i32 { return p.n; }\n"),
+        ("slice3c-destructors-ok", "none-v1",
+         "pub type P = { n: i32 };\npub class Guard {\n    priv n: i32,\n    drop(&mut self) { self.n = 0; }\n}\n"
+         "pub class Outer {\n    pub g: Guard,\n    drop(&mut self) { }\n}\n"
+         "pub fn make(n: i32) -> Guard { return Guard { n: n }; }\npub fn eat(g: Guard) { }\n"
+         "pub fn peek(g: &Guard) -> i32 { return g.n; }\npub fn wrap(n: i32) -> Outer { return Outer { g: make(n) }; }\n"
+         "pub fn p(x: i32) -> P { return P { n: x }; }\n"),
+        ("slice3c-ownership-ok", "none-v1",
+         "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live, n: i32 };\n"
+         "type Two = { slot: Ticket +Live, keep: Ticket +Live };\n"
+         "pub fn keep(t: Ticket +Live) -> Ticket +Live { return t; }\n"
+         "pub fn wrap(t: Ticket +Live, n: i32) -> Pair { return Pair { t: t, n: n }; }\n"
+         "pub fn pick(p: Pair) -> Ticket +Live { return p.t; }\n"
+         "pub fn swap(p: &mut Pair, t: Ticket +Live) -> Ticket +Live ensures ownership { return <- p.t; p.t <- t; }"
+         " { return replace(&mut p.t, t); }\n"
+         "pub fn touch(p: &mut Pair) { p.n = 1; }\n"
+         "pub fn rotate(s: &mut Two, t: Ticket +Live) -> Ticket +Live ensures ownership { return <- s.slot; s.slot <- t; }"
+         " { return replace(&mut s.slot, t); }\n"),
+        ("slice3c-variant-routes-ok", "none-v1",
+         "pub linear concept Live {}\npub class Ticket {}\ntype Two = union { a: Ticket +Live, b: Ticket +Live };\n"
+         "pub class Either {\n    priv tag: i32,\n    priv payload: Two,\n"
+         "    invariant((self.tag == 2 && active(self.payload.a)) || (self.tag == -1 && active(self.payload.b)))\n"
+         "    pub match { A: a, B: b }\n}\n"
+         "pub fn left(t: Ticket +Live) -> Either ensures ownership { return.payload.a <- t; }"
+         " { return Either { tag: 2, payload: Two { a: t } }; }\n"
+         "pub fn unwrap(e: Either) -> Ticket +Live ensures ownership { return <- e.payload.a; return <- e.payload.b; }"
+         " { match e { A(x) => { return x; }, B(y) => { return y; } }; }\n"
+         "pub fn pick(t: Ticket +Live, l: bool) -> Either ensures ownership { return.payload.a <- t; return.payload.b <- t; }"
+         " { if l { return Either { tag: 2, payload: Two { a: t } }; } return Either { tag: -1, payload: Two { b: t } }; }\n"),
+        ("slice3c-trusted-caps-ok", "linear-cap-v1",
+         "pub linear concept Live {}\npub linear concept Used {}\npub class Ticket {}\n"
+         "pub type Hold = { t: Ticket +Live, n: i32 };\n"
+         "unsafe extern fn issue_raw() -> Ticket +Live +Used;\n"
+         "unsafe extern fn burn(t: Ticket +Live ~Used) -> Ticket +Live;\n"
+         "unsafe extern fn release_raw(ticket: Ticket ~Live);\n"
+         "pub fn issue() -> Ticket +Live +Used { unsafe { return issue_raw(); } }\n"
+         "pub fn spend(t: Ticket +Live ~Used) -> Ticket +Live { unsafe { return burn(t); } }\n"
+         "pub fn release(ticket: Ticket ~Live) { unsafe { release_raw(ticket); } }\n"
+         "pub fn eat(h: Hold) ensures ownership { consume h.t ~Live; } { release(h.t); }\n"),
+        ("slice3c-local-disjoint-borrow-ok", "none-v1",
+         "pub type Pair = { x: i32, y: i32 };\n"
+         "pub fn disjoint_local(p: &mut Pair) -> i32 {\n"
+         "    let mut loc = Pair { x: p.x, y: p.y };\n"
+         "    let a = &mut loc.x;\n"
+         "    let b = &mut loc.y;\n"
+         "    *b = 5;\n"
+         "    *a = 6;\n"
+         "    return loc.x + loc.y;\n"
+         "}\n"),
+    )
+    s3c_emitted = {}
+    for label, trust_b, src_t in slice3c_probes:
+        rdir = root / label
+        rdir.mkdir()
+        f0_ctx = {**v2_base_ctx, "trust_binding": trust_b}
+        s0_ctx = {**v2_s0_ctx, "trust_binding": trust_b}
+        f0_in = rdir / "f0-emit.bundle"
+        f0_in.write_bytes(build_bundle("emit", f0_ctx, source=src_t))
+        f0_out = rdir / "f0-emit.json"
+        _parse_driver_stdout(recorder.run(
+            [copied, "--input", f0_in, "--output", f0_out, "--fuel", "50000000"],
+            expected=0,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0-emit")
+        f0_obj = _parse_strict_json(f0_out.read_bytes(), f"{label}:f0-emit")
+        s0_in = rdir / "s0-emit.bundle"
+        s0_in.write_bytes(build_bundle("emit", s0_ctx, source=src_t))
+        s0_text = recorder.run([binary, "interface", s0_in], expected=0, kind="decision_mismatch", separate_stderr=True)
+        s0_obj = _parse_strict_json(s0_text.encode("utf-8"), f"{label}:s0-emit")
+        if f0_obj.get("status") != "ok" or f0_obj["cappui"] != s0_obj["cappui"] or f0_obj["interface_sha256"] != s0_obj["interface_sha256"]:
+            raise LexerFailure("outcome_mismatch", f"{label}: F0 vs Stage 0 Slice 3c cappui mismatch\nF0={f0_obj.get('cappui')!r}\nS0={s0_obj.get('cappui')!r}")
+        s3c_emitted[label] = (f0_obj, f0_ctx)
+        # Cross-read CHECK in both directions
+        chk_s0_in = rdir / "s0-chk.bundle"
+        chk_s0_in.write_bytes(build_bundle("check", {**f0_ctx, "source_sha256": f0_obj["source_sha256"]}, cappui=f0_obj["cappui"], check=f0_obj["check"]))
+        chk_s0_obj = _parse_strict_json(recorder.run([binary, "interface", chk_s0_in], expected=0, kind="decision_mismatch", separate_stderr=True).encode("utf-8"), f"{label}:s0-chk")
+        if chk_s0_obj.get("status") != "ok" or chk_s0_obj.get("canonical_cappui") != f0_obj["cappui"]:
+            raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 CHECK failed on F0 output")
+        chk_f0_in = rdir / "f0-chk.bundle"
+        chk_f0_in.write_bytes(build_bundle("check", {**s0_ctx, "source_sha256": s0_obj["source_sha256"]}, cappui=s0_obj["cappui"], check=s0_obj["check"]))
+        chk_f0_out = rdir / "f0-chk.json"
+        _parse_driver_stdout(recorder.run(
+            [copied, "--input", chk_f0_in, "--output", chk_f0_out, "--fuel", "50000000"],
+            expected=0,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0-chk")
+        chk_f0_obj = _parse_strict_json(chk_f0_out.read_bytes(), f"{label}:f0-chk")
+        if chk_f0_obj.get("status") != "ok" or chk_f0_obj.get("canonical_cappui") != s0_obj["cappui"]:
+            raise LexerFailure("outcome_mismatch", f"{label}: F0 CHECK failed on Stage 0 output")
+
+    slice3c_emit_neg = (
+        ("slice3c-private-concept-leak", "none-v1", "linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live };\n", "unsupported_feature", "E0002"),
+        ("slice3c-linear-extern-bare", "none-v1", "pub linear concept Live {}\npub class Ticket {}\nextern fn release(t: Ticket ~Live);\npub fn eat(t: Ticket ~Live) { release(t); }\n", "unsupported_feature", "E0002"),
+        ("slice3c-empty-destructor", "none-v1", "pub class G {\n    drop(&mut self) { }\n}\npub fn f(x: i32) -> i32 { return x; }\n", "unsupported_feature", "E0002"),
+        ("slice3c-trusted-without-binding", "none-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn release_raw(t: Ticket ~Live);\npub fn release(t: Ticket ~Live) { unsafe { release_raw(t); } }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-binding-without-primitives", "linear-cap-v1", "pub fn f(x: i32) -> i32 { return x; }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-unsafe-call-outside-unsafe", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn release_raw(t: Ticket ~Live);\npub fn release(t: Ticket ~Live) { release_raw(t); }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-linear-leak", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub fn leak(t: Ticket +Live) { }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-wrong-ensures-own", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { t: Ticket +Live, n: i32 };\npub fn bad(p: &mut Pair, t: Ticket +Live) -> Ticket +Live ensures ownership { return <- p.t; p.t <- t; } { return t; }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-tilde-on-field", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub type Bad = { t: Ticket ~Live };\n", "semantic_mismatch", "E1012"),
+        ("slice3c-dtor-on-copy-class", "none-v1", "pub class Bad { priv n: i32, pub copy, drop(&mut self) { self.n = 0; } }\n", "semantic_mismatch", "E1012"),
+    )
+    for label, trust_b, src_t, category, code in slice3c_emit_neg:
+        rdir = root / label
+        rdir.mkdir()
+        exp_exit = 2 if category == "unsupported_feature" else 1
+        f0_in = rdir / "f0.bundle"
+        f0_in.write_bytes(build_bundle("emit", {**v2_base_ctx, "trust_binding": trust_b}, source=src_t))
+        f0_out = rdir / "f0.json"
+        f0_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", f0_in, "--output", f0_out, "--fuel", "20000000"],
+            expected=exp_exit,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0")
+        f0_err = check_case_output(
+            {"id": label, "mode": "emit", "expected": {"status": "error", "category": category, "code": code}},
+            f0_res,
+            f0_out.read_bytes(),
+        )
+        if "cappui" in f0_err or "check" in f0_err:
+            raise LexerFailure("outcome_mismatch", f"{label}: rejected F0 emit minted cappui/check")
+        s0_in = rdir / "s0.bundle"
+        s0_in.write_bytes(build_bundle("emit", {**v2_s0_ctx, "trust_binding": trust_b}, source=src_t))
+        s0_obj = _parse_strict_json(recorder.run([binary, "interface", s0_in], expected=exp_exit, kind="decision_mismatch", separate_stderr=True).encode("utf-8"), f"{label}:s0")
+        if s0_obj.get("status") != "error" or s0_obj.get("category") != category or s0_obj.get("code") != code:
+            raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {s0_obj}, expected {category}/{code}")
+
+    cap_obj, cap_ctx = s3c_emitted["slice3c-concepts-caps-ok"]
+    own_obj, own_ctx = s3c_emitted["slice3c-ownership-ok"]
+    dtor_obj, dtor_ctx = s3c_emitted["slice3c-destructors-ok"]
+    slice3c_check_neg = (
+        ("slice3c-chk-unknown-concept", cap_obj, cap_ctx, lambda s: s.replace("+root::main::Live", "+root::main::Dead", 1), "semantic_mismatch", "E1012"),
+        ("slice3c-chk-bare-concept", cap_obj, cap_ctx, lambda s: s.replace("+root::main::Live", "+Live", 1), "malformed_format", "E0001"),
+        ("slice3c-chk-tilde-in-field", cap_obj, cap_ctx, lambda s: s.replace("+root::main::Live", "~root::main::Live", 1), "semantic_mismatch", "E1012"),
+        ("slice3c-chk-nonlinear-concept", cap_obj, cap_ctx, lambda s: s.replace('"linear":true,"name":"Live"', '"linear":false,"name":"Live"', 1), "unsupported_feature", "E0002"),
+        ("slice3c-chk-dtor-on-record", dtor_obj, dtor_ctx, lambda s: s.replace('"destructor":null,"fields":[{"align":4,"name":"n","offset":0,"size":4,"ty":"i32","visibility":"pub"}]', '"destructor":{"deps":[],"writes":[{"kind":"default"}]},"fields":[{"align":4,"name":"n","offset":0,"size":4,"ty":"i32","visibility":"pub"}]', 1), "semantic_mismatch", "E1012"),
+        ("slice3c-chk-own-consumed-with-dest", own_obj, own_ctx, lambda s: s.replace('"consumed":[],"dest":{"kind":"return","path":[]},"input_param":0,"input_path":[]', '"consumed":["root::main::Live"],"dest":{"kind":"return","path":[]},"input_param":0,"input_path":[]', 1), "semantic_mismatch", "E1012"),
+        ("slice3c-chk-own-uncovered-storage", own_obj, own_ctx, lambda s: s.replace('"name":"swap","ownership":[{"consumed":[],"dest":{"kind":"return","path":[]},"input_param":0,"input_path":[{"i":0,"k":"field"}]},{"consumed":[],"dest":{"kind":"storage","param":0,"path":[{"i":0,"k":"field"}]},"input_param":1,"input_path":[]}],"params":["&mut {t:root::main::Ticket +root::main::Live,n:i32}","root::main::Ticket +root::main::Live"],"reads":[],"ret":"root::main::Ticket +root::main::Live","visibility":"pub","writes":[{"kind":"default"}]', '"name":"swap","ownership":[{"consumed":[],"dest":{"kind":"return","path":[]},"input_param":0,"input_path":[{"i":0,"k":"field"}]},{"consumed":[],"dest":{"kind":"storage","param":0,"path":[{"i":0,"k":"field"}]},"input_param":1,"input_path":[]}],"params":["&mut {t:root::main::Ticket +root::main::Live,n:i32}","root::main::Ticket +root::main::Live"],"reads":[],"ret":"root::main::Ticket +root::main::Live","visibility":"pub","writes":[{"kind":"param","param":0,"path":[{"i":1,"k":"field"}]}]', 1), "semantic_mismatch", "E1012"),
+        ("slice3c-chk-own-unsorted", own_obj, own_ctx, lambda s: s.replace('[{"consumed":[],"dest":{"kind":"return","path":[]},"input_param":0,"input_path":[{"i":0,"k":"field"}]},{"consumed":[],"dest":{"kind":"storage","param":0,"path":[{"i":0,"k":"field"}]},"input_param":1,"input_path":[]}]', '[{"consumed":[],"dest":{"kind":"storage","param":0,"path":[{"i":0,"k":"field"}]},"input_param":1,"input_path":[]},{"consumed":[],"dest":{"kind":"return","path":[]},"input_param":0,"input_path":[{"i":0,"k":"field"}]}]', 1), "malformed_format", "E0001"),
+    )
+    for label, base_obj, base_ctx, mut_fn, category, code in slice3c_check_neg:
+        mdir = root / label
+        mdir.mkdir()
+        mcappui = mut_fn(base_obj["cappui"])
+        if mcappui == base_obj["cappui"]:
+            raise LexerFailure("verification_error", f"{label}: mutation had no effect")
+        msha = digest_bytes(mcappui.encode("utf-8"))
+        mcheck = base_obj["check"].replace(base_obj["interface_sha256"], msha)
+        mctx = {**base_ctx, "source_sha256": base_obj["source_sha256"]}
+        mbundle = build_bundle("check", mctx, cappui=mcappui, check=mcheck)
+        exp_exit = 2 if category == "unsupported_feature" else 1
+        f0_in = mdir / "f0.bundle"
+        f0_in.write_bytes(mbundle)
+        f0_out = mdir / "f0.json"
+        f0_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", f0_in, "--output", f0_out, "--fuel", "20000000"],
+            expected=exp_exit,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0")
+        check_case_output(
+            {"id": label, "mode": "check", "expected": {"status": "error", "category": category, "code": code}},
+            f0_res,
+            f0_out.read_bytes(),
+        )
+        s0_obj = _parse_strict_json(recorder.run([binary, "interface", f0_in], expected=exp_exit, kind="decision_mismatch", separate_stderr=True).encode("utf-8"), f"{label}:s0")
+        if s0_obj.get("status") != "error" or s0_obj.get("category") != category or s0_obj.get("code") != code:
+            raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {s0_obj}, expected {category}/{code}")
+
     return {
         "status": "passed",
         "binary": copied.relative_to(recorder.directory).as_posix(),
@@ -1595,6 +1776,9 @@ def accept(recorder, binary, cc):
         "res_v1_probes": len(res_v1_probes),
         "res_v1_emit_neg": len(res_v1_emit_neg),
         "res_v1_check_neg": len(res_v1_check_neg),
+        "slice3c_probes": len(slice3c_probes),
+        "slice3c_emit_neg": len(slice3c_emit_neg),
+        "slice3c_check_neg": len(slice3c_check_neg),
     }
 
 

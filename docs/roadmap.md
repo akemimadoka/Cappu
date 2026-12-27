@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | Rust Stage 0 | [M0](bootstrap/m0.md) / [M1](bootstrap/m1.md)、[普通泛型](bootstrap/generics.md)、[库变体](bootstrap/union.md)、[容器与切片](bootstrap/vector.md)、[逐叶借用和拆分](bootstrap/references.md)、模块与文件 I/O。可构建 Cappu 编写的编译器组件 | 逐叶存活和祖先锁已修正，跨调用的借用与弱化仍需两端核对。Stage 0 实现不能代替 F0 交付 |
 | F0 单文件 | [资源清理与 C11](compiler/f0-cleanup-ir.md)、[产值 match](compiler/match-expressions.md)、[引用执行](compiler/f0-reference-execution.md)、局部最后使用、直接返回和[标量引用叶](compiler/f0-references.md#逐叶记录引用结果)。[G1–G3d](compiler/f0-generics.md) 已在资源入口生成泛型函数实例，含嵌套调用与引用形参 | 泛型综合样例、泛型数据模板、最小 `Vec<T>`、借用匹配、切片及嵌套引用叶仍有缺口。泛型形参支持不推出泛型结果与借用契约可组合 |
-| 模块接口 | [B6](bootstrap/interface.md) 已覆盖单态标量、透明形状、名义类、部分资源摘要、逐叶借用、直接依赖和显式写域。[F0 A5.5](compiler/interface-artifacts.md) 已与 B6 互读 v1 及 v2 透明形状、名义类和有限标签 | F0 仍需核对纯标量接口的规范格式，补齐资源与依赖接口的对等读写。逐叶摘要、拆分证明与阶段 2 的泛型模板分开跟踪 |
+| 模块接口 | [B6](bootstrap/interface.md) 已覆盖单态标量、透明形状、名义类、部分资源摘要、逐叶借用、直接依赖和显式写域。[F0 A5.5](compiler/interface-artifacts.md) 已与 B6 互读 v1 及 v2 透明形状、名义类、有限标签、`DEP_INTERFACE`、`resource-v1` 引用 / `borrows` / `writes` / `concept` / `+C`/`~C` / `destructor` / `ownership` | F0 仍需补齐 `EMIT` 跨模块导入项存根与阶段 2 泛型模板（`generic-v1`） |
 | 项目构建 | [模块图](compiler/module-graph.md)、源根发现、扁平导入、[标量多文件和多包构建](compiler/multifile-build.md)、隔离发布与失败回滚已接通 | 接口驱动能读写形状，项目驱动仍缺对应聚合、资源与引用的真实检查和生成。N04–N07 有分项覆盖，A6 综合验收未完成 |
 | 标准库与工具 | [标准库工作池](workplan.md#标准库工作池)中的 Bytes、文件 I/O、原子发布、名字表与排序已有实现。D065 旧声明已在两端拒绝 | 继续验证 F0 能消费的最小部分。库、编辑器或词法器单独可运行都不能说明编译器能自编译 |
 | 证明与验收 | [统一入口](verification.md)、[静态差分](compiler/f0-differential.md)、[受限源码投影](bootstrap/coq-projection.md)、[调用摘要](bootstrap/call-proofs.md)与 [Coq 模型](formal/coq-model.md) | 静态差分缺少完整资源项目覆盖。签名守恒、核心安全、源码模拟、真实后端翻译须分别核对 |

@@ -3917,6 +3917,7 @@ fn enumerate_linear_leaves(
             None => {},
         };
     }
+    let orig_leaf_len = vec_len(out_leaves);
     if !push_own_walk(&mut stack, OwnWalkFrame { shape_ty: start_ty, next_idx: 0, is_tagged: is_t, tag_idx: ti, pay_idx: pi, pay_ty: pty }) {
         let _ = fail_fmt(st, 99, line_no, 1);
         return 1;
@@ -3991,6 +3992,22 @@ fn enumerate_linear_leaves(
                 }
             }
         }
+    }
+    // Canonicalize order of newly added leaves by path (e.g. variant tag value order: -1 before +2).
+    let mut si1 = orig_leaf_len + 1;
+    while si1 < vec_len(out_leaves) {
+        let key = vec_get_copy(out_leaves, si1);
+        let mut si2 = si1;
+        let mut sgo = true;
+        while si2 > orig_leaf_len && sgo {
+            let prev = vec_get_copy(out_leaves, si2 - 1);
+            if cmp_own_paths(out_steps, prev.path_start, prev.path_len, key.path_start, key.path_len) == 2 {
+                vec_set_copy(out_leaves, si2, prev);
+                si2 = si2 - 1;
+            } else { sgo = false; }
+        }
+        vec_set_copy(out_leaves, si2, key);
+        si1 = si1 + 1;
     }
     return 0;
 }
@@ -5915,6 +5932,25 @@ fn unify_chk_val(st: &State, v: ChkVal, expected_ty: usize) -> Option<ChkVal> {
                     return Some(w);
                 }
             }
+            if v.ty >= 7 && expected_ty >= 7 {
+                let vsd = vec_get_copy(&st.shapes, v.ty - 7);
+                let esd = vec_get_copy(&st.shapes, expected_ty - 7);
+                if vsd.is_capped && esd.is_capped && vsd.inner_ty == esd.inner_ty && vsd.cap_count == esd.cap_count {
+                    let mut ok_caps = true;
+                    let mut ci = 0usize;
+                    while ci < vsd.cap_count && ok_caps {
+                        let vc = vec_get_copy(&st.shape_caps, vsd.cap_start + ci);
+                        let ec = vec_get_copy(&st.shape_caps, esd.cap_start + ci);
+                        if !pool_eq(&st.pool, vc.canon_s, ec.canon_s) { ok_caps = false; }
+                        ci = ci + 1;
+                    }
+                    if ok_caps {
+                        let mut w = v;
+                        w.ty = expected_ty;
+                        return Some(w);
+                    }
+                }
+            }
             return None;
         }
         return Some(v);
@@ -6591,8 +6627,10 @@ fn own_finalize_lit(st: &mut State, owner_lit: usize, ls: LitTagState, rv: ChkVa
     }
     let mut i = 0usize;
     while i < start_out {
-        let vl = vec_get_copy(&st.val_own_leaves, i);
+        let mut vl = vec_get_copy(&st.val_own_leaves, i);
         if vl.owner_lit == owner_lit {
+            vl.owner_lit = 0;
+            vec_set_copy(&mut st.val_own_leaves, i, vl);
             let mut ps = vl.path_start;
             let mut pl = vl.path_len;
             if is_tagged_cls && pl >= 2 {
@@ -7095,8 +7133,27 @@ fn own_finalize_fn(st: &mut State, f: &mut ModFn, param_leaf_count: usize, line:
             ei = ei + 1;
         }
     }
-    f.own_start = os;
-    f.own_count = param_leaf_count;
+    let mut all_trivial_inplace = !f.has_ensures_own;
+    if all_trivial_inplace {
+        let mut ti2 = 0usize;
+        while ti2 < param_leaf_count && all_trivial_inplace {
+            let tk2 = vec_get_copy(&st.own_toks, ti2);
+            let oe2 = vec_get_copy(&st.own_entries, os + ti2);
+            if !tk2.is_mut_param || oe2.consumed_count != 0 || oe2.dest_kind != 2
+                || oe2.dest_param != oe2.input_param
+                || cmp_own_paths(&st.own_steps, oe2.dest_path_start, oe2.dest_path_len, oe2.input_path_start, oe2.input_path_len) != 1 {
+                all_trivial_inplace = false;
+            }
+            ti2 = ti2 + 1;
+        }
+    }
+    if all_trivial_inplace {
+        f.own_start = 0;
+        f.own_count = 0;
+    } else {
+        f.own_start = os;
+        f.own_count = param_leaf_count;
+    }
     return true;
 }
 
@@ -8425,7 +8482,8 @@ fn derive_extern_fn_ownership(st: &mut State, mod_params: &Vec<ModParam>, mf: &m
     let mut leaf_steps = vec_new::<OwnStep>();
     let mut pi = 0usize;
     while pi < mf.param_count {
-        let pty = vec_get_copy(mod_params, mf.param_start + pi).ty;
+        let mut pty = vec_get_copy(mod_params, mf.param_start + pi).ty;
+        if type_ref_kind(&*st, pty) == 3 { pty = vec_get_copy(&st.shapes, pty - 7).inner_ty; }
         let rc = enumerate_linear_leaves(st, pi, pty, &mut leaves, &mut leaf_steps, mf.line);
         if rc != 0 { return false; }
         pi = pi + 1;
@@ -8598,7 +8656,8 @@ fn resolve_fn_clauses(
             let mut leaf_steps = vec_new::<OwnStep>();
             let mut pi_o = 0usize;
             while pi_o < mf.param_count {
-                let pty = vec_get_copy(mod_params, mf.param_start + pi_o).ty;
+                let mut pty = vec_get_copy(mod_params, mf.param_start + pi_o).ty;
+                if type_ref_kind(&*st, pty) == 3 { pty = vec_get_copy(&st.shapes, pty - 7).inner_ty; }
                 let rc = enumerate_linear_leaves(st, pi_o, pty, &mut leaves, &mut leaf_steps, pos.line);
                 if rc != 0 { return false; }
                 pi_o = pi_o + 1;
@@ -9045,7 +9104,9 @@ fn check_fn_body(
         }
         let mut pleaves = vec_new::<OwnLeaf>();
         let mut psteps = vec_new::<OwnStep>();
-        let lrc = enumerate_linear_leaves(st, pi, pr.ty, &mut pleaves, &mut psteps, f.line);
+        let mut lroot_ty = pr.ty;
+        if prk == 3 { lroot_ty = vec_get_copy(&st.shapes, pr.ty - 7).inner_ty; }
+        let lrc = enumerate_linear_leaves(st, pi, lroot_ty, &mut pleaves, &mut psteps, f.line);
         if lrc != 0 { return false; }
         let slot_os = vec_len(&st.val_own_leaves);
         let mut li = 0usize;
