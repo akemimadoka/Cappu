@@ -1001,6 +1001,239 @@ def accept(recorder, binary, cc):
             m_out.read_bytes(),
         )
 
+    # A5.5 Slice 3a: DEP_INTERFACE eager validation, EXPECT_ALIAS import classification,
+    # and MODE CHECK foreign class resolution (all differential against Stage 0 B6).
+    dep_src = "pub class C { pub v: i32, pub copy }\npub fn g() -> i32 { return 1; }\n"
+    dep_ctx = {**v2_base_ctx, "module": "root::dep"}
+    dep_dir = root / "slice3a-dep-base"
+    dep_dir.mkdir()
+    dep_in = dep_dir / "dep-emit.bundle"
+    dep_in.write_bytes(build_bundle("emit", dep_ctx, source=dep_src))
+    dep_out = dep_dir / "dep-emit.json"
+    _parse_driver_stdout(recorder.run(
+        [copied, "--input", dep_in, "--output", dep_out, "--fuel", "20000000"],
+        expected=0,
+        kind="execution_failure",
+        cwd=standalone,
+        env={**os.environ, "PATH": ""},
+    ), "slice3a-dep-base")
+    dep_payload = _parse_strict_json(dep_out.read_bytes(), "slice3a-dep-base")
+    dep_block = dep_payload["cappui"].encode("utf-8")
+
+    def _with_dep_iface(bundle_bytes, mod_name, sha_hex, block_bytes, placement="valid"):
+        expect_hdr = f"EXPECT_DEP {len(mod_name)} 64\n{mod_name}\n{sha_hex}\n".encode("ascii")
+        item = f"DEP_INTERFACE {len(block_bytes)}\n".encode("ascii") + block_bytes + b"\n"
+        if placement == "orphan":
+            hdr_line = b"CAPPU-INTERFACE-BUNDLE 1\n"
+            return hdr_line + item + bundle_bytes[len(hdr_line):]
+        if bundle_bytes.count(expect_hdr) != 1:
+            raise LexerFailure("outcome_mismatch", "slice3a: dependency anchor not unique")
+        return bundle_bytes.replace(expect_hdr, expect_hdr + item * (2 if placement == "repeated" else 1), 1)
+
+    def _with_aliases(bundle_bytes, aliases):
+        hdr_line = b"CAPPU-INTERFACE-BUNDLE 1\n"
+        lines = b"".join(f"EXPECT_ALIAS {len(a)} {len(p)}\n{a}\n{p}\n".encode("ascii") for a, p in aliases)
+        return hdr_line + lines + bundle_bytes[len(hdr_line):]
+
+    # 1. DEP_CONTROLS (8 cases mirroring verify_interface_stage0.py)
+    dep_controls = (
+        ("dep-interface-accepted", "valid", dep_block, None, None),
+        ("dep-interface-digest", "digest", dep_block, "semantic_mismatch", "E1012"),
+        ("dep-interface-identity", "valid", dep_block.replace(b'"module":"root::dep"', b'"module":"root::other"'), "semantic_mismatch", "E1012"),
+        ("dep-interface-spec", "valid", dep_block.replace(b'"spec":"0.4.35"', b'"spec":"0.0.0"'), "semantic_mismatch", "E1012"),
+        ("dep-interface-corrupt", "valid", b"{not-json}\n", "malformed_format", "E0001"),
+        ("dep-interface-unsupported", "valid", dep_block.replace(b'"aggregate-v1","scalar-v1"', b'"aggregate-v1","generic-v1","scalar-v1"'), "unsupported_feature", "E0002"),
+        ("dep-interface-orphan", "orphan", dep_block, "malformed_format", "E0001"),
+        ("dep-interface-repeated", "repeated", dep_block, "malformed_format", "E0001"),
+    )
+    simple_src = "pub fn f() -> i32 { return 1; }\n"
+    for label, placement, blk, category, code in dep_controls:
+        cdir = root / label
+        cdir.mkdir()
+        sha_hex = ("0" * 64) if placement == "digest" else digest_bytes(blk)
+        c_ctx = {**v2_base_ctx, "deps": [{"module": "root::dep", "sha256": sha_hex}]}
+        s0_c_ctx = {**v2_s0_ctx, "deps": [{"module": "root::dep", "sha256": sha_hex}]}
+        b_f0 = _with_dep_iface(build_bundle("emit", c_ctx, source=simple_src), "root::dep", sha_hex, blk, placement)
+        b_s0 = _with_dep_iface(build_bundle("emit", s0_c_ctx, source=simple_src), "root::dep", sha_hex, blk, placement)
+        exp_exit = 0 if category is None else (2 if category == "unsupported_feature" else 1)
+        f0_in = cdir / "f0.bundle"
+        f0_in.write_bytes(b_f0)
+        f0_out = cdir / "f0.json"
+        f0_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", f0_in, "--output", f0_out, "--fuel", "20000000"],
+            expected=exp_exit,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0")
+        s0_in = cdir / "s0.bundle"
+        s0_in.write_bytes(b_s0)
+        s0_text = recorder.run([binary, "interface", s0_in], expected=exp_exit, kind="decision_mismatch", separate_stderr=True)
+        s0_obj = _parse_strict_json(s0_text.encode("utf-8"), f"{label}:s0")
+        if category is None:
+            f0_obj = _parse_strict_json(f0_out.read_bytes(), f"{label}:f0")
+            if f0_obj.get("status") != "ok" or f0_obj["cappui"] != s0_obj["cappui"]:
+                raise LexerFailure("outcome_mismatch", f"{label}: F0/Stage 0 emit differ")
+        else:
+            f0_err = check_case_output(
+                {"id": label, "mode": "emit", "expected": {"status": "error", "category": category, "code": code}},
+                f0_res,
+                f0_out.read_bytes(),
+            )
+            if "cappui" in f0_err or "check" in f0_err:
+                raise LexerFailure("outcome_mismatch", f"{label}: rejected F0 emit minted cappui/check")
+            if s0_obj.get("status") != "error" or s0_obj.get("category") != category or s0_obj.get("code") != code:
+                raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {s0_obj}, expected {category}/{code}")
+
+    # 2. ALIAS_PROBES (10 cases mirroring verify_interface_stage0.py)
+    alias_src = "import dep_a::core as a;\npub fn f() -> i32 { return a::g(); }\n"
+    root_imp_src = "import root::util as u;\npub fn f() -> i32 { return u::g(); }\n"
+    dummy_sha = "a" * 64
+    alias_probes = (
+        ("alias-expected-no-interface", alias_src, [("dep_a", "dep:alpha")], ["dep:alpha::core"], "unsupported_feature", "E0002"),
+        ("alias-unexpected-module", alias_src, [("dep_a", "dep:alpha")], ["dep:alpha::other"], "semantic_mismatch", "E1012"),
+        ("alias-other-package", alias_src, [("dep_a", "dep:beta")], ["dep:alpha::core"], "semantic_mismatch", "E1012"),
+        ("root-expected-no-interface", root_imp_src, [], ["root::util"], "unsupported_feature", "E0002"),
+        ("root-unexpected-module", root_imp_src, [], [], "semantic_mismatch", "E1012"),
+        ("alias-unmapped", alias_src, [("dep_b", "dep:alpha")], ["dep:alpha::core"], "unsupported_feature", "E0002"),
+        ("alias-unused", "import dep_a::core as a;\npub fn f() -> i32 { return 1; }\n", [], [], None, None),
+        ("alias-root", root_imp_src, [("root", "root")], ["root::util"], "malformed_format", "E0001"),
+        ("alias-repeated", alias_src, [("dep_a", "dep:alpha"), ("dep_a", "dep:alpha")], [], "malformed_format", "E0001"),
+        ("alias-bad-package", alias_src, [("dep_a", "alpha")], [], "malformed_format", "E0001"),
+    )
+    for label, src_t, aliases, dep_mods, category, code in alias_probes:
+        adir = root / label
+        adir.mkdir()
+        deps_l = [{"module": m, "sha256": dummy_sha} for m in dep_mods]
+        b_f0 = _with_aliases(build_bundle("emit", {**v2_base_ctx, "deps": deps_l}, source=src_t), aliases)
+        b_s0 = _with_aliases(build_bundle("emit", {**v2_s0_ctx, "deps": deps_l}, source=src_t), aliases)
+        exp_exit = 0 if category is None else (2 if category == "unsupported_feature" else 1)
+        f0_in = adir / "f0.bundle"
+        f0_in.write_bytes(b_f0)
+        f0_out = adir / "f0.json"
+        f0_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", f0_in, "--output", f0_out, "--fuel", "20000000"],
+            expected=exp_exit,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0")
+        s0_in = adir / "s0.bundle"
+        s0_in.write_bytes(b_s0)
+        s0_text = recorder.run([binary, "interface", s0_in], expected=exp_exit, kind="decision_mismatch", separate_stderr=True)
+        s0_obj = _parse_strict_json(s0_text.encode("utf-8"), f"{label}:s0")
+        if category is None:
+            f0_obj = _parse_strict_json(f0_out.read_bytes(), f"{label}:f0")
+            if f0_obj.get("status") != "ok" or f0_obj["cappui"] != s0_obj["cappui"]:
+                raise LexerFailure("outcome_mismatch", f"{label}: F0/Stage 0 emit differ")
+        else:
+            f0_err = check_case_output(
+                {"id": label, "mode": "emit", "expected": {"status": "error", "category": category, "code": code}},
+                f0_res,
+                f0_out.read_bytes(),
+            )
+            if "cappui" in f0_err or "check" in f0_err:
+                raise LexerFailure("outcome_mismatch", f"{label}: rejected F0 emit minted cappui/check")
+            if s0_obj.get("status") != "error" or s0_obj.get("category") != category or s0_obj.get("code") != code:
+                raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {s0_obj}, expected {category}/{code}")
+
+    # 3. FOREIGN_CHECKS (MODE CHECK foreign class resolution & two-hop boundary, differential against Stage 0)
+    fmain_src = "pub class C { pub v: i32, pub copy }\npub class Box { pub c: C, pub copy }\npub fn f(c: C) -> i32 { return c.v; }\n"
+    fmain_dir = root / "slice3a-foreign-base"
+    fmain_dir.mkdir()
+    dep_sha = digest_bytes(dep_block)
+    fmain_ctx = {**v2_base_ctx, "deps": [{"module": "root::dep", "sha256": dep_sha}]}
+    fmain_in = fmain_dir / "fmain.bundle"
+    fmain_in.write_bytes(build_bundle("emit", fmain_ctx, source=fmain_src))
+    fmain_out = fmain_dir / "fmain.json"
+    _parse_driver_stdout(recorder.run(
+        [copied, "--input", fmain_in, "--output", fmain_out, "--fuel", "20000000"],
+        expected=0,
+        kind="execution_failure",
+        cwd=standalone,
+        env={**os.environ, "PATH": ""},
+    ), "slice3a-foreign-base")
+    fmain_payload = _parse_strict_json(fmain_out.read_bytes(), "slice3a-foreign-base")
+    fmain_lines = fmain_payload["cappui"].split("\n")
+    own_c_line = [ln for ln in fmain_lines if '"name":"C"' in ln][0]
+    fmain_no_c = "\n".join(ln for ln in fmain_lines if ln != own_c_line)
+    fmain_chk_ctx = {**fmain_ctx, "source_sha256": fmain_payload["source_sha256"]}
+
+    foreign_checks = (
+        ("foreign-class-resolved", "root::dep::C", True, None, None),
+        ("foreign-class-not-public", "root::dep::D", True, "semantic_mismatch", "E1012"),
+        ("foreign-class-no-interface", "root::dep::C", False, "unsupported_feature", "E0002"),
+        ("foreign-class-unexpected-module", "root::else::C", True, "semantic_mismatch", "E1012"),
+    )
+    for label, class_ref, supplied, category, code in foreign_checks:
+        fdir = root / label
+        fdir.mkdir()
+        fcappui = fmain_no_c.replace('"root::main::C"', f'"{class_ref}"')
+        new_sha = digest_bytes(fcappui.encode("utf-8"))
+        fcheck = fmain_payload["check"].replace(fmain_payload["interface_sha256"], new_sha)
+        bundle_b = build_bundle("check", fmain_chk_ctx, cappui=fcappui, check=fcheck)
+        if supplied:
+            bundle_b = _with_dep_iface(bundle_b, "root::dep", dep_sha, dep_block, "valid")
+        exp_exit = 0 if category is None else (2 if category == "unsupported_feature" else 1)
+        f0_in = fdir / "f0.bundle"
+        f0_in.write_bytes(bundle_b)
+        f0_out = fdir / "f0.json"
+        f0_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", f0_in, "--output", f0_out, "--fuel", "20000000"],
+            expected=exp_exit,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0")
+        s0_text = recorder.run([binary, "interface", f0_in], expected=exp_exit, kind="decision_mismatch", separate_stderr=True)
+        s0_obj = _parse_strict_json(s0_text.encode("utf-8"), f"{label}:s0")
+        if category is None:
+            f0_obj = _parse_strict_json(f0_out.read_bytes(), f"{label}:f0")
+            if f0_obj.get("status") != "ok" or f0_obj.get("canonical_cappui") != fcappui or s0_obj.get("canonical_cappui") != fcappui:
+                raise LexerFailure("outcome_mismatch", f"{label}: foreign class CHECK roundtrip mismatch")
+        else:
+            check_case_output(
+                {"id": label, "mode": "check", "expected": {"status": "error", "category": category, "code": code}},
+                f0_res,
+                f0_out.read_bytes(),
+            )
+            if s0_obj.get("status") != "error" or s0_obj.get("category") != category or s0_obj.get("code") != code:
+                raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {s0_obj}, expected {category}/{code}")
+
+    # Two-hop DEP_INTERFACE boundary: dep interface naming a third module's class -> E0002
+    two_hop_dir = root / "foreign-two-hop-dep"
+    two_hop_dir.mkdir()
+    two_hop_dep_cappui = (
+        '{"deps":[{"module":"root::third","sha256":"' + dummy_sha + '"}],"features":["aggregate-v1","scalar-v1"],"format":2,'
+        '"kind":"header","module":"root::dep","package":"root","spec":"0.4.35",'
+        '"target":{"abi":"c11-v1","endian":"little","layout":"c11-v1","ptr_bits":64}}\n'
+        '{"borrows":[],"effects":[],"kind":"fn","name":"g","ownership":[],"params":["root::third::X"],"reads":[],"ret":"i32","visibility":"pub","writes":[]}\n'
+    ).encode("utf-8")
+    th_sha = digest_bytes(two_hop_dep_cappui)
+    th_ctx = {**v2_base_ctx, "deps": [{"module": "root::dep", "sha256": th_sha}]}
+    th_s0_ctx = {**v2_s0_ctx, "deps": [{"module": "root::dep", "sha256": th_sha}]}
+    th_f0_in = two_hop_dir / "f0.bundle"
+    th_f0_in.write_bytes(_with_dep_iface(build_bundle("emit", th_ctx, source=simple_src), "root::dep", th_sha, two_hop_dep_cappui, "valid"))
+    th_f0_out = two_hop_dir / "f0.json"
+    th_f0_res = _parse_driver_stdout(recorder.run(
+        [copied, "--input", th_f0_in, "--output", th_f0_out, "--fuel", "20000000"],
+        expected=2,
+        kind="execution_failure",
+        cwd=standalone,
+        env={**os.environ, "PATH": ""},
+    ), "foreign-two-hop-dep:f0")
+    check_case_output(
+        {"id": "foreign-two-hop-dep", "mode": "emit", "expected": {"status": "error", "category": "unsupported_feature", "code": "E0002"}},
+        th_f0_res,
+        th_f0_out.read_bytes(),
+    )
+    th_s0_in = two_hop_dir / "s0.bundle"
+    th_s0_in.write_bytes(_with_dep_iface(build_bundle("emit", th_s0_ctx, source=simple_src), "root::dep", th_sha, two_hop_dep_cappui, "valid"))
+    th_s0_text = recorder.run([binary, "interface", th_s0_in], expected=2, kind="decision_mismatch", separate_stderr=True)
+    th_s0_obj = _parse_strict_json(th_s0_text.encode("utf-8"), "foreign-two-hop-dep:s0")
+    if th_s0_obj.get("status") != "error" or th_s0_obj.get("category") != "unsupported_feature" or th_s0_obj.get("code") != "E0002":
+        raise LexerFailure("outcome_mismatch", f"foreign-two-hop-dep: Stage 0 returned {th_s0_obj}")
+
     return {
         "status": "passed",
         "binary": copied.relative_to(recorder.directory).as_posix(),
@@ -1010,6 +1243,9 @@ def accept(recorder, binary, cc):
         "v2_probes": len(v2_probes),
         "v2_source_probes": len(v2_source_probes),
         "v2_mutations": len(v2_mutations) + len(slice2_mutations),
+        "dep_controls": len(dep_controls),
+        "alias_probes": len(alias_probes),
+        "foreign_checks": len(foreign_checks) + 1,
     }
 
 
