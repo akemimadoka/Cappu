@@ -3315,6 +3315,34 @@ fn resolve_mod_type_decl(pool: &Vec<u8>, types: &Vec<ModTypeDecl>, name_s: Slice
     return None;
 }
 
+fn classify_qualified_type_use(
+    st: &mut State,
+    src: &text::Source,
+    tokens: &lex::Tokens,
+    item_idx: usize,
+    limit: usize,
+    alias_s: Slice,
+    line: usize,
+    col: usize,
+) -> bool {
+    if item_idx >= limit {
+        return fail_fmt(st, 22, line, col);
+    }
+    let item_t = lex::get(tokens, item_idx);
+    if item_t.kind != 1 || is_reserved_tok(src, item_t) {
+        return fail_fmt(st, 22, line, col);
+    }
+    match find_imp_mod(&st.pool, &st.imp_mods, alias_s) {
+        Some(mi) => {
+            let entry = vec_get_copy(&st.imp_mods, mi);
+            return classify_imported_mod_use(st, entry.pkg_seg_s, entry.mod_tail_s, line, col);
+        },
+        None => {
+            return fail_sem(st, 22, line, col);
+        },
+    };
+}
+
 fn resolve_source_type_id(
     st: &mut State,
     mod_types: &Vec<ModTypeDecl>,
@@ -4573,6 +4601,9 @@ fn check_fn_body(
                 if i >= limit || lex::get(tokens, i).kind != 1 { return fail_unsup(st, 7, pos.line, pos.column); }
                 let mut ty_s = empty_slice();
                 match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { ty_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                if i + 2 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 58) && tok_is_byte(src, lex::get(tokens, i + 2), 58) {
+                    return classify_qualified_type_use(&mut *st, src, tokens, i + 3, limit, ty_s, pos.line, pos.column);
+                }
                 if i + 1 < limit && (tok_is_byte(src, lex::get(tokens, i + 1), 60) || tok_is_byte(src, lex::get(tokens, i + 1), 58)) {
                     return fail_unsup(st, 7, pos.line, pos.column);
                 }
@@ -4989,6 +5020,9 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                         let mut ft_s = empty_slice();
                                         match copy_tok_to_pool(&mut *st, &src, ft_t) { Some(sl) => { ft_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
                                         i = i + 1;
+                                        if i + 1 < count && tok_is_byte(&src, lex::get(&tokens, i), 58) && tok_is_byte(&src, lex::get(&tokens, i + 1), 58) {
+                                            return classify_qualified_type_use(&mut *st, &src, &tokens, i + 2, count, ft_s, fpos.line, fpos.column);
+                                        }
                                         if i >= count { return fail_fmt(st, 22, fpos.line, fpos.column); }
                                         let sep = lex::get(&tokens, i);
                                         if tok_is_byte(&src, sep, 44) {
@@ -5300,6 +5334,9 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                             let mut ft_s = empty_slice();
                                             match copy_tok_to_pool(&mut *st, &src, ft_t) { Some(sl) => { ft_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
                                             i = i + 1;
+                                            if i + 1 < count && tok_is_byte(&src, lex::get(&tokens, i), 58) && tok_is_byte(&src, lex::get(&tokens, i + 1), 58) {
+                                                return classify_qualified_type_use(&mut *st, &src, &tokens, i + 2, count, ft_s, fpos.line, fpos.column);
+                                            }
                                             if i < count && (tok_is_byte(&src, lex::get(&tokens, i), 60)
                                                 || tok_is_byte(&src, lex::get(&tokens, i), 58)
                                                 || tok_is_byte(&src, lex::get(&tokens, i), 43)
@@ -5420,6 +5457,9 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                         let mut pt_s = empty_slice();
                                         match copy_tok_to_pool(&mut *st, &src, pt) { Some(sl) => { pt_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
                                         i = i + 1;
+                                        if i + 1 < count && tok_is_byte(&src, lex::get(&tokens, i), 58) && tok_is_byte(&src, lex::get(&tokens, i + 1), 58) {
+                                            return classify_qualified_type_use(&mut *st, &src, &tokens, i + 2, count, pt_s, ppos.line, ppos.column);
+                                        }
                                         if i >= count { return fail_fmt(st, 22, ppos.line, ppos.column); }
                                         let sep = lex::get(&tokens, i);
                                         if tok_is_byte(&src, sep, 44) {
@@ -5455,6 +5495,9 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                     match copy_tok_to_pool(&mut *st, &src, rt) { Some(sl) => { ret_ty_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
                                     has_ret_ty = true;
                                     i = i + 1;
+                                    if i + 1 < count && tok_is_byte(&src, lex::get(&tokens, i), 58) && tok_is_byte(&src, lex::get(&tokens, i + 1), 58) {
+                                        return classify_qualified_type_use(&mut *st, &src, &tokens, i + 2, count, ret_ty_s, posk.line, posk.column);
+                                    }
                                 }
                                 if i >= count { return fail_fmt(st, 22, posk.line, posk.column); }
                                 if !tok_is_byte(&src, lex::get(&tokens, i), 123) {
@@ -5710,8 +5753,24 @@ fn put_signed_int(out: &mut Vec<u8>, neg: bool, mag: usize) -> bool {
     return put_uint(out, mag);
 }
 
+fn state_needs_v2(st: &State) -> bool {
+    if vec_len(&st.type_exports) > 0 { return true; }
+    let mut fi = 0usize;
+    while fi < vec_len(&st.exports) {
+        let f = vec_get_copy(&st.exports, fi);
+        if f.ret_ty >= 7 { return true; }
+        let mut pi = 0usize;
+        while pi < f.param_count {
+            if vec_get_copy(&st.param_tys, f.param_start + pi) >= 7 { return true; }
+            pi = pi + 1;
+        }
+        fi = fi + 1;
+    }
+    return false;
+}
+
 fn emit_canonical_cappui(st: &State, out: &mut Vec<u8>) -> bool {
-    let v2 = st.p_format == 2;
+    let v2 = state_needs_v2(st);
     if !put_lit(out, b"{\"deps\":") { return false; }
     if !put_deps_json(out, &st.pool, &st.p_deps) { return false; }
     if !put_lit(out, b",\"features\":") { return false; }
