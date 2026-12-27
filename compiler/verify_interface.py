@@ -1100,6 +1100,18 @@ def accept(recorder, binary, cc):
         ("alias-root", root_imp_src, [("root", "root")], ["root::util"], "malformed_format", "E0001"),
         ("alias-repeated", alias_src, [("dep_a", "dep:alpha"), ("dep_a", "dep:alpha")], [], "malformed_format", "E0001"),
         ("alias-bad-package", alias_src, [("dep_a", "alpha")], [], "malformed_format", "E0001"),
+        # Qualified type positions (fn param, fn ret, class field, type field, let annotation)
+        ("alias-qual-param-unexpected", "import dep_a::core as a;\npub fn f(x: a::T) -> i32 { return 1; }\n", [("dep_a", "dep:alpha")], ["dep:alpha::other"], "semantic_mismatch", "E1012"),
+        ("alias-qual-param-expected", "import dep_a::core as a;\npub fn f(x: a::T) -> i32 { return 1; }\n", [("dep_a", "dep:alpha")], ["dep:alpha::core"], "unsupported_feature", "E0002"),
+        ("alias-qual-param-undeclared", "pub fn f(x: a::T) -> i32 { return 1; }\n", [("dep_a", "dep:alpha")], ["dep:alpha::core"], "semantic_mismatch", "E1012"),
+        ("alias-qual-ret-unexpected", "import dep_a::core as a;\npub fn f() -> a::T { return 1; }\n", [("dep_a", "dep:alpha")], ["dep:alpha::other"], "semantic_mismatch", "E1012"),
+        ("alias-qual-ret-expected", "import dep_a::core as a;\npub fn f() -> a::T { return 1; }\n", [("dep_a", "dep:alpha")], ["dep:alpha::core"], "unsupported_feature", "E0002"),
+        ("alias-qual-class-field-unexpected", "import dep_a::core as a;\npub class C { pub x: a::T }\n", [("dep_a", "dep:alpha")], ["dep:alpha::other"], "semantic_mismatch", "E1012"),
+        ("alias-qual-class-field-expected", "import dep_a::core as a;\npub class C { pub x: a::T }\n", [("dep_a", "dep:alpha")], ["dep:alpha::core"], "unsupported_feature", "E0002"),
+        ("alias-qual-type-field-unexpected", "import dep_a::core as a;\npub type R = { x: a::T };\n", [("dep_a", "dep:alpha")], ["dep:alpha::other"], "semantic_mismatch", "E1012"),
+        ("alias-qual-type-field-expected", "import dep_a::core as a;\npub type R = { x: a::T };\n", [("dep_a", "dep:alpha")], ["dep:alpha::core"], "unsupported_feature", "E0002"),
+        ("alias-qual-let-unexpected", "import dep_a::core as a;\npub fn f() -> i32 { let x: a::T = 1; return 1; }\n", [("dep_a", "dep:alpha")], ["dep:alpha::other"], "semantic_mismatch", "E1012"),
+        ("alias-qual-let-expected", "import dep_a::core as a;\npub fn f() -> i32 { let x: a::T = 1; return 1; }\n", [("dep_a", "dep:alpha")], ["dep:alpha::core"], "unsupported_feature", "E0002"),
     )
     for label, src_t, aliases, dep_mods, category, code in alias_probes:
         adir = root / label
@@ -1234,6 +1246,59 @@ def accept(recorder, binary, cc):
     if th_s0_obj.get("status") != "error" or th_s0_obj.get("category") != "unsupported_feature" or th_s0_obj.get("code") != "E0002":
         raise LexerFailure("outcome_mismatch", f"foreign-two-hop-dep: Stage 0 returned {th_s0_obj}")
 
+    # Non-canonical format: 2 interfaces (scalar-only fn or header-only) must be rejected as E0001 in CHECK.
+    v2_hdr_only = (
+        '{"deps":[],"features":["aggregate-v1","scalar-v1"],"format":2,'
+        '"kind":"header","module":"root::main","package":"root","spec":"0.4.35",'
+        '"target":{"abi":"c11-v1","endian":"little","layout":"c11-v1","ptr_bits":64}}\n'
+    )
+    v2_scalar_only = (
+        v2_hdr_only
+        + '{"borrows":[],"effects":[],"kind":"fn","name":"f","ownership":[],"params":["i32"],"reads":[],"ret":"i32","visibility":"pub","writes":[]}\n'
+    )
+    noncanon_v2_cases = (
+        ("v2-header-only-rejected", v2_hdr_only),
+        ("v2-scalar-only-fn-rejected", v2_scalar_only),
+    )
+    for label, nc_cappui in noncanon_v2_cases:
+        ndir = root / label
+        ndir.mkdir()
+        nc_sha = digest_bytes(nc_cappui.encode("utf-8"))
+        nc_check = json.dumps({
+            "deps": [],
+            "format": 2,
+            "graph_digest": v2_base_ctx["graph_digest"],
+            "interface_sha256": nc_sha,
+            "kind": "check",
+            "manifest_sha256": v2_base_ctx["manifest_sha256"],
+            "module": "root::main",
+            "package": "root",
+            "source_sha256": dummy_sha,
+            "target": v2_base_ctx["target"],
+            "tool_fingerprint": v2_base_ctx["tool_fingerprint"],
+            "trust_binding": v2_base_ctx["trust_binding"],
+        }, sort_keys=True, separators=(",", ":")) + "\n"
+        nc_ctx = {**v2_base_ctx, "source_sha256": dummy_sha}
+        nc_in = ndir / "f0.bundle"
+        nc_in.write_bytes(build_bundle("check", nc_ctx, cappui=nc_cappui, check=nc_check))
+        nc_out = ndir / "f0.json"
+        nc_f0_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", nc_in, "--output", nc_out, "--fuel", "20000000"],
+            expected=1,
+            kind="execution_failure",
+            cwd=standalone,
+            env={**os.environ, "PATH": ""},
+        ), f"{label}:f0")
+        check_case_output(
+            {"id": label, "mode": "check", "expected": {"status": "error", "category": "malformed_format", "code": "E0001"}},
+            nc_f0_res,
+            nc_out.read_bytes(),
+        )
+        nc_s0_text = recorder.run([binary, "interface", nc_in], expected=1, kind="decision_mismatch", separate_stderr=True)
+        nc_s0_obj = _parse_strict_json(nc_s0_text.encode("utf-8"), f"{label}:s0")
+        if nc_s0_obj.get("status") != "error" or nc_s0_obj.get("category") != "malformed_format" or nc_s0_obj.get("code") != "E0001":
+            raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {nc_s0_obj}")
+
     return {
         "status": "passed",
         "binary": copied.relative_to(recorder.directory).as_posix(),
@@ -1242,7 +1307,7 @@ def accept(recorder, binary, cc):
         "cases": records,
         "v2_probes": len(v2_probes),
         "v2_source_probes": len(v2_source_probes),
-        "v2_mutations": len(v2_mutations) + len(slice2_mutations),
+        "v2_mutations": len(v2_mutations) + len(slice2_mutations) + len(noncanon_v2_cases),
         "dep_controls": len(dep_controls),
         "alias_probes": len(alias_probes),
         "foreign_checks": len(foreign_checks) + 1,
