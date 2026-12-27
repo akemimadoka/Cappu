@@ -2462,6 +2462,166 @@
      "column": 56
     }
    }
+  },
+  {
+   "id": "LR-129",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P = { x: i32, y: i32 };\nfn g(a: i32) -> i32 { return a; }\nfn f(o:V) -> i32 {\n let mut x = 1; let mut y = 0; let mut p = P { x: 1, y: 2 };\n let r = &mut x; let q = &mut p.x;\n x = match o { Left(v)=>{let t=x;t+v},Right(_)=>0 };\n *r = 4; *q = 5;\n return x + y;\n}\nfn main() -> i32 { return 0; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 32
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 32
+    }
+   }
+  },
+  {
+   "id": "LR-130",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P = { x: i32, y: i32 };\nfn g(a: i32) -> i32 { return a; }\nfn f(o:V) -> i32 {\n let mut x = 1; let mut y = 0; let mut p = P { x: 1, y: 2 };\n let r = &mut x; let q = &mut p.x;\n x = match o { Left(v)=>{x = 3; v},Right(_)=>0 };\n *r = 4; *q = 5;\n return x + y;\n}\nfn main() -> i32 { return 0; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 26
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 26
+    }
+   }
+  },
+  {
+   "id": "LR-131",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P = { x: i32, y: i32 };\nfn g(a: i32) -> i32 { return a; }\nfn f(o:V) -> i32 {\n let mut x = 1; let mut y = 0; let mut p = P { x: 1, y: 2 };\n let r = &mut x; let q = &mut p.x;\n x = match o { Left(v)=>{v},Right(_)=>0 };\n *r = 4; *q = 5;\n return x + y;\n}\nfn main() -> i32 { return 0; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 2
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 2
+    }
+   }
+  },
+  {
+   "id": "LR-132",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P = { x: i32, y: i32 };\nfn g(a: i32) -> i32 { return a; }\nfn f(o:V) -> i32 {\n let mut x = 1; let mut y = 0; let mut p = P { x: 1, y: 2 };\n let r = &mut x; let q = &mut p.x;\n x = match o { Left(v)=>0,Right(w)=>{x = 3; w} };\n *r = 4; *q = 5;\n return x + y;\n}\nfn main() -> i32 { return 0; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 38
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 38
+    }
+   }
+  },
+  {
+   "id": "LR-133",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P = { x: i32, y: i32 };\nfn g(a: i32) -> i32 { return a; }\nfn f(o:V) -> i32 {\n let mut x = 1; let mut y = 0; let mut p = P { x: 1, y: 2 };\n let r = &mut x; let q = &mut p.x;\n x = match o { Left(v)=>{if v == 1 { x = 3; } v},Right(_)=>0 };\n *r = 4; *q = 5;\n return x + y;\n}\nfn main() -> i32 { return 0; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 38
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 38
+    }
+   }
+  },
+  {
+   "id": "LR-134",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P = { x: i32, y: i32 };\nfn g(a: i32) -> i32 { return a; }\nfn f(o:V) -> i32 {\n let mut x = 1; let mut y = 0; let mut p = P { x: 1, y: 2 };\n let r = &mut x; let q = &mut p.x;\n x = match o { Left(v)=>{while y < 3 { y = y + x; } v},Right(_)=>0 };\n *r = 4; *q = 5;\n return x + y;\n}\nfn main() -> i32 { return 0; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 48
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 48
+    }
+   }
+  },
+  {
+   "id": "LR-135",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P = { x: i32, y: i32 };\nfn g(a: i32) -> i32 { return a; }\nfn f(o:V) -> i32 {\n let mut x = 1; let mut y = 0; let mut p = P { x: 1, y: 2 };\n let r = &mut x; let q = &mut p.x;\n p.x = match o { Left(v)=>{p.x = 3; v},Right(_)=>0 };\n *r = 4; *q = 5;\n return x + y;\n}\nfn main() -> i32 { return 0; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 28
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 28
+    }
+   }
+  },
+  {
+   "id": "LR-136",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P = { x: i32, y: i32 };\nfn g(a: i32) -> i32 { return a; }\nfn f(o:V) -> i32 {\n let mut x = 1; let mut y = 0; let mut p = P { x: 1, y: 2 };\n let r = &mut x; let q = &mut p.x;\n x = match o { Right(w)=>0,Left(v)=>{x = 3; return 1;} };\n *r = 4; *q = 5;\n return x + y;\n}\nfn main() -> i32 { return 0; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 2
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 2
+    }
+   }
   }
  ]
 }

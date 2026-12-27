@@ -78,7 +78,8 @@ class Checker {
 }
 fn record(c: &mut Checker, code: u8, at: usize) {
     let mut order = at; if c.after != 0 { order = c.after; }
-    if c.fault.code == 0 || order < c.fault_order { c.fault = Fault { code: code, at: at }; c.fault_order = order; }
+    // A store nested in the right side can share the order of the outer store.
+    if c.fault.code == 0 || order < c.fault_order || (order == c.fault_order && at > c.fault.at) { c.fault = Fault { code: code, at: at }; c.fault_order = order; }
 }
 // The slots of local l, as a mask (0 when it holds no reference).
 fn local_mask(c: &Checker, l: usize) -> usize {
@@ -299,17 +300,68 @@ fn uses(c: &Checker, p: &paths::Paths, i: usize, needed: usize) -> usize {
     }
     return out;
 }
+// The last position evaluated in expression root e. A match arm's body is not
+// among the nodes owned by e: follow its statements and blocks as well.
+fn last_start(c: &Checker, p: &paths::Paths, e: usize) -> Option<usize> {
+    let mut last = 0usize; let mut roots = vec_new::<usize>(); let mut blocks = vec_new::<usize>();
+    if !push(&mut roots, e) { return None; }
+    while vec_len(&roots) != 0 || vec_len(&blocks) != 0 {
+        match vec_pop(&mut roots) {
+            Some(root) => {
+                let mut i = vec_get_copy(&c.first, root);
+                while i <= root {
+                    if vec_get_copy(&c.owner, i) == root {
+                        let n = paths::body_node(p, i);
+                        if n.start > last { last = n.start; }
+                        if n.kind == 14 {
+                            let arms = paths::arm_range(p, n.index); let mut a = 0usize;
+                            while a < arms.count {
+                                match paths::live_arm_body(p, arms.start + a) {
+                                    Some(body) => { if !push(&mut blocks, body) { return None; } }, None => {},
+                                };
+                                a = a + 1;
+                            }
+                        }
+                    }
+                    i = i + 1;
+                }
+            }, None => {},
+        };
+        match vec_pop(&mut blocks) {
+            Some(b) => {
+                let range = paths::block(p, b); let mut k = 0usize;
+                while k < range.count {
+                    let s = paths::statement_at(p, range.start + k);
+                    if s.byte_offset > last { last = s.byte_offset; }
+                    // Kind 3 holds a block, 7 and 8 a condition with blocks;
+                    // the first operand of a place store (9) is its target.
+                    match s.item {
+                        Some(id) => {
+                            if s.kind == 3 { if !push(&mut blocks, id) { return None; } }
+                            else if !push(&mut roots, id) { return None; }
+                        }, None => {},
+                    };
+                    if s.kind == 7 || s.kind == 8 {
+                        match s.then_block { Some(id) => { if !push(&mut blocks, id) { return None; } }, None => {}, };
+                        match s.else_block { Some(id) => { if !push(&mut blocks, id) { return None; } }, None => {}, };
+                    }
+                    k = k + 1;
+                }
+                match paths::block_tail(p, b) { Some(id) => { if !push(&mut roots, id) { return None; } }, None => {}, };
+            }, None => {},
+        };
+    }
+    return Some(last);
+}
 fn statement_write(c: &mut Checker, p: &paths::Paths, id: usize, s: parser::Statement, needed: usize) {
     if vec_len(&c.loans) == 0 { return; }
-    // Just past the last node of the right side, before the next statement.
+    // Just past the right side, before the next statement.
     match s.item {
         Some(e) => {
-            let mut i = vec_get_copy(&c.first, e);
-            while i <= e {
-                let start = paths::body_node(p, i).start;
-                if vec_get_copy(&c.owner, i) == e && start >= c.after { c.after = start + 1; }
-                i = i + 1;
-            }
+            match last_start(&*c, p, e) {
+                Some(at) => { c.after = at + 1; },
+                None => { record(c, 7, s.byte_offset); return; },
+            };
         }, None => {},
     };
     store(&mut *c, p, id, s, needed);
