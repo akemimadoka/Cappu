@@ -1,6 +1,6 @@
 # F0 A5.2 / A5.5：模块接口产物（`.cappui` / `.cappui.check`）读写与独立核对
 
-本文件记录 F0 编译器 **A5.2**（J1 v1 单态标量接口产物读写、纯 Cappu SHA-256 完整性计算、来源检查记录核对及黄金正反例套件）与 **A5.5 第一/二片**（J1 v2 `aggregate-v1` 透明形状、名义 `class` 与有限 `tag` 表的读写及与 Stage 0 B6 的跨工具互读与逐字节差分）的实现范围、错误分类与验收入口。工程契约见 [J1 / J2 模块接口与构建契约](interfaces.md)，上游模块图与规范身份基线见 [A5.1 模块依赖图](module-graph.md)。
+本文件记录 F0 编译器 **A5.2**（J1 v1 单态标量接口产物读写、纯 Cappu SHA-256 完整性计算、来源检查记录核对及黄金正反例套件）与 **A5.5**（J1 v2 `aggregate-v1` 透明形状、名义 `class`、有限 `tag` 表、`DEP_INTERFACE` 他模块解析与 `resource-v1` 引用、`borrows`、`writes`、`concept`、`+C`/`~C` 能力、`destructor` 及 `ownership` 读写及与 Stage 0 B6 的跨工具互读与逐字节差分）的实现范围、错误分类与验收入口。工程契约见 [J1 / J2 模块接口与构建契约](interfaces.md)，上游模块图与规范身份基线见 [A5.1 模块依赖图](module-graph.md)。
 
 ## 组件清单
 
@@ -29,8 +29,8 @@
 
 ## 当前边界与后续步骤
 
-- 本交付已覆盖 J1 v1 单态标量（`scalar-v1`）、**A5.5 第一/二片** J1 v2 `aggregate-v1` 透明记录 / 裸 union 形状、名义 `class` 与有限 `tag` 表，以及 **A5.5 第三片（3a）** `CAPPU-INTERFACE-BUNDLE 1` 的 `DEP_INTERFACE` 急切全量核对、`EXPECT_ALIAS` 跨包导入分类与 `MODE CHECK` 他模块名义类解析（含布局与 `copy` 重算、两跳依赖边界），与 Stage 0 B6 逐字节差分、双向跨工具 `MODE CHECK` 互读、`C1315` 对齐及完整类/标签/依赖/别名/他模块矩阵核对。
-- 尚未接通：`resource-v1` 共享/独占引用与 `borrows` / `writes` / `ownership` / 能力 / 析构与 `EMIT` 跨模块导入项存根（A5.5 3b/3c），以及第二阶段泛型模板（`generic-v1`）；Stage 0 读写器见 [B6](../bootstrap/interface.md)。另外，A5.5 第二片函数体检查当前按整变量粒度跟踪非 Copy 移动（暂不支持分别移动记录的两个非 Copy 兄弟字段），且裸 union 成员读取仅在 `match` 分支内证明（不跟踪流敏感活动成员），对超出部分保守拒绝而绝不签发检查记录。
+- 本交付已覆盖 J1 v1 单态标量（`scalar-v1`）、**A5.5 第一/二片** J1 v2 `aggregate-v1` 透明记录 / 裸 union 形状、名义 `class` 与有限 `tag` 表、**A5.5 3a** `CAPPU-INTERFACE-BUNDLE 1` 的 `DEP_INTERFACE` 急切全量核对 / `EXPECT_ALIAS` 跨包导入分类与 `MODE CHECK` 他模块名义类解析、**A5.5 3b** `resource-v1` 共享/独占引用（含 `&[u8]`、`@static`、D077 引用叶记录、`ensures borrows`、`writes(...)` 与调用点写域/活跃借用检查），以及 **A5.5 3c** 公开线性 `concept` 记录、`+C`/`~C` 使用点能力修饰、`drop(&mut self)` 析构函数、`unsafe extern fn` 与 `linear-cap-v1` 受信绑定、`replace(&mut place, val)`、以及 `ensures ownership` / 逐叶线性所有权流（含标签变体 `return_cases`），全部与 Stage 0 B6 逐字节差分并双向跨工具 `MODE CHECK` 互读。
+- 尚未接通：`EMIT` 跨模块导入项调用/类型存根（跨模块引用/类/概念导入在 `MODE CHECK` 中已支持，`EMIT` 中非当前模块能力/项仍按 `DEP_INTERFACE` 边界保守处理）与第二阶段泛型模板（`generic-v1`）；Stage 0 读写器见 [B6](../bootstrap/interface.md)。另外，函数体检查当前按整变量粒度跟踪非 Copy 移动（暂不支持分别移动记录的两个非 Copy 兄弟字段），且裸 union 成员读取仅在 `match` 分支内证明（不跟踪流敏感活动成员），调用返回引用（非 `&[u8]`）保守报 `E0002` 而绝不签发检查记录。
 - 独立运行方式：
 
 ```powershell
