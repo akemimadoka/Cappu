@@ -707,6 +707,9 @@ pub fn position(p: &Signatures, i: usize) -> text::Position { return text::posit
 
 // These body queries use the compact runtime arena, with syntax provenance
 // available separately. They do not prove constructors or function bodies.
+// Runtime extraction renumbers expressions and links, not functions or blocks.
+pub fn is_primitive(p: &Signatures, function: usize) -> bool { return parser::is_primitive(&p.ast, function); }
+pub fn is_unsafe_block(p: &Signatures, block: usize) -> bool { return parser::is_unsafe_block(&p.ast, block); }
 pub fn block(p: &Signatures, i: usize) -> parser::Range { return vec_get_copy(&p.data.runtime.blocks, i); }
 pub fn statement_count(p: &Signatures) -> usize { return vec_len(&p.data.runtime.statements); }
 pub fn statement(p: &Signatures, i: usize) -> parser::Statement { return vec_get_copy(&p.data.runtime.statements, i); }

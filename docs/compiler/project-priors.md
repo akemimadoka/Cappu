@@ -29,11 +29,27 @@
 
 图摘要使用固定的两节点关系，目标为 64 位小端 C11。接口探针与完整工程构建分开执行。后续 C 车道接入 F0 时须独立证明项目驱动实际消费依赖接口、发布与回滚行为，以及在同一批输入上生成和运行 C11。当前专项未注册到统一全量门槛。
 
+## F0 单文件检查
+
+[单文件专项](../../compiler/verify_project_singles.py)直接使用 A6-01–09 的单文件源码、预期和票号顺序。
+A6-03、08、09 使用私有 `unsafe extern fn`，显式宿主绑定仍按原函数编号给出。
+绑定检查只对解析到原语的直接调用要求词法上的 `unsafe { ... }`，包括不可达代码。
+嵌套块继承该上下文，退出后恢复，不能传给兄弟块或其他函数。缺少上下文时在被调函数名处拒绝
+（Stage 0 E1014，F0 绑定阶段 3/22，资源发射器 4/22）。
+块本身不提供宿主授权，也不会免除类型、借用或票据核销检查。
+
+带原语声明或 `unsafe` 块的语法树采用版本 9，在版本 8 的各表之后追加原语表和标记块表。
+两表的行分别为 `[函数编号, unsafe 字节偏移]` 和 `[块编号, unsafe 字节偏移]`，按编号递增。
+普通 `extern fn` 的单文件测试绑定和既有语法树版本保持不变。
+单文件拒绝顶层 `pub`，不能由此推断项目已检查原语私有性、跨模块调用或能力定义模块。
+这些条件仍需项目入口独立验证。该专项不计作 F0 项目验收。
+
 ## 运行
 
 在仓库根目录提供 Stage 0 可执行文件和新建的报告目录。Windows 上可执行文件带 `.exe` 后缀。
 
 ```sh
-python -m unittest compiler.tests.test_project_priors
+python -m unittest compiler.tests.test_project_priors compiler.tests.test_project_singles
 python -m compiler.verify_project_priors --cappu build/stage0/release/cappu --output build/a6-priors
+python -m compiler.verify_project_singles --cappu build/stage0/release/cappu --output build/a6-singles
 ```
