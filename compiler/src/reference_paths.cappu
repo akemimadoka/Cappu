@@ -448,7 +448,6 @@ pub fn function_body(p: &Paths, i: usize) -> Option<usize> {
     return Some(typed::function(&p.body, i).body);
 }
 pub fn block(p: &Paths, i: usize) -> parser::Range { return typed::block(&p.body, i); }
-pub fn block_tail(p: &Paths, i: usize) -> Option<usize> { return typed::block_tail(&p.body, i); }
 pub fn statement_at(p: &Paths, i: usize) -> parser::Statement { return typed::statement(&p.body, typed::link(&p.body, i)); }
 pub fn block_tail(p: &Paths, i: usize) -> Option<usize> { return typed::block_tail(&p.body, i); }
 pub fn block_normal(p: &Paths, i: usize) -> bool { return typed::block_normal(&p.body, i); }
