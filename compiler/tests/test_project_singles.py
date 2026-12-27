@@ -28,6 +28,17 @@ class ProjectSingles(unittest.TestCase):
             self.assertTrue(case['source'][pos:].startswith(('raw(', 'issue_raw(', 'release_raw(')))
         self.assertEqual(cases['shadow']['expected']['stage0']['code'], 'E2001')
 
+    def test_extern_reference_parameter_precedes_host_grant_checks(self):
+        cases = {c['id']: c for c in v.fixtures()}
+        for i in range(4852, 4857):
+            case = cases[f'C{i}']
+            self.assertEqual(case['expected']['stage0']['code'], 'E0002')
+            refusal = v.native.refusal(case)
+            self.assertEqual((refusal['stage'], refusal['code']), (4, 10))
+            pos = refusal['position']['Some']['byte_offset']
+            self.assertTrue(case['source'][pos:].startswith('x:'))
+        self.assertEqual(cases['source-reference']['expected']['status'], 'ok')
+
     def test_marker_tables_cannot_lose_or_retarget_an_unsafe_site(self):
         raw = [9] + [[] for _ in range(23)]
         raw[6] = [[[1, 7, 13], 0]]

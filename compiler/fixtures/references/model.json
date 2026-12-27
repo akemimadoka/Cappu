@@ -853,6 +853,66 @@
           "byte_offset": 39
         }
       }
+    },
+    {
+      "id": "C4852",
+      "source": "extern fn z(x:&i32); fn main(){}",
+      "source_sha256": "8b09f722880a17fa8decd480f6257bd009e162308d94ed00c9b6e48d48ed3a5a",
+      "expected": {
+        "diagnostic": {
+          "phase": 4,
+          "code": 10,
+          "byte_offset": 12
+        }
+      }
+    },
+    {
+      "id": "C4853",
+      "source": "unsafe extern fn z(x:&mut i32); fn main(){}",
+      "source_sha256": "f45fc65be0ec3a5b13978b368af548eab48cf4deecce76ec886c1e6db2bd3308",
+      "expected": {
+        "diagnostic": {
+          "phase": 4,
+          "code": 10,
+          "byte_offset": 19
+        }
+      }
+    },
+    {
+      "id": "C4854",
+      "source": "extern fn a(x:i32); extern fn z(v:u8,x:&u8); fn main(){}",
+      "source_sha256": "d6d4955be8ac45a9f7d437f46e8730b9979e2e3cb2cb58b84b3ca51e465bcd1c",
+      "expected": {
+        "diagnostic": {
+          "phase": 4,
+          "code": 10,
+          "byte_offset": 37
+        }
+      }
+    },
+    {
+      "id": "C4855",
+      "source": "type P={x:i32};unsafe extern fn z(x:&P);fn main(){}",
+      "source_sha256": "de586dc863a0e5d5f73424d112be224dd57ecb43714c22436e6137283f787624",
+      "expected": {
+        "diagnostic": {
+          "phase": 4,
+          "code": 10,
+          "byte_offset": 34
+        }
+      }
+    },
+    {
+      "id": "C4856",
+      "source": "type P={p:&i32};extern fn z(x:P);fn main(){}",
+      "source_sha256": "9be94f944021f686628897b232ae5cf4c089402aa0af278335de9a32c869f42c",
+      "expected": {
+        "diagnostic": {
+          "phase": 4,
+          "code": 10,
+          "byte_offset": 28
+        }
+      }
     }
   ]
 }

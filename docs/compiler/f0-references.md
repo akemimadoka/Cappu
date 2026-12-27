@@ -67,7 +67,11 @@ python -m compiler.verify_reference_signatures --cappu <stage0-cappu> --output b
 契约工厂也不能由此产生可升级的 Contracts / Prepared / Checked。不能把类型身份或 Copy / Discard 属性当成借用路径、
 别名权限、初始化或调用效果的见证。该范围不涉及引用的物理布局或 C ABI。
 
-[C4840–C4851](../../compiler/fixtures/references/model.json) 与
+外部声明（含 `unsafe extern fn`）没有 FFI 借用契约。显式引用模型在完成类型解析后，
+对直接引用形参或按值携带引用的记录形参，在形参名处报 4/10。此检查先于宿主授权。
+普通源码函数仍可接收直接引用。切片等更早超出范围的类型保留原有诊断。
+
+[C4840–C4856](../../compiler/fixtures/references/model.json) 与
 [专项](../../compiler/verify_reference_model.py) 对直接 / 显式分层工厂的完整类型 ID、所指能力、Copy / Discard 及空拥有表逐项比较固定先验，
 并尝试普通入口、显式 Model 到 BodyTypes / Contracts 的升级。VM 与空 PATH 实际本机查询分别核对，
 接入完整资源类型门槛；`reference_borrowing_verified` 仍为 false。
