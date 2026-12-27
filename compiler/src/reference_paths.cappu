@@ -31,7 +31,8 @@ pub class Paths { priv body: typed::BodyTypes, priv data: Data }
 // different body. Only a sealed access witness should split its Paths.
 pub class Table { priv data: Data }
 pub type Parts = { body: typed::BodyTypes, table: Table };
-class Builder { data: Data, error: Failure }
+// ready marks the values already computed; a value reads only ready inputs.
+class Builder { data: Data, error: Failure, ready: Vec<bool> }
 
 fn push<T: Copy>(v: &mut Vec<T>, item: T) -> bool {
     match vec_try_push(v, item) { None => { return true; }, Some(_) => { return false; }, };
@@ -119,7 +120,7 @@ fn sourced(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::Node, s
     let index = source.parameter - start;
     if index >= n.arguments.count { let _ = fail(b, 9, n.start); return None; }
     let argument = typed::link(body, n.arguments.start + index);
-    if argument >= i { let _ = fail(b, 9, n.start); return None; }
+    if !vec_get_copy(&b.ready, argument) { let _ = fail(b, 9, n.start); return None; }
     match vec_get_copy(&b.data.values, argument).view {
         Some(id) => {
             if source.field == returns::none() {
@@ -173,7 +174,7 @@ fn record_leaves(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::N
             let init = typed::initializer(body, n.arguments.start + j);
             let ty = typed::field_type(body, init.field);
             if !typed::reference_type(body, ty) && typed::holds_references(body, ty) {
-                if init.value >= i { return fail(b, 9, n.start); }
+                if !vec_get_copy(&b.ready, init.value) { return fail(b, 9, n.start); }
                 let r = vec_get_copy(&b.data.leaf_ranges, init.value); let mut k = 0usize;
                 if r.count == 0 { return fail(b, 10, n.start); }
                 while k < r.count {
@@ -186,7 +187,7 @@ fn record_leaves(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::N
                 }
             }
             if typed::reference_type(body, ty) {
-                if init.value >= i { return fail(b, 9, n.start); }
+                if !vec_get_copy(&b.ready, init.value) { return fail(b, 9, n.start); }
                 match vec_get_copy(&b.data.values, init.value).view {
                     Some(view) => { if !push(&mut b.data.leaves, Leaf { field: init.field, view: view }) { return fail(b, 7, n.start); } },
                     None => { return fail(b, 10, n.start); },
@@ -211,7 +212,7 @@ fn record_leaves(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::N
     } else if n.kind == 9 {
         // A nested record keeps the leaves below its path.
         let projection = typed::projection(body, n.index);
-        if projection.base >= i { return fail(b, 9, n.start); }
+        if !vec_get_copy(&b.ready, projection.base) { return fail(b, 9, n.start); }
         match projected(body, projection) {
             Some(prefix) => {
                 let r = vec_get_copy(&b.data.leaf_ranges, projection.base); let mut k = 0usize;
@@ -229,7 +230,7 @@ fn record_leaves(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::N
         let s = typed::statement(body, typed::local(body, n.index).statement);
         match s.item {
             Some(source) => {
-                if source >= i { return fail(b, 9, n.start); }
+                if !vec_get_copy(&b.ready, source) { return fail(b, 9, n.start); }
                 let r = vec_get_copy(&b.data.leaf_ranges, source); let mut k = 0usize;
                 while k < r.count {
                     let copy = vec_get_copy(&b.data.leaves, r.start + k);
@@ -251,9 +252,52 @@ fn through_shared(body: &typed::BodyTypes, i: usize) -> bool {
     }
     return false;
 }
+// The initializer that identifies local reference value i.
+fn local_source(body: &typed::BodyTypes, i: usize) -> Option<usize> {
+    let n = typed::node(body, i);
+    if n.kind != 7 || !typed::holds_references(body, n.type_id) { return None; }
+    return typed::statement(body, typed::local(body, n.index).statement).item;
+}
+// Evaluate children and the initializers of local references first. Match arm
+// bodies are parsed before the statements around their match, so a name in an
+// arm can have a smaller ID than its initializer. Otherwise this is ID order.
+fn schedule(body: &typed::BodyTypes, order: &mut Vec<usize>) -> Failure {
+    // 0 is unvisited, 1 waits for its inputs, 2 is in the order.
+    let mut marks = vec_new::<u8>(); let mut work = vec_new::<usize>(); let mut i = 0usize;
+    while i < typed::node_count(body) { if !push(&mut marks, 0) { return Failure { code: 7, at: 0 }; } i = i + 1; }
+    i = 0;
+    while i < typed::node_count(body) {
+        if vec_get_copy(&marks, i) == 0 && !push(&mut work, i) { return Failure { code: 7, at: 0 }; }
+        while vec_len(&work) > 0 {
+            let at = vec_get_copy(&work, vec_len(&work) - 1); let step = vec_get_copy(&marks, at);
+            if step == 0 {
+                vec_set_copy(&mut marks, at, 1);
+                // An unknown node kind is refused where its value is computed or used.
+                let mut inputs = 0usize; match operand_count(body, at) { Some(count) => { inputs = count; }, None => {}, };
+                let mut j = 0usize; let children = inputs; let mut source = at;
+                match local_source(body, at) { Some(e) => { source = e; inputs = inputs + 1; }, None => {}, };
+                while j < inputs {
+                    let mut input = source; if j < children { input = operand(body, at, children - 1 - j); }
+                    let seen = vec_get_copy(&marks, input);
+                    if seen == 1 { return Failure { code: 9, at: typed::node(body, at).start }; }
+                    if seen == 0 && !push(&mut work, input) { return Failure { code: 7, at: 0 }; }
+                    j = j + 1;
+                }
+            } else {
+                let _ = vec_pop(&mut work);
+                if step == 1 {
+                    vec_set_copy(&mut marks, at, 2);
+                    match vec_try_push(order, at) { None => {}, Some(_) => { return Failure { code: 7, at: 0 }; }, };
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return Failure { code: 0, at: 0 };
+}
 fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data { origins: vec_new(), places: vec_new(), paths: vec_new(), values: vec_new(), leaves: vec_new(), leaf_ranges: vec_new() },
-        error: Failure { code: 0, at: 0 } };
+        error: Failure { code: 0, at: 0 }, ready: vec_new() };
     let mut i = 0usize;
     let mut tracked = vec_new::<bool>();
     // An initializer identifies every read only for a single-assignment
@@ -283,10 +327,20 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
     }
     i = 0;
     while i < typed::node_count(body) {
+        if !push(&mut b.data.origins, None) || !push(&mut b.data.values, Value { view: None, place: None })
+            || !push(&mut b.data.leaf_ranges, parser::Range { start: 0, count: 0 }) || !push(&mut b.ready, false) {
+            return result::err(Failure { code: 7, at: typed::node(body, i).start });
+        }
+        i = i + 1;
+    }
+    let mut order = vec_new::<usize>(); let scheduled = schedule(body, &mut order);
+    if scheduled.code != 0 { return result::err(scheduled); }
+    let mut next = 0usize;
+    while next < vec_len(&order) {
+        i = vec_get_copy(&order, next); next = next + 1;
         let n = typed::node(body, i); let ty = typed::type_info(body, n.type_id);
         let reference = ty.kind == 4 || ty.kind == 5;
         let mut value = Value { view: None, place: None };
-        if !push(&mut b.data.origins, None) { return result::err(Failure { code: 7, at: n.start }); }
         let first_leaf = vec_len(&b.data.leaves);
         if ty.kind == 1 && typed::holds_references(body, n.type_id) && !record_leaves(&mut b, body, i, n) { return result::err(b.error); }
         if n.kind == 2 && reference {
@@ -299,7 +353,7 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
             let s = typed::statement(body, typed::local(body, n.index).statement);
             match s.item {
                 Some(source) => {
-                    if source >= i { return result::err(Failure { code: 9, at: n.start }); }
+                    if !vec_get_copy(&b.ready, source) { return result::err(Failure { code: 9, at: n.start }); }
                     value.view = vec_get_copy(&b.data.values, source).view;
                 }, None => { return result::err(Failure { code: 9, at: n.start }); },
             };
@@ -326,12 +380,12 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
             // extended by the summary path; the caller never reads the body.
             match returned(&mut b, body, i, n) { Some(id) => { value.view = Some(id); }, None => { return result::err(b.error); }, };
         } else if n.kind == 16 {
-            if n.left >= i { return result::err(Failure { code: 9, at: n.start }); }
+            if !vec_get_copy(&b.ready, n.left) { return result::err(Failure { code: 9, at: n.start }); }
             value.place = vec_get_copy(&b.data.values, n.left).view;
             match value.place { None => { return result::err(Failure { code: 10, at: n.start }); }, Some(_) => {}, };
         } else if n.kind == 9 {
             let projection = typed::projection(body, n.index);
-            if projection.base >= i { return result::err(Failure { code: 9, at: n.start }); }
+            if !vec_get_copy(&b.ready, projection.base) { return result::err(Failure { code: 9, at: n.start }); }
             let origin = vec_get_copy(&b.data.values, projection.base); let mut parent = origin.view;
             // A4c-R4c: a reference leaf read from a record value takes the leaf's view.
             if reference {
@@ -348,10 +402,8 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
         if reference {
             match value.view { None => { return result::err(Failure { code: 10, at: n.start }); }, Some(_) => {}, };
         }
-        if !push(&mut b.data.values, value) || !push(&mut b.data.leaf_ranges, parser::Range { start: first_leaf, count: vec_len(&b.data.leaves) - first_leaf }) {
-            return result::err(Failure { code: 7, at: n.start });
-        }
-        i = i + 1;
+        vec_set_copy(&mut b.data.values, i, value); vec_set_copy(&mut b.ready, i, true);
+        vec_set_copy(&mut b.data.leaf_ranges, i, parser::Range { start: first_leaf, count: vec_len(&b.data.leaves) - first_leaf });
     }
     return result::ok(b.data);
 }
@@ -420,8 +472,10 @@ pub fn live_arm_body(p: &Paths, link: usize) -> Option<usize> {
 
 // Expression children only; function bodies are separate roots. Unknown
 // traversal is distinct from a known leaf, including in dead expressions.
-pub fn child_count(p: &Paths, i: usize) -> Option<usize> {
-    let n = typed::node(&p.body, i);
+pub fn child_count(p: &Paths, i: usize) -> Option<usize> { return operand_count(&p.body, i); }
+pub fn child(p: &Paths, i: usize, index: usize) -> usize { return operand(&p.body, i, index); }
+fn operand_count(body: &typed::BodyTypes, i: usize) -> Option<usize> {
+    let n = typed::node(body, i);
     if n.kind == 3 { return Some(2); }
     if n.kind == 4 { return Some(n.arguments.count + 1); }
     if n.kind == 8 { return Some(n.arguments.count); }
@@ -429,10 +483,10 @@ pub fn child_count(p: &Paths, i: usize) -> Option<usize> {
     if n.kind == 1 || n.kind == 2 || n.kind == 5 || n.kind == 6 || n.kind == 7 || n.kind == 11 || n.kind == 13 || n.kind == 15 { return Some(0); }
     return None;
 }
-pub fn child(p: &Paths, i: usize, index: usize) -> usize {
-    let n = typed::node(&p.body, i);
-    if n.kind == 4 { if index == 0 { return n.left; } return argument(p, i, index - 1); }
-    if n.kind == 8 { return typed::initializer(&p.body, n.arguments.start + index).value; }
+fn operand(body: &typed::BodyTypes, i: usize, index: usize) -> usize {
+    let n = typed::node(body, i);
+    if n.kind == 4 { if index == 0 { return n.left; } return typed::link(body, n.arguments.start + index - 1); }
+    if n.kind == 8 { return typed::initializer(body, n.arguments.start + index).value; }
     if n.kind == 3 && index == 1 { return n.right; }
     return n.left;
 }

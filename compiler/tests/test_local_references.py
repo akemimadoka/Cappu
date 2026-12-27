@@ -59,6 +59,16 @@ class LocalReferences(unittest.TestCase):
                 self.assertEqual(c['expected']['stage0']['code'], 'E3006')
         self.assertTrue({'MT-56', 'MT-62', 'MT-63', 'MT-67'}.issubset(v.TAIL_VM))
 
+    def test_outer_reference_priors(self):
+        cases = v.outer_references()
+        self.assertEqual(len(cases), 28)
+        rejected = {c['id']: c['expected']['stage0']['code'] for c in cases
+                    if c['expected']['status'] == 'rejected'}
+        self.assertEqual({key for key, code in rejected.items() if code == 'E3001'}, {'OR-11', 'OR-12'})
+        self.assertEqual({key for key, code in rejected.items() if code == 'E3006'}, {
+            'OR-06', 'OR-07', 'OR-09', 'OR-14', 'OR-15', 'OR-17', 'OR-18', 'OR-20', 'OR-21',
+            'OR-23', 'OR-26', 'OR-27'})
+
     def test_borrow_refusal_must_match_stage0_position(self):
         doc = self.doc()
         case = next(c for c in doc['cases'] if c['expected']['status'] == 'rejected'

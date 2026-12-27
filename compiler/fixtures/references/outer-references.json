@@ -1,0 +1,539 @@
+{
+ "schema": 1,
+ "scope": "f0-outer-arm-references",
+ "note": "Stage 0 priors for reference locals declared before a match and used inside its arms.",
+ "cases": [
+  {
+   "id": "OR-01",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n let z=match o {Left(v)=>*r+v,Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 7,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-02",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&mut x;\n let z=match o {Left(v)=>{*r=5;v},Right(w)=>{*r=6;w}};\n *r=*r+1;return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 11,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-03",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn rd(a:&i32)->i32{return *a;}\nfn wr(a:&mut i32,b:i32)->i32{*a=b;return b;}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n let z=match o {Left(v)=>rd(r),Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 4,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-04",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn rd(a:&i32)->i32{return *a;}\nfn wr(a:&mut i32,b:i32)->i32{*a=b;return b;}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&mut x;\n let z=match o {Left(v)=>wr(r,v),Right(w)=>0};\n *r=*r+1;return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-05",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P={x:i32,y:i32};\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let p=P{x:3,y:4};let r=&p;\n let z=match o {Left(v)=>r.y+v,Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 10,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-06",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n let z=match o {Left(v)=>{x=4;v},Right(w)=>0};\n return z+*r+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 5,
+     "column": 27
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 5,
+     "column": 27
+    }
+   }
+  },
+  {
+   "id": "OR-07",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n let z=match o {Left(v)=>{let q=r;x=4;*q},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 5,
+     "column": 35
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 5,
+     "column": 35
+    }
+   }
+  },
+  {
+   "id": "OR-08",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n let z=match o {Left(v)=>{let q=r;let t=*q;x=4;t},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 7,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-09",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mk(n:i32)->V{return V{tag:0,payload:U{left:n}};}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n let z=match o {Left(v)=>match mk(1) {Left(a)=>{let q=r;match mk(1) {Left(b)=>{let k=q;x=4;*k},Right(w)=>0}},Right(w)=>0},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 88
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 88
+    }
+   }
+  },
+  {
+   "id": "OR-10",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&mut x;\n let z=match o {Left(v)=>{let q=r;*q=4;v},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 9,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-11",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&mut x;\n let z=match o {Left(v)=>{let q=r;*q=4;v},Right(w)=>0};\n *r=5;return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3001",
+     "line": 6,
+     "column": 2
+    },
+    "f0": {
+     "stage": 4,
+     "code": 13,
+     "line": 6,
+     "column": 2
+    }
+   }
+  },
+  {
+   "id": "OR-12",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mk(n:i32)->V{return V{tag:0,payload:U{left:n}};}\nfn f(_o:V)->i32 {\n let mut x=1;let mut y=2;let r=&mut x;\n while y<5{y=y+match mk(1) {Left(v)=>{let q=r;*q=4;v},Right(w)=>w};}\n return x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3001",
+     "line": 6,
+     "column": 45
+    },
+    "f0": {
+     "stage": 4,
+     "code": 13,
+     "line": 6,
+     "column": 45
+    }
+   }
+  },
+  {
+   "id": "OR-13",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&mut x;\n let z=match o {Left(v)=>{let q=&mut *r;*q=4;*r=*r+1;v},Right(w)=>0};\n *r=*r+1;return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 11,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-14",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&mut x;\n let z=match o {Left(v)=>{let q=&mut *r;*r=5;*q=4;v},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 5,
+     "column": 41
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 5,
+     "column": 41
+    }
+   }
+  },
+  {
+   "id": "OR-15",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&mut x;\n let z=match o {Left(v)=>{let q:&i32=r;*r=5;*q},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 5,
+     "column": 40
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 5,
+     "column": 40
+    }
+   }
+  },
+  {
+   "id": "OR-16",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype R={a:&i32,n:i32};\ntype W={r:R,k:i32};\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=R{a:&x,n:2};\n let z=match o {Left(v)=>*r.a+r.n,Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 6,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-17",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype R={a:&i32,n:i32};\ntype W={r:R,k:i32};\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=R{a:&x,n:2};\n let z=match o {Left(v)=>{let q=r;x=4;*q.a},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 35
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 35
+    }
+   }
+  },
+  {
+   "id": "OR-18",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype R={a:&i32,n:i32};\ntype W={r:R,k:i32};\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=R{a:&x,n:2};\n let z=match o {Left(v)=>{let q=r.a;x=4;*q},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 37
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 37
+    }
+   }
+  },
+  {
+   "id": "OR-19",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype R={a:&i32,n:i32};\ntype W={r:R,k:i32};\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=R{a:&x,n:2};\n let z=match o {Left(v)=>{let t=*r.a;x=4;t},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 7,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-20",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype R={a:&i32,n:i32};\ntype W={r:R,k:i32};\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let w=W{r:R{a:&x,n:2},k:3};\n let z=match o {Left(v)=>{let q=w.r;x=4;*q.a},Right(_)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 37
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 37
+    }
+   }
+  },
+  {
+   "id": "OR-21",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype R={a:&i32,n:i32};\ntype W={r:R,k:i32};\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n let z=match o {Left(v)=>{let q=R{a:r,n:2};x=4;*q.a},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 7,
+     "column": 44
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 7,
+     "column": 44
+    }
+   }
+  },
+  {
+   "id": "OR-22",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype R={a:&i32,n:i32};\ntype W={r:R,k:i32};\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n let z=match o {Left(v)=>{let q=R{a:r,n:2};*q.a+q.n},Right(w)=>0};\n x=5;return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 10,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-23",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P={x:i32,y:i32};\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let mut p=P{x:3,y:4};let r=&p;\n let z=match o {Left(v)=>{let q=&r.y;p.x=5;*q},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 38
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 38
+    }
+   }
+  },
+  {
+   "id": "OR-24",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P={x:i32,y:i32};\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let mut p=P{x:3,y:4};let r=&p.y;\n let z=match o {Left(v)=>{let q=r;p.x=5;*q+p.x},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 12,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-25",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn pick(a:&i32,b:&i32)->&i32 ensures borrows {return <- a;}{return a;}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n let z=match o {Left(v)=>{let q=pick(r,&y);y=5;*q},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 7,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "OR-26",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn pick(a:&i32,b:&i32)->&i32 ensures borrows {return <- a;}{return a;}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n let z=match o {Left(v)=>{let q=pick(r,&y);x=5;*q},Right(w)=>0};\n return z+x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 44
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 44
+    }
+   }
+  },
+  {
+   "id": "OR-27",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n match o {Left(v)=>{y=*r;},Right(w)=>{x=6;}};\n return *r+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 5,
+     "column": 39
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 5,
+     "column": 39
+    }
+   }
+  },
+  {
+   "id": "OR-28",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn f(o:V)->i32 {\n let mut x=1;let mut y=2;let r=&x;\n match o {Left(v)=>{y=*r;},Right(w)=>{x=6;}};\n x=5;return x+y;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}});}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 6,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  }
+ ]
+}
