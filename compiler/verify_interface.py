@@ -1336,6 +1336,15 @@ def accept(recorder, binary, cc):
          "pub fn call_sibling_ok(p: &mut Pair) { set_i32(&mut p.x, p.y); }\n"
          "pub fn call_local_sibling_ok(p: &mut Pair) { let a = &mut p.x; set_i32(a, p.y); }\n"
          "pub fn assign_sibling_ok(p: &mut Pair) { let a = &mut p.x; *a = p.y; }\n"),
+        ("res-reborrow-and-loop-ok",
+         "pub type O = { x: i32, y: i32 };\n"
+         "fn sx(p: &mut O) writes(p.x) { p.x = 1; }\n"
+         "fn inc(q: &mut i32) { *q = *q + 1; }\n"
+         "pub fn e_ok(p: &mut O) { sx(p); p.y = 2; }\n"
+         "pub fn f_ok(p: &mut O) { sx(p); sx(p); }\n"
+         "pub fn g_ok(p: &mut O) { let q = &mut p.x; inc(q); inc(q); }\n"
+         "pub fn loop_disjoint_ok(p: &mut O) { let s = &p.x; let mut i = 0; while i < 2 { i = i + *s; p.y = 3; } }\n"
+         "pub fn loop_inner_borrow_ok(p: &mut O) { let mut i = 0; while i < 2 { let s = &p.x; i = i + *s; p.x = 3; } }\n"),
     )
     res_emitted = {}
     for label, src_t in res_v1_probes:
@@ -1411,6 +1420,11 @@ def accept(recorder, binary, cc):
         ("res-call-arg-active-loan-reborrow", "pub type Pair = { x: i32, y: i32 };\npub fn set(a: &mut i32, y: i32) { *a = y; }\npub fn f(p: &mut Pair) { set(&mut p.x, p.x); }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-call-arg-active-loan-local", "pub type Pair = { x: i32, y: i32 };\npub fn set(a: &mut i32, y: i32) { *a = y; }\npub fn g(p: &mut Pair) { let a = &mut p.x; set(a, p.x); }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-assign-lhs-active-loan", "pub type Pair = { x: i32, y: i32 };\npub fn h(p: &mut Pair) { let a = &mut p.x; *a = p.x; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        # PR #340 Lane B fuzz regressions: loop back-edge borrow invalidation
+        ("res-loop-backedge-a", "pub type O = { x: i32, y: i32 };\npub fn a(p: &mut O) { let s = &p.x; let mut i = 0; while i < 2 { p.x = *s; i = i + 1; } }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-loop-backedge-b", "pub type O = { x: i32, y: i32 };\npub fn b(p: &mut O) { let s = &p.x; let mut i = 0; while i < 2 { i = i + *s; p.x = 3; } }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-loop-backedge-c", "pub type O = { x: i32, y: i32 };\npub fn c(p: &mut O) { let r = &mut p.x; let mut i = 0; while i < 2 { *r = 1; i = p.x + 1; } }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-loop-backedge-d", "pub type O = { x: i32, y: i32 };\npub fn d(p: &mut O) { let s = &p.x; while *s < 2 { p.x = 5; } }\n", [], [], False, "semantic_mismatch", "E1012"),
     )
     for label, src_t, aliases, dep_mods, attach_dep, category, code in res_v1_emit_neg:
         rdir = root / label
