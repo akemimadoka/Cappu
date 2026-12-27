@@ -170,10 +170,32 @@ type TagMember = {
     tag_val_mag: usize,
 };
 
+type ShapeCap = {
+    canon_s: Slice,
+    tilde: bool,
+};
+
+type ConceptExport = {
+    name_s: Slice,
+    canon_s: Slice,
+    is_linear: bool,
+};
+
+type DepConceptEntry = {
+    mod_s: Slice,
+    name_s: Slice,
+    canon_s: Slice,
+};
+
 type ShapeDef = {
     is_union: bool,
     is_class: bool,
     is_copy: bool,
+    is_capped: bool,
+    allow_drop: bool,
+    has_destructor: bool,
+    cap_start: usize,
+    cap_count: usize,
     ref_kind: u8, // 0=record/union/class, 1=&[u8], 2=&T, 3=&mut T
     inner_ty: usize,
     holds_ref: bool,
@@ -204,6 +226,7 @@ type RawTypeRec = {
     shape_kind: u8, // 0=record, 1=union, 2=class
     allow_drop: bool,
     copy_val: bool,
+    has_destructor: bool,
     layout_align: usize,
     layout_size: usize,
     field_start: usize,
@@ -260,6 +283,7 @@ class State {
     exp_aliases: Vec<AliasEntry>,
     dep_types: Vec<DepTypeEntry>,
     dep_fns: Vec<DepFnEntry>,
+    dep_concepts: Vec<DepConceptEntry>,
     in_dep_parse: bool,
     src_raw: Slice,
     iface_raw: Slice,
@@ -267,13 +291,16 @@ class State {
     // Parsed .cappui data
     p_format: usize,
     p_has_resource: bool,
+    seen_type: bool,
     seen_fn: bool,
     p_pkg: Slice,
     p_mod: Slice,
     p_spec: Slice,
     p_target: TargetSpec,
     p_deps: Vec<DepEntry>,
+    concepts: Vec<ConceptExport>,
     shapes: Vec<ShapeDef>,
+    shape_caps: Vec<ShapeCap>,
     shape_fields: Vec<ShapeField>,
     tag_members: Vec<TagMember>,
     raw_types: Vec<RawTypeRec>,
@@ -303,6 +330,145 @@ class State {
     reason: u8,
     err_line: usize,
     err_col: usize,
+}
+
+fn push_shape_cap(v: &mut Vec<ShapeCap>, item: ShapeCap) -> bool {
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
+}
+
+fn push_concept_export(v: &mut Vec<ConceptExport>, item: ConceptExport) -> bool {
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
+}
+
+fn push_dep_concept(v: &mut Vec<DepConceptEntry>, item: DepConceptEntry) -> bool {
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
+}
+
+fn find_concept_export(st: &State, name_s: Slice) -> Option<usize> {
+    let mut i = 0usize;
+    while i < vec_len(&st.concepts) {
+        if pool_eq(&st.pool, vec_get_copy(&st.concepts, i).name_s, name_s) {
+            return Some(i);
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn find_dep_concept(st: &State, mod_s: Slice, name_s: Slice) -> Option<usize> {
+    let mut i = 0usize;
+    while i < vec_len(&st.dep_concepts) {
+        let dc = vec_get_copy(&st.dep_concepts, i);
+        if pool_eq(&st.pool, dc.mod_s, mod_s) && pool_eq(&st.pool, dc.name_s, name_s) {
+            return Some(i);
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn type_is_droppable(st: &State, ty: usize) -> bool {
+    if ty < 7 { return true; }
+    return vec_get_copy(&st.shapes, ty - 7).allow_drop;
+}
+
+fn type_has_tilde(st: &State, ty: usize, top_param: bool) -> bool {
+    if ty < 7 { return false; }
+    let sd = vec_get_copy(&st.shapes, ty - 7);
+    if sd.is_capped {
+        if top_param { return false; }
+        let mut ci = 0usize;
+        while ci < sd.cap_count {
+            if vec_get_copy(&st.shape_caps, sd.cap_start + ci).tilde { return true; }
+            ci = ci + 1;
+        }
+        return false;
+    }
+    if sd.ref_kind == 1 { return false; }
+    let mut stack = vec_new::<usize>();
+    if sd.ref_kind == 2 || sd.ref_kind == 3 {
+        if !push_usize(&mut stack, sd.inner_ty) { return true; }
+    } else {
+        let mut fi = 0usize;
+        while fi < sd.field_count {
+            let fty = vec_get_copy(&st.shape_fields, sd.field_start + fi).ty;
+            if !push_usize(&mut stack, fty) { return true; }
+            fi = fi + 1;
+        }
+    }
+    while vec_len(&stack) > 0 {
+        let mut cur = 0usize;
+        match vec_pop(&mut stack) { Some(v) => { cur = v; }, None => {} };
+        if cur >= 7 {
+            let csd = vec_get_copy(&st.shapes, cur - 7);
+            if csd.is_capped {
+                let mut ci = 0usize;
+                while ci < csd.cap_count {
+                    if vec_get_copy(&st.shape_caps, csd.cap_start + ci).tilde { return true; }
+                    ci = ci + 1;
+                }
+            } else if csd.ref_kind == 2 || csd.ref_kind == 3 {
+                if !push_usize(&mut stack, csd.inner_ty) { return true; }
+            } else if csd.ref_kind == 0 {
+                let mut k = 0usize;
+                while k < csd.field_count {
+                    let fty = vec_get_copy(&st.shape_fields, csd.field_start + k).ty;
+                    if !push_usize(&mut stack, fty) { return true; }
+                    k = k + 1;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+fn build_capped_shape(st: &mut State, base_ty: usize, cap_start: usize, cap_count: usize) -> Option<usize> {
+    if base_ty < 7 || cap_count == 0 { return None; }
+    let base = vec_get_copy(&st.shapes, base_ty - 7);
+    if !base.is_class { return None; }
+    let cs_start = vec_len(&st.pool);
+    if !append_pool_slice(&mut st.pool, base.canon_s) { return None; }
+    let mut ci = 0usize;
+    while ci < cap_count {
+        let cap = vec_get_copy(&st.shape_caps, cap_start + ci);
+        if !push_u8(&mut st.pool, 32) { return None; }
+        if cap.tilde {
+            if !push_u8(&mut st.pool, 126) { return None; }
+        } else {
+            if !push_u8(&mut st.pool, 43) { return None; }
+        }
+        if !append_pool_slice(&mut st.pool, cap.canon_s) { return None; }
+        ci = ci + 1;
+    }
+    let cs = Slice { start: cs_start, end: vec_len(&st.pool) };
+    let idx = vec_len(&st.shapes);
+    if !push_shape_def(&mut st.shapes, ShapeDef {
+        is_union: false,
+        is_class: false,
+        is_copy: false,
+        is_capped: true,
+        allow_drop: false,
+        has_destructor: false,
+        cap_start: cap_start,
+        cap_count: cap_count,
+        ref_kind: 0,
+        inner_ty: base_ty,
+        holds_ref: base.holds_ref,
+        placed_top: base.placed_top,
+        field_start: base.field_start,
+        field_count: base.field_count,
+        size: base.size,
+        align: base.align,
+        canon_s: cs,
+        has_tag: base.has_tag,
+        tag_field_s: base.tag_field_s,
+        tag_payload_s: base.tag_payload_s,
+        tag_mem_start: base.tag_mem_start,
+        tag_mem_count: base.tag_mem_count,
+    }) {
+        return None;
+    }
+    return Some(7 + idx);
 }
 
 fn push_slice(v: &mut Vec<Slice>, sl: Slice) -> bool {
@@ -997,6 +1163,11 @@ fn build_ref_shape(st: &mut State, ref_kind: u8, inner_ty: usize) -> Option<usiz
         is_union: false,
         is_class: false,
         is_copy: is_copy,
+        is_capped: false,
+        allow_drop: true,
+        has_destructor: false,
+        cap_start: 0,
+        cap_count: 0,
         ref_kind: ref_kind,
         inner_ty: inner_ty,
         holds_ref: true,
@@ -1039,6 +1210,7 @@ fn build_shape_ex(
     let mut max_align = 1usize;
     let mut holds_ref = false;
     let mut all_placed_top = true;
+    let mut all_drop = true;
     let mut i = 0usize;
     while i < count {
         let fn_s = vec_get_copy(fnames, i);
@@ -1046,6 +1218,7 @@ fn build_shape_ex(
         let fpriv = vec_get_copy(fprivs, i);
         if type_holds_ref(&*st, fty) { holds_ref = true; }
         if !type_placed_top(&*st, fty) { all_placed_top = false; }
+        if !type_is_droppable(&*st, fty) { all_drop = false; }
         let fsz = type_size(&*st, fty);
         let fal = type_align(&*st, fty);
         if fal > max_align { max_align = fal; }
@@ -1106,6 +1279,11 @@ fn build_shape_ex(
         is_union: is_union,
         is_class: is_class,
         is_copy: is_copy,
+        is_capped: false,
+        allow_drop: all_drop,
+        has_destructor: false,
+        cap_start: 0,
+        cap_count: 0,
         ref_kind: 0,
         inner_ty: 0,
         holds_ref: holds_ref,
@@ -1321,38 +1499,6 @@ fn parse_shape_str(st: &mut State, s: Slice, allow_void: bool) -> ShapeParseRes 
                 if cur == seg_start { return mal; }
                 let tok_s = Slice { start: seg_start, end: cur };
                 if cur < end && vec_get_copy(&st.pool, cur) == 60 { return uns; }
-                // Capability modifier following a class path: " +<canon_concept>" or " ~<canon_concept>"
-                if has_colon && cur + 1 < end && vec_get_copy(&st.pool, cur) == 32 {
-                    let mb = vec_get_copy(&st.pool, cur + 1);
-                    if mb == 43 || mb == 126 {
-                        let cs = cur + 2;
-                        let mut ce = cs;
-                        let mut scan_c = true;
-                        while ce < end && scan_c {
-                            let cc = vec_get_copy(&st.pool, ce);
-                            if cc == 32 || cc == 44 || cc == 125 {
-                                scan_c = false;
-                            } else {
-                                ce = ce + 1;
-                            }
-                        }
-                        let c_tok = Slice { start: cs, end: ce };
-                        let c_sep = split_last_colon_sep(&st.pool, c_tok);
-                        if c_sep == ce { return mal; }
-                        let c_mod = Slice { start: cs, end: c_sep };
-                        let c_item = Slice { start: c_sep + 2, end: ce };
-                        if !is_valid_canon_mod(&st.pool, c_mod) || !is_ident_slice(&st.pool, c_item) {
-                            return mal;
-                        }
-                        if !pool_eq(&st.pool, c_mod, st.p_mod) && !dep_in_list(&st.pool, &st.p_deps, c_mod) {
-                            return sem;
-                        }
-                        if pool_eq(&st.pool, c_mod, st.p_mod) {
-                            return sem;
-                        }
-                        return uns;
-                    }
-                }
                 if has_colon {
                     let sep = split_last_colon_sep(&st.pool, tok_s);
                     if sep == cur { return mal; }
@@ -1361,14 +1507,13 @@ fn parse_shape_str(st: &mut State, s: Slice, allow_void: bool) -> ShapeParseRes 
                     if !is_valid_canon_mod(&st.pool, mod_part) || !is_ident_slice(&st.pool, item_part) {
                         return mal;
                     }
+                    let mut base_tid = 0usize;
                     if pool_eq(&st.pool, mod_part, st.p_mod) {
                         match find_resolved_class(&*st, item_part) {
                             Some(tid) => {
                                 let sd = vec_get_copy(&st.shapes, tid - 7);
                                 if !sd.is_class { return sem; }
-                                cur_ty = tid;
-                                at = cur;
-                                expect_ty = false;
+                                base_tid = tid;
                             },
                             None => {
                                 if !st.types_resolved { return unres; }
@@ -1385,9 +1530,7 @@ fn parse_shape_str(st: &mut State, s: Slice, allow_void: bool) -> ShapeParseRes 
                                     Some(tid) => {
                                         let sd = vec_get_copy(&st.shapes, tid - 7);
                                         if !sd.is_class { return sem; }
-                                        cur_ty = tid;
-                                        at = cur;
-                                        expect_ty = false;
+                                        base_tid = tid;
                                     },
                                     None => { return sem; },
                                 };
@@ -1397,6 +1540,81 @@ fn parse_shape_str(st: &mut State, s: Slice, allow_void: bool) -> ShapeParseRes 
                     } else {
                         return sem;
                     }
+                    // Parse optional capability modifiers: (" +<canon>" | " ~<canon>")+
+                    let cap_start = vec_len(&st.shape_caps);
+                    let mut cap_count = 0usize;
+                    let mut has_prev_cap = false;
+                    let mut prev_cap_s = empty_slice();
+                    let mut mpos = cur;
+                    let mut more_caps = true;
+                    while more_caps && mpos + 1 < end && vec_get_copy(&st.pool, mpos) == 32 {
+                        let mb = vec_get_copy(&st.pool, mpos + 1);
+                        if mb == 43 || mb == 126 {
+                            let is_tilde = mb == 126;
+                            let cs = mpos + 2;
+                            let mut ce = cs;
+                            let mut scan_c = true;
+                            while ce < end && scan_c {
+                                let cc = vec_get_copy(&st.pool, ce);
+                                if cc == 32 || cc == 44 || cc == 125 {
+                                    scan_c = false;
+                                } else {
+                                    ce = ce + 1;
+                                }
+                            }
+                            let c_tok = Slice { start: cs, end: ce };
+                            let c_sep = split_last_colon_sep(&st.pool, c_tok);
+                            if c_sep == ce { return mal; }
+                            let c_mod = Slice { start: cs, end: c_sep };
+                            let c_item = Slice { start: c_sep + 2, end: ce };
+                            if !is_valid_canon_mod(&st.pool, c_mod) || !is_ident_slice(&st.pool, c_item) {
+                                return mal;
+                            }
+                            if has_prev_cap && pool_cmp(&st.pool, prev_cap_s, c_tok) != 0 {
+                                return mal; // duplicate or unsorted capability modifiers
+                            }
+                            if pool_eq(&st.pool, c_mod, st.p_mod) {
+                                match find_concept_export(&*st, c_item) {
+                                    Some(_) => {},
+                                    None => { return sem; },
+                                };
+                            } else if dep_in_list(&st.pool, &st.p_deps, c_mod) {
+                                if st.in_dep_parse { return uns; }
+                                match find_exp_dep(&st.pool, &st.exp_deps, c_mod) {
+                                    Some(di) => {
+                                        let dep = vec_get_copy(&st.exp_deps, di);
+                                        if !dep.has_iface { return uns; }
+                                        match find_dep_concept(&*st, c_mod, c_item) {
+                                            Some(_) => {},
+                                            None => { return sem; },
+                                        };
+                                    },
+                                    None => { return sem; },
+                                };
+                            } else {
+                                return sem;
+                            }
+                            if !push_shape_cap(&mut st.shape_caps, ShapeCap { canon_s: c_tok, tilde: is_tilde }) {
+                                return mal;
+                            }
+                            has_prev_cap = true;
+                            prev_cap_s = c_tok;
+                            cap_count = cap_count + 1;
+                            mpos = ce;
+                        } else {
+                            more_caps = false;
+                        }
+                    }
+                    if cap_count > 0 {
+                        match build_capped_shape(&mut *st, base_tid, cap_start, cap_count) {
+                            Some(ctid) => { cur_ty = ctid; },
+                            None => { return mal; },
+                        };
+                    } else {
+                        cur_ty = base_tid;
+                    }
+                    at = mpos;
+                    expect_ty = false;
                 } else {
                     let top_allow_void = allow_void && vec_len(&frames) == 0;
                     let stag = scalar_type_tag(&st.pool, tok_s, top_allow_void);
@@ -2401,10 +2619,59 @@ fn check_empty_array(raw: &Vec<u8>, at: usize, end: usize) -> u8 {
     return 2;
 }
 
+fn parse_concept_line(st: &mut State, start: usize, end: usize, line_no: usize) -> bool {
+    if st.seen_type || st.seen_fn {
+        return fail_fmt(st, 11, line_no, 1); // concept record after type/fn record
+    }
+    let mut at = start;
+    match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    // 1. kind == "concept"
+    match expect_key_lit(&mut *st, at, end, b"kind") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    let kr = scan_json_string(&mut *st, at, end);
+    if !kr.ok || !pool_eq_lit(&st.pool, kr.slice, b"concept") { return fail_fmt(st, 12, line_no, 1); }
+    at = kr.next;
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    // 2. linear
+    match expect_key_lit(&mut *st, at, end, b"linear") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    let lb = parse_bool_raw(&st.raw, at, end);
+    if lb == 0 { return fail_fmt(st, 12, line_no, 1); }
+    let is_lin = lb == 2;
+    if is_lin { at = at + 4; } else { at = at + 5; }
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    // 3. name
+    match expect_key_lit(&mut *st, at, end, b"name") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    let nr = scan_json_string(&mut *st, at, end);
+    if !nr.ok || !is_ident_slice(&st.pool, nr.slice) { return fail_fmt(st, 12, line_no, 1); }
+    at = nr.next;
+    match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    // 4. visibility == "pub"
+    match expect_key_lit(&mut *st, at, end, b"visibility") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    let vr = scan_json_string(&mut *st, at, end);
+    if !vr.ok || !pool_eq_lit(&st.pool, vr.slice, b"pub") { return fail_fmt(st, 16, line_no, 1); }
+    at = vr.next;
+    match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    if at != end { return fail_fmt(st, 12, line_no, 1); }
+    if !is_lin { return fail_unsup(st, 5, line_no, 1); }
+    let cnt = vec_len(&st.concepts);
+    if cnt > 0 && pool_cmp(&st.pool, vec_get_copy(&st.concepts, cnt - 1).name_s, nr.slice) != 0 {
+        return fail_fmt(st, 13, line_no, 1); // concepts not strictly sorted
+    }
+    let cs = vec_len(&st.pool);
+    if !append_pool_slice(&mut st.pool, st.p_mod) || !append_pool_lit(&mut st.pool, b"::") || !append_pool_slice(&mut st.pool, nr.slice) {
+        return fail_fmt(st, 99, line_no, 1);
+    }
+    let canon_s = Slice { start: cs, end: vec_len(&st.pool) };
+    if !push_concept_export(&mut st.concepts, ConceptExport { name_s: nr.slice, canon_s: canon_s, is_linear: true }) {
+        return fail_fmt(st, 99, line_no, 1);
+    }
+    return true;
+}
+
 fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> bool {
     if st.seen_fn {
         return fail_fmt(st, 11, line_no, 1); // type record after fn record
     }
+    st.seen_type = true;
     let mut at = start;
     match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
@@ -2432,12 +2699,38 @@ fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> 
     if copy_val { at = at + 4; } else { at = at + 5; }
     match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
 
-    // 4. destructor (must be null in Slice 2; object -> unsupported, other -> malformed)
+    // 4. destructor: null | {"deps":[],"writes":[{"kind":"default"}]}
     match expect_key_lit(&mut *st, at, end, b"destructor") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+    let mut has_destructor = false;
     if is_null_raw(&st.raw, at, end) {
         at = at + 4;
     } else if at < end && vec_get_copy(&st.raw, at) == 123 {
-        return fail_unsup(st, 5, line_no, 1);
+        at = at + 1;
+        match expect_key_lit(&mut *st, at, end, b"deps") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        let dep_st = check_empty_array(&st.raw, at, end);
+        if dep_st == 0 { return fail_fmt(st, 12, line_no, 1); }
+        if dep_st == 2 { return fail_unsup(st, 5, line_no, 1); }
+        at = at + 2;
+        match expect_byte(&st.raw, at, end, 44) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        match expect_key_lit(&mut *st, at, end, b"writes") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        match expect_byte(&st.raw, at, end, 91) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        if at < end && vec_get_copy(&st.raw, at) == 93 {
+            return fail_unsup(st, 5, line_no, 1); // empty destructor writes outside Stage 0 Slice 1
+        }
+        match expect_byte(&st.raw, at, end, 123) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        match expect_key_lit(&mut *st, at, end, b"kind") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        let wkr = scan_json_string(&mut *st, at, end);
+        if !wkr.ok { return fail_fmt(st, 12, line_no, 1); }
+        if !pool_eq_lit(&st.pool, wkr.slice, b"default") {
+            if pool_eq_lit(&st.pool, wkr.slice, b"param") { return fail_unsup(st, 5, line_no, 1); }
+            return fail_fmt(st, 12, line_no, 1);
+        }
+        at = wkr.next;
+        match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        if at < end && vec_get_copy(&st.raw, at) == 44 { return fail_fmt(st, 12, line_no, 1); }
+        match expect_byte(&st.raw, at, end, 93) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        match expect_byte(&st.raw, at, end, 125) { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
+        has_destructor = true;
     } else {
         return fail_fmt(st, 12, line_no, 1);
     }
@@ -2673,6 +2966,7 @@ fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> 
         shape_kind: shape_kind,
         allow_drop: allow_drop_val,
         copy_val: copy_val,
+        has_destructor: has_destructor,
         layout_align: la_r.val,
         layout_size: ls_r.val,
         field_start: rf_start,
@@ -2693,6 +2987,15 @@ fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> 
 fn resolve_raw_types(st: &mut State) -> bool {
     if st.types_resolved { return true; }
     let total = vec_len(&st.raw_types);
+    let mut ci_chk = 0usize;
+    while ci_chk < total {
+        let rt0 = vec_get_copy(&st.raw_types, ci_chk);
+        match find_concept_export(&*st, rt0.name_s) {
+            Some(_) => { return fail_sem(st, 11, rt0.line_no, 1); },
+            None => {},
+        };
+        ci_chk = ci_chk + 1;
+    }
     let mut resolved = 0usize;
     while resolved < total {
         let mut progress = false;
@@ -2706,6 +3009,7 @@ fn resolve_raw_types(st: &mut State) -> bool {
                 let mut fprivs = vec_new::<bool>();
                 let mut has_priv = false;
                 let mut all_copy = true;
+                let mut all_drop = true;
                 let mut fi = 0usize;
                 while fi < rt.field_count && ready {
                     let rf = vec_get_copy(&st.raw_tfields, rt.field_start + fi);
@@ -2719,8 +3023,12 @@ fn resolve_raw_types(st: &mut State) -> bool {
                         if !type_placed(&*st, sp.ty, rt.shape_kind == 0) {
                             return fail_unsup(st, 4, rt.line_no, 1);
                         }
+                        if type_has_tilde(&*st, sp.ty, false) {
+                            return fail_sem(st, 15, rt.line_no, 1);
+                        }
                         if rf.is_priv { has_priv = true; }
                         if !type_is_copy(&*st, sp.ty) { all_copy = false; }
+                        if !type_is_droppable(&*st, sp.ty) { all_drop = false; }
                         if !push_slice(&mut fnames, rf.name_s) || !push_usize(&mut ftys, sp.ty) {
                             return fail_fmt(st, 99, rt.line_no, 1);
                         }
@@ -2732,14 +3040,18 @@ fn resolve_raw_types(st: &mut State) -> bool {
                     fi = fi + 1;
                 }
                 if ready {
-                    if !rt.allow_drop { return fail_sem(st, 11, rt.line_no, 1); }
+                    if rt.allow_drop != all_drop { return fail_sem(st, 11, rt.line_no, 1); }
                     let is_class = rt.shape_kind == 2;
                     let is_union = rt.shape_kind == 1;
                     if !is_class {
-                        if has_priv || rt.has_tag || rt.copy_val != all_copy {
+                        if has_priv || rt.has_tag || rt.has_destructor || rt.copy_val != all_copy {
                             return fail_sem(st, 11, rt.line_no, 1);
                         }
                     } else {
+                        if rt.has_destructor {
+                            if rt.field_count == 0 { return fail_unsup(st, 5, rt.line_no, 1); }
+                            if rt.copy_val || !all_drop { return fail_sem(st, 11, rt.line_no, 1); }
+                        }
                         if rt.field_count == 0 {
                             if rt.copy_val { return fail_sem(st, 11, rt.line_no, 1); }
                         } else if rt.copy_val && !all_copy {
@@ -2756,6 +3068,11 @@ fn resolve_raw_types(st: &mut State) -> bool {
                         Some(tid) => { shape_ty = tid; },
                         None => { return fail_fmt(st, 99, rt.line_no, 1); },
                     };
+                    if rt.has_destructor {
+                        let mut sd_m = vec_get_copy(&st.shapes, shape_ty - 7);
+                        sd_m.has_destructor = true;
+                        vec_set_copy(&mut st.shapes, shape_ty - 7, sd_m);
+                    }
                     let sd = vec_get_copy(&st.shapes, shape_ty - 7);
                     if sd.align != rt.layout_align || sd.size != rt.layout_size {
                         return fail_sem(st, 12, rt.line_no, 1);
@@ -3406,6 +3723,9 @@ fn parse_record_line(st: &mut State, start: usize, end: usize, line_no: usize) -
     if !chk.has_kind { return fail_fmt(st, 11, line_no, 1); }
     if pool_eq_lit(&st.pool, chk.kind_s, b"header") {
         return fail_fmt(st, 11, line_no, 1); // duplicate header
+    }
+    if st.p_format == 2 && pool_eq_lit(&st.pool, chk.kind_s, b"concept") {
+        return parse_concept_line(st, start, end, line_no);
     }
     if st.p_format == 2 && pool_eq_lit(&st.pool, chk.kind_s, b"type") {
         return parse_type_line(st, start, end, line_no);
@@ -6703,7 +7023,7 @@ fn check_fn_body(
                 let mut target_ty = vec_get_copy(&st.shapes, lv.ty - 7).inner_ty;
                 let wps = vec_len(&st.body_steps);
                 let mut wpl = 0usize;
-                if lv.orig_kind == 2 {
+                if lv.orig_kind == 2 || lv.orig_kind == 3 {
                     let mut pk = 0usize;
                     while pk < lv.orig_path_len {
                         let sv = vec_get_copy(&st.body_steps, lv.orig_path_start + pk);
@@ -7936,18 +8256,22 @@ fn state_needs_v2(st: &State) -> bool {
 }
 
 fn state_needs_resource_v1(st: &State) -> bool {
+    if vec_len(&st.concepts) > 0 { return true; }
     let mut ti = 0usize;
     while ti < vec_len(&st.type_exports) {
-        if type_holds_ref(st, vec_get_copy(&st.type_exports, ti).shape_ty) { return true; }
+        let sty = vec_get_copy(&st.type_exports, ti).shape_ty;
+        let sd = vec_get_copy(&st.shapes, sty - 7);
+        if type_holds_ref(st, sty) || sd.has_destructor || !sd.allow_drop { return true; }
         ti = ti + 1;
     }
     let mut fi = 0usize;
     while fi < vec_len(&st.exports) {
         let f = vec_get_copy(&st.exports, fi);
-        if f.borrow_count > 0 || f.writes_mode != 0 || type_holds_ref(st, f.ret_ty) { return true; }
+        if f.borrow_count > 0 || f.writes_mode != 0 || type_holds_ref(st, f.ret_ty) || !type_is_droppable(st, f.ret_ty) { return true; }
         let mut pi = 0usize;
         while pi < f.param_count {
-            if type_holds_ref(st, vec_get_copy(&st.param_tys, f.param_start + pi)) { return true; }
+            let pty = vec_get_copy(&st.param_tys, f.param_start + pi);
+            if type_holds_ref(st, pty) || !type_is_droppable(st, pty) { return true; }
             pi = pi + 1;
         }
         fi = fi + 1;
@@ -8050,20 +8374,34 @@ fn emit_canonical_cappui(st: &State, out: &mut Vec<u8>) -> bool {
     if !put_target_json(out, &st.pool, st.p_target) || !put_lit(out, b"}\n") { return false; }
 
     if v2 {
+        let mut ci = 0usize;
+        while ci < vec_len(&st.concepts) {
+            let ce = vec_get_copy(&st.concepts, ci);
+            if !put_lit(out, b"{\"kind\":\"concept\",\"linear\":true,\"name\":")
+                || !put_json_slice(out, &st.pool, ce.name_s)
+                || !put_lit(out, b",\"visibility\":\"pub\"}\n") {
+                return false;
+            }
+            ci = ci + 1;
+        }
         let mut ti = 0usize;
         while ti < vec_len(&st.type_exports) {
             let te = vec_get_copy(&st.type_exports, ti);
             let sd = vec_get_copy(&st.shapes, te.shape_ty - 7);
-            if !put_lit(out, b"{\"allow_drop\":true,\"capabilities\":[],\"copy\":") {
-                return false;
+            if sd.allow_drop {
+                if !put_lit(out, b"{\"allow_drop\":true,\"capabilities\":[],\"copy\":") { return false; }
+            } else {
+                if !put_lit(out, b"{\"allow_drop\":false,\"capabilities\":[],\"copy\":") { return false; }
             }
             if sd.is_copy {
                 if !put_lit(out, b"true") { return false; }
             } else {
                 if !put_lit(out, b"false") { return false; }
             }
-            if !put_lit(out, b",\"destructor\":null,\"fields\":[") {
-                return false;
+            if sd.has_destructor {
+                if !put_lit(out, b",\"destructor\":{\"deps\":[],\"writes\":[{\"kind\":\"default\"}]},\"fields\":[") { return false; }
+            } else {
+                if !put_lit(out, b",\"destructor\":null,\"fields\":[") { return false; }
             }
             let mut fi = 0usize;
             while fi < sd.field_count {
@@ -8326,12 +8664,14 @@ fn validate_dep_interfaces(st: &mut State) -> bool {
             st.iface_raw = dep.iface_raw;
             st.p_format = 1;
             st.p_has_resource = false;
+            st.seen_type = false;
             st.seen_fn = false;
             st.p_pkg = empty_slice();
             st.p_mod = empty_slice();
             st.p_spec = empty_slice();
             st.p_target = empty_target();
             st.p_deps = vec_new();
+            st.concepts = vec_new();
             st.raw_types = vec_new();
             st.raw_tfields = vec_new();
             st.types_resolved = false;
@@ -8368,6 +8708,18 @@ fn validate_dep_interfaces(st: &mut State) -> bool {
                 }
                 ti = ti + 1;
             }
+            let mut ci_h = 0usize;
+            while ci_h < vec_len(&st.concepts) {
+                let ce = vec_get_copy(&st.concepts, ci_h);
+                if !push_dep_concept(&mut st.dep_concepts, DepConceptEntry {
+                    mod_s: dep.mod_s,
+                    name_s: ce.name_s,
+                    canon_s: ce.canon_s,
+                }) {
+                    return fail_fmt(st, 99, 1, 1);
+                }
+                ci_h = ci_h + 1;
+            }
             let mut efi = 0usize;
             while efi < vec_len(&st.exports) {
                 let exf = vec_get_copy(&st.exports, efi);
@@ -8388,12 +8740,14 @@ fn validate_dep_interfaces(st: &mut State) -> bool {
     st.in_dep_parse = false;
     st.p_format = 1;
     st.p_has_resource = false;
+    st.seen_type = false;
     st.seen_fn = false;
     st.p_pkg = empty_slice();
     st.p_mod = empty_slice();
     st.p_spec = empty_slice();
     st.p_target = empty_target();
     st.p_deps = vec_new();
+    st.concepts = vec_new();
     st.raw_types = vec_new();
     st.raw_tfields = vec_new();
     st.types_resolved = false;
@@ -8438,19 +8792,23 @@ pub fn run_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
         exp_aliases: vec_new(),
         dep_types: vec_new(),
         dep_fns: vec_new(),
+        dep_concepts: vec_new(),
         in_dep_parse: false,
         src_raw: empty_slice(),
         iface_raw: empty_slice(),
         check_raw: empty_slice(),
         p_format: 1,
         p_has_resource: false,
+        seen_type: false,
         seen_fn: false,
         p_pkg: empty_slice(),
         p_mod: empty_slice(),
         p_spec: empty_slice(),
         p_target: empty_target(),
         p_deps: vec_new(),
+        concepts: vec_new(),
         shapes: vec_new(),
+        shape_caps: vec_new(),
         shape_fields: vec_new(),
         tag_members: vec_new(),
         raw_types: vec_new(),
