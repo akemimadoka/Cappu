@@ -278,6 +278,9 @@ class State {
     body_steps: Vec<usize>,
     body_leaves: Vec<BodyLeaf>,
     used_ref_in_body: bool,
+    cur_writes_mode: u8,
+    cur_write_start: usize,
+    cur_write_count: usize,
     imp_mods: Vec<ImpModEntry>,
     imp_items: Vec<ImpItemEntry>,
     // Error tracking
@@ -3647,6 +3650,7 @@ type LocalSlot = {
     ty: usize,
     is_mut: bool,
     moved: bool,
+    invalidated: bool,
     orig_kind: u8,
     orig_param: usize,
     orig_path_start: usize,
@@ -3713,6 +3717,7 @@ fn mk_local(name_s: Slice, ty: usize, is_mut: bool) -> LocalSlot {
         ty: ty,
         is_mut: is_mut,
         moved: false,
+        invalidated: false,
         orig_kind: 0,
         orig_param: 0,
         orig_path_start: 0,
@@ -4637,6 +4642,183 @@ fn record_lit_field_leaves(st: &mut State, owner_lit: usize, fidx: usize, uav: C
     });
 }
 
+type CallArgRef = {
+    is_mut: bool,
+    orig_kind: u8,
+    orig_param: usize,
+    path_start: usize,
+    path_len: usize,
+};
+
+fn push_call_arg_ref(v: &mut Vec<CallArgRef>, item: CallArgRef) -> bool {
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
+}
+
+fn cur_fn_writes_covers(st: &State, param_idx: usize, path_steps: &Vec<usize>, p_start: usize, p_len: usize) -> bool {
+    if st.cur_writes_mode == 1 { return true; }
+    if st.cur_writes_mode == 0 { return false; }
+    let mut wi = 0usize;
+    while wi < st.cur_write_count {
+        let we = vec_get_copy(&st.writes, st.cur_write_start + wi);
+        if we.param == param_idx && we.path_len <= p_len {
+            let mut ok = true;
+            let mut k = 0usize;
+            while k < we.path_len && ok {
+                if vec_get_copy(&st.write_steps, we.path_start + k) != vec_get_copy(path_steps, p_start + k) {
+                    ok = false;
+                }
+                k = k + 1;
+            }
+            if ok { return true; }
+        }
+        wi = wi + 1;
+    }
+    return false;
+}
+
+fn paths_overlap(steps: &Vec<usize>, a_start: usize, a_len: usize, b_start: usize, b_len: usize) -> bool {
+    return prefix_usize_slice(steps, a_start, a_len, b_start, b_len)
+        || prefix_usize_slice(steps, b_start, b_len, a_start, a_len);
+}
+
+fn invalidate_overlapping_locals(
+    st: &State,
+    locals: &mut Vec<LocalSlot>,
+    is_write_or_mut: bool,
+    root_kind: u8,
+    root_id: usize,
+    p_start: usize,
+    p_len: usize,
+    skip_local: usize,
+    has_skip: bool,
+) {
+    if root_kind != 2 && root_kind != 3 { return; }
+    let mut li = 0usize;
+    while li < vec_len(locals) {
+        if !(has_skip && li == skip_local) {
+            let mut sl = vec_get_copy(locals, li);
+            if !sl.invalidated && type_holds_ref(st, sl.ty) {
+                let srk = type_ref_kind(st, sl.ty);
+                if srk != 0 {
+                    if sl.orig_kind == root_kind && sl.orig_param == root_id
+                        && (is_write_or_mut || srk == 3)
+                        && paths_overlap(&st.body_steps, sl.orig_path_start, sl.orig_path_len, p_start, p_len) {
+                        sl.invalidated = true;
+                        vec_set_copy(locals, li, sl);
+                    }
+                } else if sl.orig_kind == 4 {
+                    let mut hit = false;
+                    let mut k = 0usize;
+                    while k < sl.leaf_count && !hit {
+                        let lf = vec_get_copy(&st.body_leaves, sl.leaf_start + k);
+                        if lf.orig_kind == root_kind && lf.orig_param == root_id
+                            && (is_write_or_mut || type_ref_kind(st, lf.leaf_ty) == 3)
+                            && paths_overlap(&st.body_steps, lf.src_start, lf.src_len, p_start, p_len) {
+                            hit = true;
+                        }
+                        k = k + 1;
+                    }
+                    if hit {
+                        sl.invalidated = true;
+                        vec_set_copy(locals, li, sl);
+                    }
+                }
+            }
+        }
+        li = li + 1;
+    }
+}
+
+fn check_call_arg_effects(
+    st: &mut State,
+    locals: &mut Vec<LocalSlot>,
+    cf: ModFn,
+    arg_idx: usize,
+    exp_p: usize,
+    uv: ChkVal,
+    call_refs: &mut Vec<CallArgRef>,
+    call_ref_start: usize,
+    line: usize,
+    col: usize,
+) -> bool {
+    let rk = type_ref_kind(&*st, exp_p);
+    if rk == 3 {
+        // Exclusive &mut argument: propagate callee writes into caller's write domain
+        if cf.writes_mode == 1 {
+            if uv.orig_kind == 2 {
+                if !cur_fn_writes_covers(&*st, uv.orig_param, &st.body_steps, uv.orig_path_start, uv.orig_path_len) {
+                    return fail_sem(st, 31, line, col);
+                }
+            } else if uv.orig_kind != 3 {
+                return fail_unsup(st, 7, line, col);
+            }
+        } else if cf.writes_mode == 2 {
+            let mut wi = 0usize;
+            while wi < cf.write_count {
+                let we = vec_get_copy(&st.writes, cf.write_start + wi);
+                if we.param == arg_idx {
+                    if uv.orig_kind == 2 {
+                        let fs = vec_len(&st.body_steps);
+                        let mut k = 0usize;
+                        while k < uv.orig_path_len {
+                            let sv = vec_get_copy(&st.body_steps, uv.orig_path_start + k);
+                            if !push_usize(&mut st.body_steps, sv) { return fail_fmt(st, 99, 0, 0); }
+                            k = k + 1;
+                        }
+                        k = 0;
+                        while k < we.path_len {
+                            let wv = vec_get_copy(&st.write_steps, we.path_start + k);
+                            if !push_usize(&mut st.body_steps, wv) { return fail_fmt(st, 99, 0, 0); }
+                            k = k + 1;
+                        }
+                        if !cur_fn_writes_covers(&*st, uv.orig_param, &st.body_steps, fs, uv.orig_path_len + we.path_len) {
+                            return fail_sem(st, 31, line, col);
+                        }
+                    } else if uv.orig_kind != 3 {
+                        return fail_unsup(st, 7, line, col);
+                    }
+                }
+                wi = wi + 1;
+            }
+        }
+        invalidate_overlapping_locals(&*st, locals, true, uv.orig_kind, uv.orig_param, uv.orig_path_start, uv.orig_path_len, uv.src_local, uv.has_src_local);
+    } else if rk == 2 {
+        invalidate_overlapping_locals(&*st, locals, false, uv.orig_kind, uv.orig_param, uv.orig_path_start, uv.orig_path_len, uv.src_local, uv.has_src_local);
+    } else if type_holds_ref(&*st, exp_p) {
+        if uv.orig_kind != 4 { return fail_unsup(st, 7, line, col); }
+        let mut li = 0usize;
+        while li < uv.leaf_count {
+            let lf = vec_get_copy(&st.body_leaves, uv.leaf_start + li);
+            let lmut = type_ref_kind(&*st, lf.leaf_ty) == 3;
+            invalidate_overlapping_locals(&*st, locals, lmut, lf.orig_kind, lf.orig_param, lf.src_start, lf.src_len, uv.src_local, uv.has_src_local);
+            li = li + 1;
+        }
+    }
+    if rk == 2 || rk == 3 {
+        let is_m = rk == 3;
+        let mut ci = call_ref_start;
+        while ci < vec_len(call_refs) {
+            let prev = vec_get_copy(call_refs, ci);
+            if (is_m || prev.is_mut) && (uv.orig_kind == 2 || uv.orig_kind == 3)
+                && prev.orig_kind == uv.orig_kind && prev.orig_param == uv.orig_param
+                && paths_overlap(&st.body_steps, prev.path_start, prev.path_len, uv.orig_path_start, uv.orig_path_len) {
+                return fail_sem(st, 26, line, col);
+            }
+            ci = ci + 1;
+        }
+        if !push_call_arg_ref(call_refs, CallArgRef {
+            is_mut: is_m,
+            orig_kind: uv.orig_kind,
+            orig_param: uv.orig_param,
+            path_start: uv.orig_path_start,
+            path_len: uv.orig_path_len,
+        }) {
+            return fail_fmt(st, 99, 0, 0);
+        }
+    }
+    return true;
+}
+
 fn finalize_lit_leaves(st: &mut State, owner_lit: usize, rv: ChkVal) -> Option<ChkVal> {
     if !type_holds_ref(&*st, rv.ty) { return Some(rv); }
     let start_out = vec_len(&st.body_leaves);
@@ -4650,10 +4832,30 @@ fn finalize_lit_leaves(st: &mut State, owner_lit: usize, rv: ChkVal) -> Option<C
         }
         i = i + 1;
     }
+    let cnt = vec_len(&st.body_leaves) - start_out;
+    // Reject overlapping exclusive leaves inside the same record literal (E3006 -> E1012)
+    i = 0;
+    while i < cnt {
+        let a = vec_get_copy(&st.body_leaves, start_out + i);
+        let a_mut = type_ref_kind(&*st, a.leaf_ty) == 3;
+        let mut j = i + 1;
+        while j < cnt {
+            let b = vec_get_copy(&st.body_leaves, start_out + j);
+            let b_mut = type_ref_kind(&*st, b.leaf_ty) == 3;
+            if (a_mut || b_mut) && (a.orig_kind == 2 || a.orig_kind == 3)
+                && a.orig_kind == b.orig_kind && a.orig_param == b.orig_param
+                && paths_overlap(&st.body_steps, a.src_start, a.src_len, b.src_start, b.src_len) {
+                let _ = fail_sem(st, 26, 0, 0);
+                return None;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
     let mut out = rv;
     out.orig_kind = 4;
     out.leaf_start = start_out;
-    out.leaf_count = vec_len(&st.body_leaves) - start_out;
+    out.leaf_count = cnt;
     return Some(out);
 }
 
@@ -4676,6 +4878,8 @@ fn check_expr_until(
     let mut vals = vec_new::<ChkVal>();
     let mut lit_seen = vec_new::<Slice>();
     let mut lit_tags = vec_new::<LitTagState>();
+    let mut call_refs = vec_new::<CallArgRef>();
+    let mut call_ref_starts = vec_new::<usize>();
     let mut next_lit_id = 1usize;
     let mut i = start;
     let mut expect_atom = true;
@@ -4809,6 +5013,7 @@ fn check_expr_until(
                         expect_atom = false;
                         i = i + 3;
                     } else {
+                        if !push_usize(&mut call_ref_starts, vec_len(&call_refs)) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         if !push_chk_op(&mut ops, ChkOp { kind: 4, op: 0, prec: 0, fn_idx: callee_idx, arg_count: 0, exp_ty: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         paren_depth = paren_depth + 1;
                         expect_atom = true;
@@ -4889,7 +5094,7 @@ fn check_expr_until(
                     match resolve_local_slot(&st.pool, locals, name_s) {
                         Some(li) => {
                             let lv = vec_get_copy(locals, li);
-                            if lv.moved { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
+                            if lv.moved || lv.invalidated { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
                             let mut rv = mk_val(lv.ty);
                             rv.has_src_local = true;
                             rv.src_local = li;
@@ -4934,15 +5139,16 @@ fn check_expr_until(
                 let mut bname_s = empty_slice();
                 match copy_tok_to_pool(&mut *st, src, base_tok) { Some(sl) => { bname_s = sl; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; } };
                 let mut lv = mk_local(empty_slice(), 0, false);
+                let mut base_lidx = 0usize;
                 match resolve_local_slot(&st.pool, locals, bname_s) {
-                    Some(li) => { lv = vec_get_copy(locals, li); },
+                    Some(li) => { base_lidx = li; lv = vec_get_copy(locals, li); },
                     None => { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; },
                 };
-                if lv.moved { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
+                if lv.moved || lv.invalidated { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
                 let lv_rk = type_ref_kind(&*st, lv.ty);
                 let mut cur_ty = lv.ty;
                 let mut out_orig_kind = 3u8; // local stack borrow by default
-                let mut out_orig_param = 0usize;
+                let mut out_orig_param = base_lidx;
                 let path_start = vec_len(&st.body_steps);
                 let mut path_len = 0usize;
                 if lv_rk == 2 || lv_rk == 3 {
@@ -4990,6 +5196,7 @@ fn check_expr_until(
                     Some(tid) => { ref_ty = tid; },
                     None => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; },
                 };
+                invalidate_overlapping_locals(&*st, locals, want_mut, out_orig_kind, out_orig_param, path_start, path_len, base_lidx, !want_mut);
                 let mut rv = mk_val(ref_ty);
                 rv.orig_kind = out_orig_kind;
                 rv.orig_param = out_orig_param;
@@ -5058,10 +5265,15 @@ fn check_expr_until(
                     let mut av = mk_val(0);
                     match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
                     let exp_p = vec_get_copy(mod_params, cf.param_start + ce.arg_count).ty;
+                    let mut uav = av;
                     match unify_chk_val(&*st, av, exp_p) {
-                        Some(uv) => { consume_chk_val(&*st, locals, uv); },
+                        Some(uv) => { uav = uv; consume_chk_val(&*st, locals, uv); },
                         None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
                     };
+                    let crs = vec_get_copy(&call_ref_starts, vec_len(&call_ref_starts) - 1);
+                    if !check_call_arg_effects(&mut *st, locals, cf, ce.arg_count, exp_p, uav, &mut call_refs, crs, pos.line, pos.column) {
+                        return fail_e;
+                    }
                     ce.arg_count = ce.arg_count + 1;
                     vec_set_copy(&mut ops, cidx, ce);
                     expect_atom = true;
@@ -5106,7 +5318,7 @@ fn check_expr_until(
                         }
                         match finalize_lit_leaves(&mut *st, ls.lit_id, rv) {
                             Some(frv) => { rv = frv; },
-                            None => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; },
+                            None => { if !st.failed { let _ = fail_fmt(st, 99, 0, 0); } return fail_e; },
                         };
                         if !push_chk_val(&mut vals, rv) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         expect_atom = false;
@@ -5187,7 +5399,7 @@ fn check_expr_until(
                 }
                 match finalize_lit_leaves(&mut *st, ls.lit_id, rv) {
                     Some(frv) => { rv = frv; },
-                    None => { let _ = fail_fmt(st, 99, 0, 0); return fail_e; },
+                    None => { if !st.failed { let _ = fail_fmt(st, 99, 0, 0); } return fail_e; },
                 };
                 if !push_chk_val(&mut vals, rv) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 expect_atom = false;
@@ -5211,10 +5423,17 @@ fn check_expr_until(
                     let mut av = mk_val(0);
                     match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
                     let exp_p = vec_get_copy(mod_params, cf.param_start + open_op.arg_count).ty;
+                    let mut uav = av;
                     match unify_chk_val(&*st, av, exp_p) {
-                        Some(uv) => { consume_chk_val(&*st, locals, uv); },
+                        Some(uv) => { uav = uv; consume_chk_val(&*st, locals, uv); },
                         None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
                     };
+                    let mut crs = 0usize;
+                    match vec_pop(&mut call_ref_starts) { Some(x) => { crs = x; }, None => {} };
+                    if !check_call_arg_effects(&mut *st, locals, cf, open_op.arg_count, exp_p, uav, &mut call_refs, crs, pos.line, pos.column) {
+                        return fail_e;
+                    }
+                    while vec_len(&call_refs) > crs { let _ = vec_pop(&mut call_refs); }
                     if !push_chk_val(&mut vals, mk_val(cf.ret_ty)) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 }
                 expect_atom = false;
@@ -5791,6 +6010,9 @@ fn check_fn_body(
     st.body_steps = vec_new();
     st.body_leaves = vec_new();
     let mut f = vec_get_copy(mod_fns, fn_idx);
+    st.cur_writes_mode = f.writes_mode;
+    st.cur_write_start = f.write_start;
+    st.cur_write_count = f.write_count;
     let mut fn_borrows = vec_new::<BorrowEntry>();
     let mut locals = vec_new::<LocalSlot>();
     let mut pi = 0usize;
@@ -6219,11 +6441,12 @@ fn check_fn_body(
                 let mut vname = empty_slice();
                 match copy_tok_to_pool(&mut *st, src, deref_base) { Some(sl) => { vname = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
                 let mut lv = mk_local(empty_slice(), 0, false);
+                let mut dlidx = 0usize;
                 match resolve_local_slot(&st.pool, &locals, vname) {
-                    Some(li) => { lv = vec_get_copy(&locals, li); },
+                    Some(li) => { dlidx = li; lv = vec_get_copy(&locals, li); },
                     None => { return fail_sem(st, 26, pos.line, pos.column); },
                 };
-                if lv.moved || type_ref_kind(&*st, lv.ty) != 3 { return fail_sem(st, 31, pos.line, pos.column); }
+                if lv.moved || lv.invalidated || type_ref_kind(&*st, lv.ty) != 3 { return fail_sem(st, 31, pos.line, pos.column); }
                 let mut target_ty = vec_get_copy(&st.shapes, lv.ty - 7).inner_ty;
                 let wps = vec_len(&st.body_steps);
                 let mut wpl = 0usize;
@@ -6260,6 +6483,7 @@ fn check_fn_body(
                 let er = check_expr_until(&mut *st, src, tokens, deref_eq + 1, limit, 59, 0, mod_types, &*mod_fns, mod_params, &mut locals, target_ty);
                 if !er.ok { return false; }
                 if !types_equal(&*st, er.val.ty, target_ty) { return fail_sem(st, 31, pos.line, pos.column); }
+                invalidate_overlapping_locals(&*st, &mut locals, true, lv.orig_kind, lv.orig_param, wps, wpl, dlidx, true);
                 i = er.next + 1;
             } else {
             // Check for assignment: local (.field)* = expr;
@@ -6288,17 +6512,17 @@ fn check_fn_body(
                 let through_mut_ref = assign_eq > i + 1 && lv_rk == 3;
                 if !through_mut_ref && !lv.is_mut { return fail_sem(st, 31, pos.line, pos.column); }
                 if assign_eq > i + 1 && lv_rk == 2 { return fail_sem(st, 31, pos.line, pos.column); }
-                if assign_eq > i + 1 && lv.moved { return fail_sem(st, 26, pos.line, pos.column); }
+                if assign_eq > i + 1 && (lv.moved || lv.invalidated) { return fail_sem(st, 26, pos.line, pos.column); }
                 let mut target_ty = lv.ty;
                 let wps = vec_len(&st.body_steps);
                 let mut wpl = 0usize;
                 if through_mut_ref {
                     target_ty = vec_get_copy(&st.shapes, lv.ty - 7).inner_ty;
-                    if lv.orig_kind == 2 {
+                    if lv.orig_kind == 2 || lv.orig_kind == 3 {
                         let mut pk = 0usize;
                         while pk < lv.orig_path_len {
                             let sv = vec_get_copy(&st.body_steps, lv.orig_path_start + pk);
-                        if !push_usize(&mut st.body_steps, sv) { return fail_fmt(st, 99, 0, 0); }
+                            if !push_usize(&mut st.body_steps, sv) { return fail_fmt(st, 99, 0, 0); }
                             pk = pk + 1;
                         }
                         wpl = lv.orig_path_len;
@@ -6319,10 +6543,8 @@ fn check_fn_body(
                     match find_shape_field(&*st, target_ty, fn_s) {
                         Some(fidx) => {
                             target_ty = vec_get_copy(&st.shape_fields, sd.field_start + fidx).ty;
-                            if through_mut_ref {
-                                if !push_usize(&mut st.body_steps, fidx) { return fail_fmt(st, 99, 0, 0); }
-                                wpl = wpl + 1;
-                            }
+                            if !push_usize(&mut st.body_steps, fidx) { return fail_fmt(st, 99, 0, 0); }
+                            wpl = wpl + 1;
                         },
                         None => { return fail_sem(st, 31, pos.line, pos.column); },
                     };
@@ -6334,9 +6556,15 @@ fn check_fn_body(
                 let er = check_expr_until(&mut *st, src, tokens, assign_eq + 1, limit, 59, 0, mod_types, &*mod_fns, mod_params, &mut locals, target_ty);
                 if !er.ok { return false; }
                 if !types_equal(&*st, er.val.ty, target_ty) { return fail_sem(st, 31, pos.line, pos.column); }
+                if through_mut_ref {
+                    invalidate_overlapping_locals(&*st, &mut locals, true, lv.orig_kind, lv.orig_param, wps, wpl, lidx, true);
+                } else {
+                    invalidate_overlapping_locals(&*st, &mut locals, true, 3, lidx, wps, wpl, lidx, true);
+                }
                 if assign_eq == i + 1 {
                     let mut sl = vec_get_copy(&locals, lidx);
                     sl.moved = false;
+                    sl.invalidated = false;
                     sl.orig_kind = er.val.orig_kind;
                     sl.orig_param = er.val.orig_param;
                     sl.orig_path_start = er.val.orig_path_start;
@@ -7951,6 +8179,9 @@ pub fn run_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
         body_steps: vec_new(),
         body_leaves: vec_new(),
         used_ref_in_body: false,
+        cur_writes_mode: 0,
+        cur_write_start: 0,
+        cur_write_count: 0,
         imp_mods: vec_new(),
         imp_items: vec_new(),
         failed: false,
