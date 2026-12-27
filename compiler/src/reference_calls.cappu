@@ -33,7 +33,9 @@ fn error(p: &paths::Paths, code: u8, at: usize) -> result::Result<Accesses, path
 }
 // An earlier argument can conflict with a live local loan before a
 // later argument conflicts with the earlier one, e.g. f(parent, *child).
-fn argument_error(p: &paths::Paths, held: local_loans::Fault, code: u8, at: usize) -> result::Result<Accesses, paths::Diagnostic> {
+// So can a use after move: the second leaf of f(h.a, h.a) is already moved.
+fn argument_error(p: &paths::Paths, held: local_loans::Fault, moved: Fault, code: u8, at: usize) -> result::Result<Accesses, paths::Diagnostic> {
+    if code == 11 && moved.code == 13 && moved.at <= at && (held.code != 11 || moved.at <= held.at) { return error(p, 13, moved.at); }
     if code == 11 && held.code == 11 && held.at < at { return error(p, 11, held.at); }
     return error(p, code, at);
 }
@@ -429,7 +431,11 @@ fn moves(p: &paths::Paths, truths: &Vec<u8>, skipped: &Vec<bool>, fault: &mut Fa
                                             l = l + 1;
                                         }
                                     }
-                                    if s.kind == 4 && !weakening(p, t.a) {
+                                    // A leaf moves into an annotated let too: unlike a name,
+                                    // Stage 0 has no reborrow of a projected descriptor.
+                                    let mut leaf = false;
+                                    match leaf_key(p, e) { Some(_) => { leaf = true; }, None => {}, };
+                                    if s.kind == 4 && (leaf || !weakening(p, t.a)) {
                                         match moved_key(p, e) {
                                             Some(key) => { match mark(&mut keys, moved, key, fault, s.byte_offset) { Some(m) => { moved = m; }, None => { return false; }, }; },
                                             None => {},
@@ -604,6 +610,7 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
         i = i + 1;
     }
     let held = local_loans::check_loans(p, &truths, &live, &skipped, &sites);
+    let mut fault = Fault { code: 0, at: 0 }; let ordered = moves(p, &truths, &skipped, &mut fault);
     i = 0;
     while i < paths::value_count(p) {
         if vec_get_copy(&live, i) && !vec_get_copy(&skipped, i) {
@@ -629,12 +636,12 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
             match v.place {
                 Some(id) => {
                     let code = conflict(p, &active, Active { place: id, exclusive: moving });
-                    if code != 0 { return argument_error(p, held, code, local_loans::leftmost(p, i)); }
+                    if code != 0 { return argument_error(p, held, fault, code, local_loans::leftmost(p, i)); }
                 }, None => {
                     if moving {
                         let mut root = n.index;
                         if n.kind == 2 { root = paths::parameter_start(p, n.scope) + n.index; }
-                        if moved_under_loan(p, &active, n.kind == 7, root) { return argument_error(p, held, 11, n.start); }
+                        if moved_under_loan(p, &active, n.kind == 7, root) { return argument_error(p, held, fault, 11, n.start); }
                     }
                 },
             };
@@ -650,7 +657,7 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
                 Some(id) => {
                     let loan = Active { place: id, exclusive: paths::argument_exclusive(p, s.call - 1, s.argument) };
                     let code = conflict(p, &active, loan);
-                    if code != 0 { return argument_error(p, held, code, local_loans::leftmost(p, i)); }
+                    if code != 0 { return argument_error(p, held, fault, code, local_loans::leftmost(p, i)); }
                     // Keep the source loan of a direct return across later
                     // arguments. The argument witness must still describe
                     // the actual projected view passed to the callee.
@@ -674,9 +681,8 @@ pub fn accesses(p: &paths::Paths) -> result::Result<Accesses, paths::Diagnostic>
         i = i + 1;
     }
     if vec_len(&frames) != 0 || vec_len(&active) != 0 { return error(p, 9, 0); }
-    let mut fault = Fault { code: 0, at: 0 };
+    if !ordered && fault.code != 13 { return error(p, fault.code, fault.at); }
     // A use after move (13) and a local loan conflict (11) report the earlier.
-    if !moves(p, &truths, &skipped, &mut fault) && fault.code != 13 { return error(p, fault.code, fault.at); }
     // A return is checked after its value is evaluated, so a move fault wins over 15.
     if held.code != 0 && (fault.code == 0 || (held.code != 11 && held.code != 15) || (held.code == 11 && held.at < fault.at)) { return error(p, held.code, held.at); }
     if fault.code != 0 { return error(p, fault.code, fault.at); }
