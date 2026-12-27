@@ -371,6 +371,7 @@ class State {
     body_leaves: Vec<BodyLeaf>,
     active_locks: Vec<CallArgRef>,
     used_ref_in_body: bool,
+    in_unsafe_depth: usize,
     cur_writes_mode: u8,
     cur_write_start: usize,
     cur_write_count: usize,
@@ -4971,6 +4972,7 @@ type ModTypeDecl = {
 
 type ModFn = {
     is_pub: bool,
+    is_extern: bool,
     name_s: Slice,
     param_start: usize,
     param_count: usize,
@@ -4990,6 +4992,11 @@ type ModFn = {
     eb_count: usize,
     borrow_start: usize,
     borrow_count: usize,
+    has_ensures_own: bool,
+    eo_start: usize,
+    eo_count: usize,
+    own_start: usize,
+    own_count: usize,
     body_start: usize,
     body_end: usize,
     line: usize,
@@ -6515,6 +6522,16 @@ fn check_expr_until(
                         Some(_) => { let _ = fail_sem(st, 24, pos.line, pos.column); return fail_e; },
                         None => {},
                     };
+                    // Built-in `replace(&mut place, value)` when not shadowed by a local or module fn
+                    if pool_eq_lit(&st.pool, name_s, b"replace")
+                        && match resolve_mod_fn(&st.pool, mod_fns, name_s) { Some(_) => false, None => true } {
+                        if !push_usize(&mut call_ref_starts, vec_len(&call_refs)) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                        if !push_usize(&mut call_lock_starts, vec_len(&st.active_locks)) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                        if !push_chk_op(&mut ops, ChkOp { kind: 6, op: 0, prec: 0, fn_idx: 0, arg_count: 0, exp_ty: 0 }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                        paren_depth = paren_depth + 1;
+                        expect_atom = true;
+                        i = i + 2;
+                    } else {
                     // Local function call: name(args...)
                     let mut callee_idx = 0usize;
                     match resolve_mod_fn(&st.pool, mod_fns, name_s) {
@@ -6533,6 +6550,10 @@ fn check_expr_until(
                         },
                     };
                     let cf = vec_get_copy(mod_fns, callee_idx);
+                    if cf.is_extern && st.in_unsafe_depth == 0 {
+                        let _ = fail_sem(st, 24, pos.line, pos.column);
+                        return fail_e;
+                    }
                     if i + 2 < limit && tok_is_byte(src, lex::get(tokens, i + 2), 41) {
                         if cf.param_count != 0 { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
                         let ret_rk0 = type_ref_kind(&*st, cf.ret_ty);
@@ -6550,6 +6571,7 @@ fn check_expr_until(
                         paren_depth = paren_depth + 1;
                         expect_atom = true;
                         i = i + 2;
+                    }
                     }
                 } else if i + 1 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 123)
                     && (paren_depth > 0 || stop_byte != 123 || match resolve_mod_type_decl(&st.pool, mod_types, name_s) { Some(_) => true, None => false }) {
@@ -6850,14 +6872,46 @@ fn check_expr_until(
                 let mut found_sep = false;
                 while vec_len(&ops) > 0 && !found_sep {
                     let top = vec_get_copy(&ops, vec_len(&ops) - 1);
-                    if top.kind == 4 || top.kind == 5 { found_sep = true; }
+                    if top.kind == 4 || top.kind == 5 || top.kind == 6 { found_sep = true; }
                     else if top.kind == 3 { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
                     else { if !reduce_chk_op(&mut *st, &*locals, &mut ops, &mut vals, pos.line, pos.column) { return fail_e; } }
                 }
                 if !found_sep { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
                 let cidx = vec_len(&ops) - 1;
                 let mut ce = vec_get_copy(&ops, cidx);
-                if ce.kind == 4 {
+                if ce.kind == 6 {
+                    if ce.arg_count != 0 { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
+                    let mut av = mk_val(0);
+                    match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
+                    if type_ref_kind(&*st, av.ty) != 3 { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; }
+                    let inner_ty = vec_get_copy(&st.shapes, av.ty - 7).inner_ty;
+                    if av.orig_kind == 2
+                        && !cur_fn_writes_covers(&*st, av.orig_param, &st.body_steps, av.orig_path_start, av.orig_path_len) {
+                        let _ = fail_sem(st, 31, pos.line, pos.column);
+                        return fail_e;
+                    }
+                    if av.orig_kind == 2 || av.orig_kind == 3 {
+                        let mut own_l = 0usize;
+                        let mut has_own = false;
+                        if av.has_parent_local { has_own = true; own_l = av.parent_local; }
+                        else if av.has_src_local { has_own = true; own_l = av.src_local; }
+                        if !push_call_arg_ref(&mut st.active_locks, CallArgRef {
+                            is_mut: true,
+                            orig_kind: av.orig_kind,
+                            orig_param: av.orig_param,
+                            path_start: av.orig_path_start,
+                            path_len: av.orig_path_len,
+                            has_owner: has_own,
+                            owner_local: own_l,
+                            allow_descendant: false,
+                        }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                    }
+                    ce.arg_count = 1;
+                    ce.exp_ty = inner_ty;
+                    vec_set_copy(&mut ops, cidx, ce);
+                    expect_atom = true;
+                    i = i + 1;
+                } else if ce.kind == 4 {
                     let cf = vec_get_copy(mod_fns, ce.fn_idx);
                     if ce.arg_count >= cf.param_count { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
                     let mut av = mk_val(0);
@@ -7008,7 +7062,7 @@ fn check_expr_until(
                 let mut found_open = false;
                 while vec_len(&ops) > 0 && !found_open {
                     let top = vec_get_copy(&ops, vec_len(&ops) - 1);
-                    if top.kind == 3 || top.kind == 4 { found_open = true; }
+                    if top.kind == 3 || top.kind == 4 || top.kind == 6 { found_open = true; }
                     else if top.kind == 5 { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; }
                     else { if !reduce_chk_op(&mut *st, &*locals, &mut ops, &mut vals, pos.line, pos.column) { return fail_e; } }
                 }
@@ -7016,7 +7070,22 @@ fn check_expr_until(
                 let mut open_op = ChkOp { kind: 0, op: 0, prec: 0, fn_idx: 0, arg_count: 0, exp_ty: 0 };
                 match vec_pop(&mut ops) { Some(o) => { open_op = o; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
                 paren_depth = paren_depth - 1;
-                if open_op.kind == 4 {
+                if open_op.kind == 6 {
+                    if open_op.arg_count != 1 { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
+                    let mut av = mk_val(0);
+                    match vec_pop(&mut vals) { Some(x) => { av = x; }, None => { let _ = fail_fmt(st, 22, pos.line, pos.column); return fail_e; } };
+                    match unify_chk_val(&*st, av, open_op.exp_ty) {
+                        Some(uv) => { consume_chk_val(&*st, locals, uv); },
+                        None => { let _ = fail_sem(st, 27, pos.line, pos.column); return fail_e; },
+                    };
+                    let mut crs = 0usize;
+                    match vec_pop(&mut call_ref_starts) { Some(x) => { crs = x; }, None => {} };
+                    let mut cls = 0usize;
+                    match vec_pop(&mut call_lock_starts) { Some(x) => { cls = x; }, None => {} };
+                    while vec_len(&call_refs) > crs { let _ = vec_pop(&mut call_refs); }
+                    while vec_len(&st.active_locks) > cls { let _ = vec_pop(&mut st.active_locks); }
+                    if !push_chk_val(&mut vals, mk_val(open_op.exp_ty)) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
+                } else if open_op.kind == 4 {
                     let cf = vec_get_copy(mod_fns, open_op.fn_idx);
                     if open_op.arg_count + 1 != cf.param_count { let _ = fail_sem(st, 25, pos.line, pos.column); return fail_e; }
                     let mut av = mk_val(0);
@@ -7377,6 +7446,217 @@ fn fn_writes_covers(st: &State, f: ModFn, param_idx: usize, path_steps: &Vec<usi
     return false;
 }
 
+type SrcOwnPathRes = {
+    ok: bool,
+    next: usize,
+    step_start: usize,
+    step_len: usize,
+    leaf_ty: usize,
+};
+
+fn resolve_own_src_path(
+    st: &mut State,
+    src: &text::Source,
+    tokens: &lex::Tokens,
+    start: usize,
+    end: usize,
+    root_ty: usize,
+    line: usize,
+    col: usize,
+) -> SrcOwnPathRes {
+    let fail_r = SrcOwnPathRes { ok: false, next: start, step_start: 0, step_len: 0, leaf_ty: 0 };
+    let ss = vec_len(&st.own_steps);
+    let mut sl = 0usize;
+    let mut cur_ty = root_ty;
+    let mut i = start;
+    while i + 1 < end && tok_is_byte(src, lex::get(tokens, i), 46) && lex::get(tokens, i + 1).kind == 1 {
+        let ft = lex::get(tokens, i + 1);
+        if is_reserved_tok(src, ft) { let _ = fail_fmt(st, 22, line, col); return fail_r; }
+        let mut fn_s = empty_slice();
+        match copy_tok_to_pool(&mut *st, src, ft) { Some(slc) => { fn_s = slc; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_r; } };
+        if cur_ty < 7 { let _ = fail_sem(st, 22, line, col); return fail_r; }
+        let csd = vec_get_copy(&st.shapes, cur_ty - 7);
+        if csd.ref_kind != 0 || csd.is_union { let _ = fail_sem(st, 22, line, col); return fail_r; }
+        let mut fidx = 0usize;
+        match find_shape_field(&*st, cur_ty, fn_s) {
+            Some(fi) => { fidx = fi; },
+            None => { let _ = fail_sem(st, 22, line, col); return fail_r; },
+        };
+        let fty = vec_get_copy(&st.shape_fields, csd.field_start + fidx).ty;
+        if csd.has_tag && pool_eq(&st.pool, fn_s, csd.tag_payload_s) {
+            if i + 3 >= end || !tok_is_byte(src, lex::get(tokens, i + 2), 46) || lex::get(tokens, i + 3).kind != 1 {
+                let _ = fail_sem(st, 22, line, col);
+                return fail_r;
+            }
+            let mt = lex::get(tokens, i + 3);
+            if is_reserved_tok(src, mt) { let _ = fail_fmt(st, 22, line, col); return fail_r; }
+            let mut mn_s = empty_slice();
+            match copy_tok_to_pool(&mut *st, src, mt) { Some(slc) => { mn_s = slc; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_r; } };
+            if fty < 7 { let _ = fail_sem(st, 22, line, col); return fail_r; }
+            let usd = vec_get_copy(&st.shapes, fty - 7);
+            if !usd.is_union { let _ = fail_sem(st, 22, line, col); return fail_r; }
+            let mut mem_idx = 0usize;
+            match find_shape_field(&*st, fty, mn_s) {
+                Some(mi) => { mem_idx = mi; },
+                None => { let _ = fail_sem(st, 22, line, col); return fail_r; },
+            };
+            let mut tag_fidx = 0usize;
+            match find_shape_field(&*st, cur_ty, csd.tag_field_s) {
+                Some(tfi) => { tag_fidx = tfi; },
+                None => { let _ = fail_sem(st, 22, line, col); return fail_r; },
+            };
+            let mut found_tm = false;
+            let mut t_neg = false;
+            let mut t_mag = 0usize;
+            let mut ti = 0usize;
+            while ti < csd.tag_mem_count && !found_tm {
+                let tm = vec_get_copy(&st.tag_members, csd.tag_mem_start + ti);
+                if pool_eq(&st.pool, tm.member_s, mn_s) {
+                    found_tm = true;
+                    t_neg = tm.tag_val_neg;
+                    t_mag = tm.tag_val_mag;
+                }
+                ti = ti + 1;
+            }
+            if !found_tm { let _ = fail_sem(st, 22, line, col); return fail_r; }
+            if !push_own_step(&mut st.own_steps, OwnStep {
+                kind: 1,
+                field_idx: 0,
+                tag_idx: tag_fidx,
+                pay_idx: fidx,
+                val_neg: t_neg,
+                val_mag: t_mag,
+                mem_idx: mem_idx,
+            }) { let _ = fail_fmt(st, 99, 0, 0); return fail_r; }
+            cur_ty = vec_get_copy(&st.shape_fields, usd.field_start + mem_idx).ty;
+            sl = sl + 1;
+            i = i + 4;
+        } else {
+            if !push_own_step(&mut st.own_steps, OwnStep {
+                kind: 0,
+                field_idx: fidx,
+                tag_idx: 0,
+                pay_idx: 0,
+                val_neg: false,
+                val_mag: 0,
+                mem_idx: 0,
+            }) { let _ = fail_fmt(st, 99, 0, 0); return fail_r; }
+            cur_ty = fty;
+            sl = sl + 1;
+            i = i + 2;
+        }
+    }
+    return SrcOwnPathRes { ok: true, next: i, step_start: ss, step_len: sl, leaf_ty: cur_ty };
+}
+
+fn find_src_param_idx(st: &State, mod_params: &Vec<ModParam>, mf: ModFn, name_s: Slice) -> Option<usize> {
+    let mut pk = 0usize;
+    while pk < mf.param_count {
+        if pool_eq(&st.pool, vec_get_copy(mod_params, mf.param_start + pk).name_s, name_s) {
+            return Some(pk);
+        }
+        pk = pk + 1;
+    }
+    return None;
+}
+
+fn find_own_leaf_idx(
+    leaf_steps: &Vec<OwnStep>,
+    query_steps: &Vec<OwnStep>,
+    leaves: &Vec<OwnLeaf>,
+    param: usize,
+    path_start: usize,
+    path_len: usize,
+) -> Option<usize> {
+    let mut i = 0usize;
+    while i < vec_len(leaves) {
+        let lf = vec_get_copy(leaves, i);
+        if lf.param == param && lf.path_len == path_len {
+            let mut eq = true;
+            let mut k = 0usize;
+            while k < path_len && eq {
+                let a = vec_get_copy(leaf_steps, lf.path_start + k);
+                let b = vec_get_copy(query_steps, path_start + k);
+                if cmp_own_step(a, b) != 1 { eq = false; }
+                k = k + 1;
+            }
+            if eq { return Some(i); }
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn copy_own_steps_to_state(st: &mut State, src_steps: &Vec<OwnStep>, start: usize, len: usize) -> Option<usize> {
+    let dst_s = vec_len(&st.own_steps);
+    let mut k = 0usize;
+    while k < len {
+        if !push_own_step(&mut st.own_steps, vec_get_copy(src_steps, start + k)) { return None; }
+        k = k + 1;
+    }
+    return Some(dst_s);
+}
+
+fn derive_extern_fn_ownership(st: &mut State, mod_params: &Vec<ModParam>, mf: &mut ModFn) -> bool {
+    let mut leaves = vec_new::<OwnLeaf>();
+    let mut leaf_steps = vec_new::<OwnStep>();
+    let mut pi = 0usize;
+    while pi < mf.param_count {
+        let pty = vec_get_copy(mod_params, mf.param_start + pi).ty;
+        let rc = enumerate_linear_leaves(st, pi, pty, &mut leaves, &mut leaf_steps, mf.line);
+        if rc != 0 { return false; }
+        pi = pi + 1;
+    }
+    let os = vec_len(&st.own_entries);
+    let mut li = 0usize;
+    while li < vec_len(&leaves) {
+        let lf = vec_get_copy(&leaves, li);
+        let mut in_s = 0usize;
+        match copy_own_steps_to_state(st, &leaf_steps, lf.path_start, lf.path_len) {
+            Some(s) => { in_s = s; },
+            None => { return fail_fmt(st, 99, 0, 0); },
+        };
+        let cs = vec_len(&st.own_consumed);
+        let mut cc = 0usize;
+        let mut rem_caps = 0usize;
+        if lf.leaf_ty >= 7 {
+            let sd = vec_get_copy(&st.shapes, lf.leaf_ty - 7);
+            let mut ci = 0usize;
+            while ci < sd.cap_count {
+                let sc = vec_get_copy(&st.shape_caps, sd.cap_start + ci);
+                if sc.tilde {
+                    if !push_slice(&mut st.own_consumed, sc.canon_s) { return fail_fmt(st, 99, 0, 0); }
+                    cc = cc + 1;
+                } else {
+                    rem_caps = rem_caps + 1;
+                }
+                ci = ci + 1;
+            }
+        }
+        let mut dk = 0u8;
+        if rem_caps > 0 {
+            if mf.ret_ty >= 7 { dk = 1; } else { return fail_sem(st, 22, mf.line, mf.column); }
+        }
+        if !push_own_entry(&mut st.own_entries, OwnEntry {
+            input_param: lf.param,
+            input_path_start: in_s,
+            input_path_len: lf.path_len,
+            consumed_start: cs,
+            consumed_count: cc,
+            dest_kind: dk,
+            dest_param: 0,
+            dest_path_start: 0,
+            dest_path_len: 0,
+            cases_start: 0,
+            cases_count: 0,
+        }) { return fail_fmt(st, 99, 0, 0); }
+        li = li + 1;
+    }
+    mf.own_start = os;
+    mf.own_count = vec_len(&leaves);
+    return true;
+}
+
 fn resolve_fn_clauses(
     st: &mut State,
     src: &text::Source,
@@ -7386,6 +7666,7 @@ fn resolve_fn_clauses(
 ) -> bool {
     let mut has_writes = false;
     let mut has_eb = false;
+    let mut has_eo = false;
     let mut i = mf.clause_start;
     let end = mf.clause_end;
     while i < end {
@@ -7482,8 +7763,301 @@ fn resolve_fn_clauses(
                 mf.write_start = ws;
                 mf.write_count = wc;
             }
+        } else if i + 1 < end && lex::get(tokens, i + 1).kind == 1
+            && (lex::get(tokens, i + 1).end - lex::get(tokens, i + 1).start == 9)
+            && text::byte_at(src, lex::get(tokens, i + 1).start) == 111
+            && text::byte_at(src, lex::get(tokens, i + 1).start + 1) == 119 {
+            // ensures ownership { ... }
+            if has_eo { return fail_sem(st, 22, pos.line, pos.column); }
+            has_eo = true;
+            i = i + 3; // past 'ensures' 'ownership' '{'
+            let mut leaves = vec_new::<OwnLeaf>();
+            let mut leaf_steps = vec_new::<OwnStep>();
+            let mut pi_o = 0usize;
+            while pi_o < mf.param_count {
+                let pty = vec_get_copy(mod_params, mf.param_start + pi_o).ty;
+                let rc = enumerate_linear_leaves(st, pi_o, pty, &mut leaves, &mut leaf_steps, pos.line);
+                if rc != 0 { return false; }
+                pi_o = pi_o + 1;
+            }
+            let lc = vec_len(&leaves);
+            let mut seen_route = vec_new::<u8>();
+            let mut dkind = vec_new::<u8>();
+            let mut dparam = vec_new::<usize>();
+            let mut dstart = vec_new::<usize>();
+            let mut dlen = vec_new::<usize>();
+            let mut init_k = 0usize;
+            while init_k < lc {
+                if !push_u8(&mut seen_route, 0) || !push_u8(&mut dkind, 0)
+                    || !push_usize(&mut dparam, 0) || !push_usize(&mut dstart, 0)
+                    || !push_usize(&mut dlen, 0) { return fail_fmt(st, 99, 0, 0); }
+                init_k = init_k + 1;
+            }
+            let mut cons_owner = vec_new::<usize>();
+            let mut cons_cap = vec_new::<Slice>();
+            let mut case_owner = vec_new::<usize>();
+            let mut case_path = vec_new::<OwnCasePath>();
+            while i < end && !tok_is_byte(src, lex::get(tokens, i), 125) {
+                let ct = lex::get(tokens, i);
+                if ct.kind == 1 && ct.end - ct.start == 7
+                    && text::byte_at(src, ct.start) == 99 && text::byte_at(src, ct.start + 1) == 111
+                    && text::byte_at(src, ct.start + 2) == 110 && text::byte_at(src, ct.start + 3) == 115
+                    && text::byte_at(src, ct.start + 4) == 117 && text::byte_at(src, ct.start + 5) == 109
+                    && text::byte_at(src, ct.start + 6) == 101 {
+                    // consume <param>[.<field>]* ~<Concept>+;
+                    i = i + 1;
+                    if i >= end || lex::get(tokens, i).kind != 1 || is_reserved_tok(src, lex::get(tokens, i)) {
+                        return fail_fmt(st, 22, pos.line, pos.column);
+                    }
+                    let mut pn_s = empty_slice();
+                    match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { pn_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                    let mut pidx = 0usize;
+                    match find_src_param_idx(&*st, mod_params, *mf, pn_s) {
+                        Some(p) => { pidx = p; },
+                        None => { return fail_sem(st, 22, pos.line, pos.column); },
+                    };
+                    let mut root_ty = vec_get_copy(mod_params, mf.param_start + pidx).ty;
+                    if type_ref_kind(&*st, root_ty) == 3 { root_ty = vec_get_copy(&st.shapes, root_ty - 7).inner_ty; }
+                    let pr = resolve_own_src_path(st, src, tokens, i + 1, end, root_ty, pos.line, pos.column);
+                    if !pr.ok { return false; }
+                    i = pr.next;
+                    let mut lidx = 0usize;
+                    match find_own_leaf_idx(&leaf_steps, &st.own_steps, &leaves, pidx, pr.step_start, pr.step_len) {
+                        Some(li) => { lidx = li; },
+                        None => { return fail_sem(st, 22, pos.line, pos.column); },
+                    };
+                    let mut got_cap = false;
+                    while i < end && tok_is_byte(src, lex::get(tokens, i), 126) {
+                        i = i + 1;
+                        if i >= end || lex::get(tokens, i).kind != 1 || is_reserved_tok(src, lex::get(tokens, i)) {
+                            return fail_fmt(st, 22, pos.line, pos.column);
+                        }
+                        let mut cn_s = empty_slice();
+                        match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { cn_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                        i = i + 1;
+                        let mut canon_s = empty_slice();
+                        if i + 1 < end && tok_eq_2(src, lex::get(tokens, i), 58, 58) && lex::get(tokens, i + 1).kind == 1 {
+                            let mut item_s = empty_slice();
+                            match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i + 1)) { Some(sl) => { item_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                            i = i + 2;
+                            match find_imp_mod(&st.pool, &st.imp_mods, cn_s) {
+                                Some(mi) => {
+                                    let im = vec_get_copy(&st.imp_mods, mi);
+                                    let mut full_m = empty_slice();
+                                    match resolve_imported_canon_mod(st, im.pkg_seg_s, im.mod_tail_s) {
+                                        Some(fm) => { full_m = fm; },
+                                        None => { return fail_sem(st, 22, pos.line, pos.column); },
+                                    };
+                                    match find_dep_concept(&*st, full_m, item_s) {
+                                        Some(dc) => { canon_s = vec_get_copy(&st.dep_concepts, dc).canon_s; },
+                                        None => { return fail_sem(st, 22, pos.line, pos.column); },
+                                    };
+                                },
+                                None => { return fail_sem(st, 22, pos.line, pos.column); },
+                            };
+                        } else {
+                            match find_mod_concept(&*st, cn_s) {
+                                Some(mc) => { canon_s = vec_get_copy(&st.mod_concepts, mc).canon_s; },
+                                None => { return fail_sem(st, 22, pos.line, pos.column); },
+                            };
+                        }
+                        if !push_usize(&mut cons_owner, lidx) || !push_slice(&mut cons_cap, canon_s) {
+                            return fail_fmt(st, 99, 0, 0);
+                        }
+                        got_cap = true;
+                    }
+                    if !got_cap || i >= end || !tok_is_byte(src, lex::get(tokens, i), 59) {
+                        return fail_fmt(st, 22, pos.line, pos.column);
+                    }
+                    i = i + 1;
+                } else {
+                    // (return | <dst_param>)[.<field>]* <- <src_param>[.<field>]*;
+                    let is_ret_dst = ct.kind == 1 && tok_eq_6(src, ct, 114, 101, 116, 117, 114, 110);
+                    let mut dst_pidx = 0usize;
+                    let mut dst_root_ty = mf.ret_ty;
+                    if !is_ret_dst {
+                        if ct.kind != 1 || is_reserved_tok(src, ct) { return fail_fmt(st, 22, pos.line, pos.column); }
+                        let mut dpn_s = empty_slice();
+                        match copy_tok_to_pool(&mut *st, src, ct) { Some(sl) => { dpn_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                        match find_src_param_idx(&*st, mod_params, *mf, dpn_s) {
+                            Some(p) => { dst_pidx = p; },
+                            None => { return fail_sem(st, 22, pos.line, pos.column); },
+                        };
+                        let dpty = vec_get_copy(mod_params, mf.param_start + dst_pidx).ty;
+                        if type_ref_kind(&*st, dpty) != 3 { return fail_sem(st, 22, pos.line, pos.column); }
+                        dst_root_ty = vec_get_copy(&st.shapes, dpty - 7).inner_ty;
+                    }
+                    let dpr = resolve_own_src_path(st, src, tokens, i + 1, end, dst_root_ty, pos.line, pos.column);
+                    if !dpr.ok { return false; }
+                    i = dpr.next;
+                    if i >= end || !tok_eq_2(src, lex::get(tokens, i), 60, 45) {
+                        return fail_fmt(st, 22, pos.line, pos.column);
+                    }
+                    i = i + 1;
+                    if i >= end || lex::get(tokens, i).kind != 1 || is_reserved_tok(src, lex::get(tokens, i)) {
+                        return fail_fmt(st, 22, pos.line, pos.column);
+                    }
+                    let mut spn_s = empty_slice();
+                    match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { spn_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                    let mut spidx = 0usize;
+                    match find_src_param_idx(&*st, mod_params, *mf, spn_s) {
+                        Some(p) => { spidx = p; },
+                        None => { return fail_sem(st, 22, pos.line, pos.column); },
+                    };
+                    let mut sroot_ty = vec_get_copy(mod_params, mf.param_start + spidx).ty;
+                    if type_ref_kind(&*st, sroot_ty) == 3 { sroot_ty = vec_get_copy(&st.shapes, sroot_ty - 7).inner_ty; }
+                    let spr = resolve_own_src_path(st, src, tokens, i + 1, end, sroot_ty, pos.line, pos.column);
+                    if !spr.ok { return false; }
+                    i = spr.next;
+                    if i >= end || !tok_is_byte(src, lex::get(tokens, i), 59) {
+                        return fail_fmt(st, 22, pos.line, pos.column);
+                    }
+                    i = i + 1;
+                    let mut lidx = 0usize;
+                    match find_own_leaf_idx(&leaf_steps, &st.own_steps, &leaves, spidx, spr.step_start, spr.step_len) {
+                        Some(li) => { lidx = li; },
+                        None => { return fail_sem(st, 22, pos.line, pos.column); },
+                    };
+                    if is_ret_dst {
+                        if vec_get_copy(&seen_route, lidx) == 0 {
+                            vec_set_copy(&mut seen_route, lidx, 1);
+                            vec_set_copy(&mut dkind, lidx, 1);
+                            vec_set_copy(&mut dstart, lidx, dpr.step_start);
+                            vec_set_copy(&mut dlen, lidx, dpr.step_len);
+                        } else if vec_get_copy(&dkind, lidx) == 1 {
+                            vec_set_copy(&mut dkind, lidx, 3);
+                            let old_s = vec_get_copy(&dstart, lidx);
+                            let old_l = vec_get_copy(&dlen, lidx);
+                            if !push_usize(&mut case_owner, lidx)
+                                || !push_own_case(&mut case_path, OwnCasePath { path_start: old_s, path_len: old_l })
+                                || !push_usize(&mut case_owner, lidx)
+                                || !push_own_case(&mut case_path, OwnCasePath { path_start: dpr.step_start, path_len: dpr.step_len }) {
+                                return fail_fmt(st, 99, 0, 0);
+                            }
+                        } else if vec_get_copy(&dkind, lidx) == 3 {
+                            if !push_usize(&mut case_owner, lidx)
+                                || !push_own_case(&mut case_path, OwnCasePath { path_start: dpr.step_start, path_len: dpr.step_len }) {
+                                return fail_fmt(st, 99, 0, 0);
+                            }
+                        } else {
+                            return fail_sem(st, 22, pos.line, pos.column);
+                        }
+                    } else {
+                        if vec_get_copy(&seen_route, lidx) != 0 { return fail_sem(st, 22, pos.line, pos.column); }
+                        vec_set_copy(&mut seen_route, lidx, 1);
+                        vec_set_copy(&mut dkind, lidx, 2);
+                        vec_set_copy(&mut dparam, lidx, dst_pidx);
+                        vec_set_copy(&mut dstart, lidx, dpr.step_start);
+                        vec_set_copy(&mut dlen, lidx, dpr.step_len);
+                    }
+                }
+            }
+            if i >= end || !tok_is_byte(src, lex::get(tokens, i), 125) { return fail_fmt(st, 22, pos.line, pos.column); }
+            i = i + 1;
+            let eo_s = vec_len(&st.own_entries);
+            let mut li = 0usize;
+            while li < lc {
+                let lf = vec_get_copy(&leaves, li);
+                let mut my_cons = vec_new::<Slice>();
+                let mut ck = 0usize;
+                while ck < vec_len(&cons_owner) {
+                    if vec_get_copy(&cons_owner, ck) == li {
+                        if !push_slice(&mut my_cons, vec_get_copy(&cons_cap, ck)) { return fail_fmt(st, 99, 0, 0); }
+                    }
+                    ck = ck + 1;
+                }
+                // Sort my_cons
+                let mut s1 = 1usize;
+                while s1 < vec_len(&my_cons) {
+                    let key = vec_get_copy(&my_cons, s1);
+                    let mut s2 = s1;
+                    while s2 > 0 && pool_cmp(&st.pool, vec_get_copy(&my_cons, s2 - 1), key) == 2 {
+                        let prev_s = vec_get_copy(&my_cons, s2 - 1);
+                        vec_set_copy(&mut my_cons, s2, prev_s);
+                        s2 = s2 - 1;
+                    }
+                    vec_set_copy(&mut my_cons, s2, key);
+                    s1 = s1 + 1;
+                }
+                let cs_start = vec_len(&st.own_consumed);
+                let mut ci_w = 0usize;
+                while ci_w < vec_len(&my_cons) {
+                    if ci_w > 0 && pool_eq(&st.pool, vec_get_copy(&my_cons, ci_w - 1), vec_get_copy(&my_cons, ci_w)) {
+                        return fail_sem(st, 22, pos.line, pos.column);
+                    }
+                    if !push_slice(&mut st.own_consumed, vec_get_copy(&my_cons, ci_w)) { return fail_fmt(st, 99, 0, 0); }
+                    ci_w = ci_w + 1;
+                }
+                let mut dk_v = vec_get_copy(&dkind, li);
+                let mut dp_v = vec_get_copy(&dparam, li);
+                let mut ds_v = vec_get_copy(&dstart, li);
+                let mut dl_v = vec_get_copy(&dlen, li);
+                let mut c_start = 0usize;
+                let mut c_cnt = 0usize;
+                let mut in_s = 0usize;
+                match copy_own_steps_to_state(st, &leaf_steps, lf.path_start, lf.path_len) {
+                    Some(s) => { in_s = s; },
+                    None => { return fail_fmt(st, 99, 0, 0); },
+                };
+                if vec_get_copy(&seen_route, li) == 0 {
+                    let pty = vec_get_copy(mod_params, mf.param_start + lf.param).ty;
+                    if type_ref_kind(&*st, pty) == 3 && vec_len(&my_cons) == 0 {
+                        dk_v = 2;
+                        dp_v = lf.param;
+                        ds_v = in_s;
+                        dl_v = lf.path_len;
+                    }
+                } else if dk_v == 3 {
+                    let mut my_cases = vec_new::<OwnCasePath>();
+                    let mut kk = 0usize;
+                    while kk < vec_len(&case_owner) {
+                        if vec_get_copy(&case_owner, kk) == li {
+                            if !push_own_case(&mut my_cases, vec_get_copy(&case_path, kk)) { return fail_fmt(st, 99, 0, 0); }
+                        }
+                        kk = kk + 1;
+                    }
+                    let mut c1 = 1usize;
+                    while c1 < vec_len(&my_cases) {
+                        let ckey = vec_get_copy(&my_cases, c1);
+                        let mut c2 = c1;
+                        let mut c_go = true;
+                        while c2 > 0 && c_go {
+                            let cprev = vec_get_copy(&my_cases, c2 - 1);
+                            if cmp_own_paths(&st.own_steps, cprev.path_start, cprev.path_len, ckey.path_start, ckey.path_len) == 2 {
+                                vec_set_copy(&mut my_cases, c2, cprev);
+                                c2 = c2 - 1;
+                            } else { c_go = false; }
+                        }
+                        vec_set_copy(&mut my_cases, c2, ckey);
+                        c1 = c1 + 1;
+                    }
+                    c_start = vec_len(&st.own_cases);
+                    c_cnt = vec_len(&my_cases);
+                    let mut cw = 0usize;
+                    while cw < c_cnt {
+                        if !push_own_case(&mut st.own_cases, vec_get_copy(&my_cases, cw)) { return fail_fmt(st, 99, 0, 0); }
+                        cw = cw + 1;
+                    }
+                }
+                if !push_own_entry(&mut st.own_entries, OwnEntry {
+                    input_param: lf.param,
+                    input_path_start: in_s,
+                    input_path_len: lf.path_len,
+                    consumed_start: cs_start,
+                    consumed_count: vec_len(&my_cons),
+                    dest_kind: dk_v,
+                    dest_param: dp_v,
+                    dest_path_start: ds_v,
+                    dest_path_len: dl_v,
+                    cases_start: c_start,
+                    cases_count: c_cnt,
+                }) { return fail_fmt(st, 99, 0, 0); }
+                li = li + 1;
+            }
+            mf.has_ensures_own = true;
+            mf.eo_start = eo_s;
+            mf.eo_count = lc;
         } else {
-            // ensures borrows { return[.f] <- (@static | param[.g]); ... }
             if has_eb { return fail_sem(st, 22, pos.line, pos.column); }
             has_eb = true;
             i = i + 3; // past 'ensures' 'borrows' '{'
@@ -7683,6 +8257,15 @@ fn check_fn_body(
                 i = i + 1;
                 if !push_chk_blk(&mut blocks, ChkBlock { kind: 3, saved_locals: vec_len(&locals), saved_moved_start: popped.saved_moved_start, then_moved_start: then_start, always_returns: false, then_returns: popped.always_returns, cond_known: popped.cond_known, start_tok: 0 }) {
                     return fail_fmt(st, 99, 0, 0);
+                }
+            } else if popped.kind == 6 {
+                // unsafe { ... } block exit
+                if st.in_unsafe_depth > 0 { st.in_unsafe_depth = st.in_unsafe_depth - 1; }
+                if popped.always_returns && vec_len(&blocks) > 0 {
+                    let parent_idx = vec_len(&blocks) - 1;
+                    let mut pbf = vec_get_copy(&blocks, parent_idx);
+                    pbf.always_returns = true;
+                    vec_set_copy(&mut blocks, parent_idx, pbf);
                 }
             } else if popped.kind == 1 {
                 fn_returns = popped.always_returns;
@@ -8071,6 +8654,15 @@ fn check_fn_body(
             if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 123) { return fail_fmt(st, 22, pos.line, pos.column); }
             i = i + 1;
             if !push_chk_blk(&mut blocks, ChkBlock { kind: 5, saved_locals: saved, saved_moved_start: m_pre, then_moved_start: m_join, always_returns: false, then_returns: false, cond_known: 0, start_tok: 0 }) {
+                return fail_fmt(st, 99, 0, 0);
+            }
+        } else if t.kind == 1 && tok_eq_6(src, t, 117, 110, 115, 97, 102, 101) {
+            // unsafe { ... }
+            i = i + 1;
+            if i >= limit || !tok_is_byte(src, lex::get(tokens, i), 123) { return fail_fmt(st, 22, pos.line, pos.column); }
+            i = i + 1;
+            st.in_unsafe_depth = st.in_unsafe_depth + 1;
+            if !push_chk_blk(&mut blocks, ChkBlock { kind: 6, saved_locals: vec_len(&locals), saved_moved_start: 0, then_moved_start: 0, always_returns: false, then_returns: false, cond_known: 0, start_tok: 0 }) {
                 return fail_fmt(st, 99, 0, 0);
             }
         } else if t.kind == 1 && tok_eq_5(src, t, 119, 104, 105, 108, 101) {
@@ -8961,9 +9553,21 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 }) {
                                     return fail_fmt(st, 99, 0, 0);
                                 }
-                            } else if tk.kind == 1 && tok_eq_2(&src, tk, 102, 110) {
-                                // [pub] fn name(params...) [-> Ret] { body }
-                                i = i + 1;
+                            } else if tk.kind == 1 && (tok_eq_2(&src, tk, 102, 110) || tok_eq_6(&src, tk, 117, 110, 115, 97, 102, 101)) {
+                                // [pub] fn name(params...) [-> Ret] { body }  OR  unsafe extern fn name(params...) [-> Ret];
+                                let mut is_ext_fn = false;
+                                if tok_eq_6(&src, tk, 117, 110, 115, 97, 102, 101) {
+                                    if is_pub { return fail_unsup(st, 9, posk.line, posk.column); }
+                                    if i + 2 >= count
+                                        || !tok_eq_6(&src, lex::get(&tokens, i + 1), 101, 120, 116, 101, 114, 110)
+                                        || !tok_eq_2(&src, lex::get(&tokens, i + 2), 102, 110) {
+                                        return fail_unsup(st, 9, posk.line, posk.column);
+                                    }
+                                    is_ext_fn = true;
+                                    i = i + 3;
+                                } else {
+                                    i = i + 1;
+                                }
                                 if i >= count { return fail_fmt(st, 22, posk.line, posk.column); }
                                 let tn = lex::get(&tokens, i);
                                 if tn.kind != 1 || is_reserved_tok(&src, tn) { return fail_fmt(st, 22, posk.line, posk.column); }
@@ -9054,6 +9658,46 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                     has_ret_ty = true;
                                     i = tr.next;
                                 }
+                                if is_ext_fn {
+                                    if i >= count || !tok_is_byte(&src, lex::get(&tokens, i), 59) {
+                                        return fail_fmt(st, 22, posk.line, posk.column);
+                                    }
+                                    i = i + 1;
+                                    if !push_mod_fn(&mut mod_fns, ModFn {
+                                        is_pub: false,
+                                        is_extern: true,
+                                        name_s: name_s,
+                                        param_start: p_start,
+                                        param_count: p_count,
+                                        ret_ref_kind: ret_ref_kind,
+                                        ret_ty_s: ret_ty_s,
+                                        ret_cap_start: ret_cap_start,
+                                        ret_cap_count: ret_cap_count,
+                                        has_ret_ty: has_ret_ty,
+                                        ret_ty: 6,
+                                        clause_start: 0,
+                                        clause_end: 0,
+                                        writes_mode: 0,
+                                        write_start: 0,
+                                        write_count: 0,
+                                        has_ensures_borrows: false,
+                                        eb_start: 0,
+                                        eb_count: 0,
+                                        borrow_start: 0,
+                                        borrow_count: 0,
+                                        has_ensures_own: false,
+                                        eo_start: 0,
+                                        eo_count: 0,
+                                        own_start: 0,
+                                        own_count: 0,
+                                        body_start: 0,
+                                        body_end: 0,
+                                        line: posk.line,
+                                        column: posk.column,
+                                    }) {
+                                        return fail_fmt(st, 99, 0, 0);
+                                    }
+                                } else {
                                 let clause_start = i;
                                 while i < count && !tok_is_byte(&src, lex::get(&tokens, i), 123) {
                                     let ct = lex::get(&tokens, i);
@@ -9078,11 +9722,18 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                         i = i + 1;
                                         if i >= count { return fail_fmt(st, 22, posk.line, posk.column); }
                                         let bt = lex::get(&tokens, i);
-                                        if bt.kind == 1 && bt.end - bt.start == 7
+                                        let is_eb_kw = bt.kind == 1 && bt.end - bt.start == 7
                                             && text::byte_at(&src, bt.start) == 98 && text::byte_at(&src, bt.start + 1) == 111
                                             && text::byte_at(&src, bt.start + 2) == 114 && text::byte_at(&src, bt.start + 3) == 114
                                             && text::byte_at(&src, bt.start + 4) == 111 && text::byte_at(&src, bt.start + 5) == 119
-                                            && text::byte_at(&src, bt.start + 6) == 115 {
+                                            && text::byte_at(&src, bt.start + 6) == 115;
+                                        let is_eo_kw = bt.kind == 1 && bt.end - bt.start == 9
+                                            && text::byte_at(&src, bt.start) == 111 && text::byte_at(&src, bt.start + 1) == 119
+                                            && text::byte_at(&src, bt.start + 2) == 110 && text::byte_at(&src, bt.start + 3) == 101
+                                            && text::byte_at(&src, bt.start + 4) == 114 && text::byte_at(&src, bt.start + 5) == 115
+                                            && text::byte_at(&src, bt.start + 6) == 104 && text::byte_at(&src, bt.start + 7) == 105
+                                            && text::byte_at(&src, bt.start + 8) == 112;
+                                        if is_eb_kw || is_eo_kw {
                                             i = i + 1;
                                             match skip_balanced_braces(&src, &tokens, i, count) {
                                                 Some(nxt) => { i = nxt; },
@@ -9105,6 +9756,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 };
                                 if !push_mod_fn(&mut mod_fns, ModFn {
                                     is_pub: is_pub,
+                                    is_extern: false,
                                     name_s: name_s,
                                     param_start: p_start,
                                     param_count: p_count,
@@ -9124,12 +9776,18 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                     eb_count: 0,
                                     borrow_start: 0,
                                     borrow_count: 0,
+                                    has_ensures_own: false,
+                                    eo_start: 0,
+                                    eo_count: 0,
+                                    own_start: 0,
+                                    own_count: 0,
                                     body_start: body_start,
                                     body_end: body_end,
                                     line: posk.line,
                                     column: posk.column,
                                 }) {
                                     return fail_fmt(st, 99, 0, 0);
+                                }
                                 }
                             } else if tk.kind == 1 && (tok_eq_6(&src, tk, 108, 105, 110, 101, 97, 114)
                                 || (tk.end - tk.start == 7 && text::byte_at(&src, tk.start) == 99 && text::byte_at(&src, tk.start + 1) == 111
@@ -9209,6 +9867,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                         };
                         pi_all = pi_all + 1;
                     }
+                    let mut has_extern_cap = false;
                     let mut fi = 0usize;
                     while fi < vec_len(&mod_fns) {
                         let mut mf = vec_get_copy(&mod_fns, fi);
@@ -9218,11 +9877,25 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 None => { return false; },
                             };
                         }
-                        if !resolve_fn_clauses(&mut *st, &src, &tokens, &mod_params, &mut mf) {
-                            return false;
+                        if mf.is_extern {
+                            has_extern_cap = true;
+                            if !derive_extern_fn_ownership(&mut *st, &mod_params, &mut mf) { return false; }
+                        } else {
+                            if !resolve_fn_clauses(&mut *st, &src, &tokens, &mod_params, &mut mf) {
+                                return false;
+                            }
                         }
                         vec_set_copy(&mut mod_fns, fi, mf);
                         fi = fi + 1;
+                    }
+                    if has_extern_cap {
+                        if !pool_eq_lit(&st.pool, st.exp_trust, b"linear-cap-v1") {
+                            return fail_sem(st, 22, 1, 1);
+                        }
+                    } else {
+                        if pool_eq_lit(&st.pool, st.exp_trust, b"linear-cap-v1") {
+                            return fail_sem(st, 22, 1, 1);
+                        }
                     }
 
                     // Pass 2: Semantically check EVERY function body (both pub and private) and class destructors!
@@ -9252,6 +9925,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                             let df_idx = vec_len(&mod_fns);
                             if !push_mod_fn(&mut mod_fns, ModFn {
                                 is_pub: false,
+                                is_extern: false,
                                 name_s: self_s,
                                 param_start: dp_start,
                                 param_count: 1,
@@ -9271,6 +9945,11 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 eb_count: 0,
                                 borrow_start: 0,
                                 borrow_count: 0,
+                                has_ensures_own: false,
+                                eo_start: 0,
+                                eo_count: 0,
+                                own_start: 0,
+                                own_count: 0,
                                 body_start: td.dtor_body_start,
                                 body_end: td.dtor_body_end,
                                 line: td.line,
@@ -9286,8 +9965,10 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                     }
                     fi = 0;
                     while fi < vec_len(&mod_fns) {
-                        if !check_fn_body(&mut *st, &src, &tokens, &mod_types, &mut mod_fns, &mod_params, fi) {
-                            return false;
+                        if !vec_get_copy(&mod_fns, fi).is_extern {
+                            if !check_fn_body(&mut *st, &src, &tokens, &mod_types, &mut mod_fns, &mod_params, fi) {
+                                return false;
+                            }
                         }
                         fi = fi + 1;
                     }
@@ -9352,6 +10033,12 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 }
                                 pi = pi + 1;
                             }
+                            let mut ex_own_s = mf.own_start;
+                            let mut ex_own_c = mf.own_count;
+                            if ex_own_c == 0 && mf.has_ensures_own {
+                                ex_own_s = mf.eo_start;
+                                ex_own_c = mf.eo_count;
+                            }
                             let ex_idx = vec_len(&st.exports);
                             if !push_export(&mut st.exports, FnExport {
                                 name_s: mf.name_s,
@@ -9360,8 +10047,8 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 ret_ty: mf.ret_ty,
                                 borrow_start: mf.borrow_start,
                                 borrow_count: mf.borrow_count,
-                                own_start: 0,
-                                own_count: 0,
+                                own_start: ex_own_s,
+                                own_count: ex_own_c,
                                 writes_mode: mf.writes_mode,
                                 write_start: mf.write_start,
                                 write_count: mf.write_count,
@@ -9369,6 +10056,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 return fail_fmt(st, 99, 0, 0);
                             }
                             if !check_fn_borrows(st, ex_idx, mf.line) { return false; }
+                            if !check_fn_ownership(st, ex_idx, mf.line) { return false; }
                             if !check_fn_writes(st, ex_idx, mf.line) { return false; }
                         }
                         fi = fi + 1;
@@ -10173,6 +10861,7 @@ pub fn run_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
         body_leaves: vec_new(),
         active_locks: vec_new(),
         used_ref_in_body: false,
+        in_unsafe_depth: 0,
         cur_writes_mode: 0,
         cur_write_start: 0,
         cur_write_count: 0,
