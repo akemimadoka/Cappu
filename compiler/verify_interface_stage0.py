@@ -476,6 +476,7 @@ DEP_CONTROLS = (
 # the subset.
 ALIAS_SOURCE = "import dep_a::core as a;\npub fn f() -> i32 { return a::g(); }\n"
 ROOT_SOURCE = "import root::util as u;\npub fn f() -> i32 { return u::g(); }\n"
+ITEM_SOURCE = "import dep_a::core::{g};\npub fn f() -> i32 { return %s; }\n"
 SHA = "a" * 64
 ALIAS_PROBES = (
     ("alias-expected-no-interface", ALIAS_SOURCE, [("dep_a", "dep:alpha")], ["dep:alpha::core"],
@@ -486,6 +487,16 @@ ALIAS_PROBES = (
     ("root-unexpected-module", ROOT_SOURCE, [], [], "semantic_mismatch"),
     ("alias-unmapped", ALIAS_SOURCE, [("dep_b", "dep:alpha")], ["dep:alpha::core"], "unsupported_feature"),
     ("alias-unused", "import dep_a::core as a;\npub fn f() -> i32 { return 1; }\n", [], [], None),
+    # An item import is judged where its item is used, never by itself.
+    ("item-unused-unmapped", ITEM_SOURCE % "1", [], [], None),
+    ("item-unused-unexpected", ITEM_SOURCE % "1", [("dep_a", "dep:alpha")], [], None),
+    ("item-unused-no-interface", ITEM_SOURCE % "1", [("dep_a", "dep:alpha")], ["dep:alpha::core"], None),
+    ("item-used-unmapped", ITEM_SOURCE % "g()", [], [], "unsupported_feature"),
+    ("item-used-unexpected", ITEM_SOURCE % "g()", [("dep_a", "dep:alpha")], [], "semantic_mismatch"),
+    ("item-used-no-interface", ITEM_SOURCE % "g()", [("dep_a", "dep:alpha")], ["dep:alpha::core"],
+     "unsupported_feature"),
+    ("item-type-used-unexpected", "import root::util::{C as D};\npub fn f(x: D) -> i32 { return 1; }\n", [], [],
+     "semantic_mismatch"),
     ("alias-root", ROOT_SOURCE, [("root", "root")], ["root::util"], "malformed_format"),
     ("alias-repeated", ALIAS_SOURCE, [("dep_a", "dep:alpha"), ("dep_a", "dep:alpha")], [], "malformed_format"),
     ("alias-bad-package", ALIAS_SOURCE, [("dep_a", "alpha")], [], "malformed_format"),
@@ -648,6 +659,10 @@ FOREIGN_EMITS = (
      "import root::dep as d;\npub fn f(c: &mut d::C) writes() { d::setv(c, 1); }\n", "semantic_mismatch"),
     ("emit-foreign-absent", ROOT_DEP, "import root::dep as d;\npub fn f(x: d::Nope) -> i32 { return 1; }\n",
      "semantic_mismatch"),
+    ("emit-foreign-item-absent", ROOT_DEP, "import root::dep::{Nope};\npub fn f(x: Nope) -> i32 { return 1; }\n",
+     "semantic_mismatch"),
+    ("emit-foreign-item-absent-unused", ROOT_DEP,
+     "import root::dep::{Nope, C};\npub fn f(c: C) -> i32 { return c.v; }\n", ['"params":["root::dep::C"]']),
     ("emit-foreign-private-field", ROOT_DEP, "import root::dep as d;\npub fn f(c: d::C) -> i32 { return c.w.x; }\n",
      "semantic_mismatch"),
 )
