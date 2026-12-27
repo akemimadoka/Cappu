@@ -706,6 +706,8 @@ def accept(recorder, binary, cc):
          "pub class H { x: i32 }\nfn eat(h: H) {}\n"
          "pub fn loop_restore(h: H, c: bool) -> H { let mut m = h; while c { eat(m); m = H { x: 1 }; } return m; }\n"
          "pub fn loop_no_backedge(h: H, c: bool) -> H { while c { eat(h); return H { x: 0 }; } return h; }\n"),
+        ("v2-priv-class-bare-copy-stays-v1", 1,
+         "class P { x: i32, copy }\npub fn f() -> i32 { let p = P { x: 1 }; let q = p; return p.x + q.x; }\n"),
     )
     v2_emitted = {}
     for label, expected_fmt, source in v2_probes:
@@ -813,6 +815,16 @@ def accept(recorder, binary, cc):
         ("v2-class-missing-comma-invariant", "type U = union { a: i32, b: i32 };\npub class A { priv t: u8, priv p: U invariant((self.t == 0 && active(self.p.a)) || (self.t == 1 && active(self.p.b))) }\npub fn g() -> i32 { return 1; }\n", "malformed_format", "E0001"),
         ("v2-class-duplicate-copy", "pub class A { x: i32, pub copy, pub copy }\npub fn g() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
         ("v2-class-pub-priv-field", "pub class A { pub priv: i32 }\npub fn g() -> i32 { return 1; }\n", "unsupported_feature", "E0002"),
+        ("v2-pub-class-bare-copy", "pub class A { x: i32, copy }\npub fn g() -> i32 { return 1; }\n", "semantic_mismatch", "E1012"),
+        ("v2-stmt-match-missing-comma", tag_decl + "pub fn f(o: V) -> i32 { match o { A(x) => { return x; } B(y) => { return y; } }; }\n", "malformed_format", "E0001"),
+        *tuple(
+            (f"v2-builtin-class-{bname}", f"class {bname} {{ x: u8 }}\npub fn g() -> i32 {{ return 1; }}\n", "semantic_mismatch", "E1012")
+            for bname in ("char", "str", "u16", "u64", "u128", "i8", "i16", "i64", "i128", "isize", "f32", "f64", "HeapSlot")
+        ),
+        *tuple(
+            (f"v2-builtin-type-{bname}", f"type {bname} = {{ x: u8 }};\npub fn g() -> i32 {{ return 1; }}\n", "semantic_mismatch", "E1012")
+            for bname in ("char", "str", "u16", "u64", "u128", "i8", "i16", "i64", "i128", "isize", "f32", "f64", "HeapSlot")
+        ),
     )
     for label, source, category, code in v2_source_probes:
         pdir = root / label

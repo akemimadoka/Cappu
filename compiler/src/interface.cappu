@@ -532,6 +532,24 @@ fn scalar_type_tag(pool: &Vec<u8>, s: Slice, allow_void: bool) -> u8 {
     return 0;
 }
 
+// Matches Stage 0 `resolve::validate_type_name` + `void`.
+fn is_builtin_type_name(pool: &Vec<u8>, s: Slice) -> bool {
+    return scalar_type_tag(pool, s, true) != 0
+        || pool_eq_lit(pool, s, b"char")
+        || pool_eq_lit(pool, s, b"str")
+        || pool_eq_lit(pool, s, b"u16")
+        || pool_eq_lit(pool, s, b"u64")
+        || pool_eq_lit(pool, s, b"u128")
+        || pool_eq_lit(pool, s, b"i8")
+        || pool_eq_lit(pool, s, b"i16")
+        || pool_eq_lit(pool, s, b"i64")
+        || pool_eq_lit(pool, s, b"i128")
+        || pool_eq_lit(pool, s, b"isize")
+        || pool_eq_lit(pool, s, b"f32")
+        || pool_eq_lit(pool, s, b"f64")
+        || pool_eq_lit(pool, s, b"HeapSlot");
+}
+
 fn align_up(size: usize, align: usize) -> usize {
     if align <= 1 { return size; }
     let rem = size % align;
@@ -2111,7 +2129,7 @@ fn parse_type_line(st: &mut State, start: usize, end: usize, line_no: usize) -> 
     match expect_key_lit(&mut *st, at, end, b"name") { Some(n) => { at = n; }, None => { return fail_fmt(st, 12, line_no, 1); } };
     let nr = scan_json_string(&mut *st, at, end);
     if !nr.ok || !is_ident_slice(&st.pool, nr.slice) { return fail_fmt(st, 13, line_no, 1); }
-    if scalar_type_tag(&st.pool, nr.slice, true) != 0 { return fail_sem(st, 13, line_no, 1); }
+    if is_builtin_type_name(&st.pool, nr.slice) { return fail_sem(st, 13, line_no, 1); }
     if vec_len(&st.raw_types) > 0 {
         let prev = vec_get_copy(&st.raw_types, vec_len(&st.raw_types) - 1);
         if pool_cmp(&st.pool, prev.name_s, nr.slice) != 0 {
@@ -4247,7 +4265,8 @@ fn check_fn_body(
                     vec_set_copy(&mut locals, k, sl);
                     k = k + 1;
                 }
-                if i < limit && tok_is_byte(src, lex::get(tokens, i), 44) { i = i + 1; }
+                let mut had_comma = false;
+                if i < limit && tok_is_byte(src, lex::get(tokens, i), 44) { had_comma = true; i = i + 1; }
                 if i < limit && tok_is_byte(src, lex::get(tokens, i), 125) {
                     i = i + 1;
                     if i < limit && tok_is_byte(src, lex::get(tokens, i), 59) { i = i + 1; }
@@ -4273,6 +4292,7 @@ fn check_fn_body(
                         vec_set_copy(&mut blocks, parent_idx, pbf);
                     }
                 } else {
+                    if !had_comma { return fail_fmt(st, 22, pos.line, pos.column); }
                     let ah = parse_match_arm_head(&mut *st, src, tokens, i, limit, mf.scrut_ty, mf.pay_ty);
                     if !ah.ok { return false; }
                     if vec_get_copy(&mcov, mf.cov_start + ah.mem_idx) { return fail_sem(st, 22, pos.line, pos.column); }
@@ -4671,7 +4691,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 if tn.kind != 1 || is_reserved_tok(&src, tn) { return fail_fmt(st, 22, posk.line, posk.column); }
                                 let mut tname_s = empty_slice();
                                 match copy_tok_to_pool(&mut *st, &src, tn) { Some(sl) => { tname_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
-                                if scalar_type_tag(&st.pool, tname_s, true) != 0 {
+                                if is_builtin_type_name(&st.pool, tname_s) {
                                     return fail_sem(st, 14, posk.line, posk.column);
                                 }
                                 match resolve_mod_type_decl(&st.pool, &mod_types, tname_s) {
@@ -4788,7 +4808,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 if cn.kind != 1 || is_reserved_tok(&src, cn) { return fail_fmt(st, 22, posk.line, posk.column); }
                                 let mut cname_s = empty_slice();
                                 match copy_tok_to_pool(&mut *st, &src, cn) { Some(sl) => { cname_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
-                                if scalar_type_tag(&st.pool, cname_s, true) != 0 {
+                                if is_builtin_type_name(&st.pool, cname_s) {
                                     return fail_sem(st, 14, posk.line, posk.column);
                                 }
                                 match resolve_mod_type_decl(&st.pool, &mod_types, cname_s) {
@@ -4826,8 +4846,8 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                         return fail_unsup(st, 9, cpos.line, cpos.column); // drop(...) in Slice 3
                                     } else if ct.kind == 1 && tok_eq_4(&src, ct, 99, 111, 112, 121)
                                         && !(i + 1 < count && tok_is_byte(&src, lex::get(&tokens, i + 1), 58)) {
-                                        // copy [where ...]
-                                        if decl_copy { return fail_sem(st, 22, cpos.line, cpos.column); }
+                                        // bare `copy [where ...]` (only allowed on private classes; pub class requires `pub copy`)
+                                        if is_pub || decl_copy { return fail_sem(st, 22, cpos.line, cpos.column); }
                                         decl_copy = true;
                                         i = i + 1;
                                         if i < count && lex::get(&tokens, i).kind == 1 && tok_eq_5(&src, lex::get(&tokens, i), 119, 104, 101, 114, 101) {
