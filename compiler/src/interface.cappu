@@ -5198,9 +5198,13 @@ fn check_expr_until(
                         Some(li) => {
                             let mut lv = vec_get_copy(locals, li);
                             if lv.moved || lv.invalidated { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
-                            if type_ref_kind(&*st, lv.ty) == 0 && has_conflicting_active_lock(&*st, &*locals, false, 3, li, 0, 0, li, false) {
-                                let _ = fail_sem(st, 26, pos.line, pos.column);
-                                return fail_e;
+                            let has_dot_next = i + 1 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 46);
+                            if type_ref_kind(&*st, lv.ty) == 0 && !has_dot_next {
+                                if has_conflicting_active_lock(&*st, &*locals, false, 3, li, 0, 0, li, false) {
+                                    let _ = fail_sem(st, 26, pos.line, pos.column);
+                                    return fail_e;
+                                }
+                                invalidate_overlapping_locals(&*st, locals, false, 3, li, 0, 0, li, true);
                             }
                             lv.last_use_tok = i;
                             vec_set_copy(locals, li, lv);
@@ -5368,7 +5372,8 @@ fn check_expr_until(
                         None => { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; },
                     };
                     cur_ty = vec_get_copy(&st.shape_fields, sd.field_start + fidx).ty;
-                    if (base_rk == 2 || base_rk == 3) && (base_v.orig_kind == 2 || base_v.orig_kind == 3) {
+                    if ((base_rk == 2 || base_rk == 3) && (base_v.orig_kind == 2 || base_v.orig_kind == 3))
+                        || (base_rk == 0 && base_v.has_src_local) {
                         if !push_usize(&mut st.body_steps, fidx) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         rpl = rpl + 1;
                     }
@@ -5382,6 +5387,12 @@ fn check_expr_until(
                     if base_rk == 3 {
                         invalidate_overlapping_locals(&*st, locals, false, base_v.orig_kind, base_v.orig_param, rps, rpl, base_v.src_local, base_v.has_src_local);
                     }
+                } else if base_rk == 0 && base_v.has_src_local {
+                    if has_conflicting_active_lock(&*st, &*locals, false, 3, base_v.src_local, rps, rpl, base_v.src_local, false) {
+                        let _ = fail_sem(st, 26, pos.line, pos.column);
+                        return fail_e;
+                    }
+                    invalidate_overlapping_locals(&*st, locals, false, 3, base_v.src_local, rps, rpl, base_v.src_local, true);
                 }
                 let mut fv = mk_val(cur_ty);
                 if base_rk == 0 {

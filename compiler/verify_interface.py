@@ -1363,6 +1363,10 @@ def accept(recorder, binary, cc):
          "pub fn see_weak_read_a_ok(p: &mut Pair) -> i32 { let a = &mut p.x; return see(a, read(a)); }\n"
          "pub fn assign_read_self_ok(p: &mut Pair) { p.x = read(&p.x); }\n"
          "pub fn assign_bump_self_ok(p: &mut Pair) { p.x = bump(&mut p.x); }\n"),
+        ("res-local-read-ok",
+         "pub type Pair = { x: i32, y: i32 };\n"
+         "pub fn local_read_after_mut_ok(p: &mut Pair) -> i32 { let mut n = 1; let r = &mut n; *r = 2; let m = n; return m; }\n"
+         "pub fn local_sibling_field_read_ok(p: &mut Pair) -> i32 { let mut n = Pair { x: 1, y: 2 }; let r = &mut n.x; let m = n.y; *r = 3; return m; }\n"),
     )
     res_emitted = {}
     for label, src_t in res_v1_probes:
@@ -1458,6 +1462,12 @@ def accept(recorder, binary, cc):
         ("res-temp-mut-weak-parent-read", "pub type Pair = { x: i32, y: i32 };\nfn see(p: &i32, y: i32) -> i32 { return *p + y; }\npub fn f(p: &mut Pair) -> i32 { return see(&mut p.x, p.x); }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-temp-mut-weak-nested-read", "pub type Pair = { x: i32, y: i32 };\nfn see(p: &i32, y: i32) -> i32 { return *p + y; }\nfn read(p: &i32) -> i32 { return *p; }\npub fn f(p: &mut Pair) -> i32 { return see(&mut p.x, read(&p.x)); }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-temp-mut-weak-local-read", "fn see(p: &i32, y: i32) -> i32 { return *p + y; }\npub fn f() -> i32 { let mut x = 1; return see(&mut x, x); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        # PR #340 Lane B 8000-fn fuzz regressions: whole-local & local-field reads while exclusively borrowed
+        ("res-local-scalar-read-while-mut", "pub type O = { x: i32, y: i32 };\npub fn a(p: &mut O) -> i32 { let mut n = 1; let r = &mut n; let m = n; *r = 2; return m; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-local-scalar-if-read-while-mut", "pub type O = { x: i32, y: i32 };\npub fn b(p: &mut O) -> i32 { let mut n = 1; let r = &mut n; if n == 1 { *r = 3; } return n; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-local-scalar-while-read-while-mut", "pub type O = { x: i32, y: i32 };\npub fn c(p: &mut O) -> i32 { let mut n = 1; let r = &mut n; while n < 1 { *r = 3; } return n; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-local-record-read-while-mut", "pub type O = { x: i32, y: i32 };\npub fn d(p: &mut O) -> i32 { let mut n = O { x: 1, y: 2 }; let r = &mut n; let q = n; r.x = 3; return q.x; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-local-field-read-while-mut", "pub type O = { x: i32, y: i32 };\npub fn e(p: &mut O) -> i32 { let mut n = O { x: 1, y: 2 }; let r = &mut n.x; let m = n.x; *r = 3; return m; }\n", [], [], False, "semantic_mismatch", "E1012"),
     )
     for label, src_t, aliases, dep_mods, attach_dep, category, code in res_v1_emit_neg:
         rdir = root / label
