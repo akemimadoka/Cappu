@@ -181,6 +181,23 @@ type ConceptExport = {
     is_linear: bool,
 };
 
+type ModConceptDecl = {
+    is_pub: bool,
+    name_s: Slice,
+    canon_s: Slice,
+    line: usize,
+    column: usize,
+};
+
+type ModCapRef = {
+    name_s: Slice,
+    tilde: bool,
+    is_qual: bool,
+    alias_s: Slice,
+    line: usize,
+    column: usize,
+};
+
 type DepConceptEntry = {
     mod_s: Slice,
     name_s: Slice,
@@ -299,6 +316,8 @@ class State {
     p_target: TargetSpec,
     p_deps: Vec<DepEntry>,
     concepts: Vec<ConceptExport>,
+    mod_concepts: Vec<ModConceptDecl>,
+    src_caps: Vec<ModCapRef>,
     shapes: Vec<ShapeDef>,
     shape_caps: Vec<ShapeCap>,
     shape_fields: Vec<ShapeField>,
@@ -330,6 +349,196 @@ class State {
     reason: u8,
     err_line: usize,
     err_col: usize,
+}
+
+fn push_mod_concept(v: &mut Vec<ModConceptDecl>, item: ModConceptDecl) -> bool {
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
+}
+
+fn push_mod_cap_ref(v: &mut Vec<ModCapRef>, item: ModCapRef) -> bool {
+    match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
+}
+
+fn find_mod_concept(st: &State, name_s: Slice) -> Option<usize> {
+    let mut i = 0usize;
+    while i < vec_len(&st.mod_concepts) {
+        if pool_eq(&st.pool, vec_get_copy(&st.mod_concepts, i).name_s, name_s) {
+            return Some(i);
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn sort_concept_exports(pool: &Vec<u8>, concepts: &mut Vec<ConceptExport>) {
+    let mut i = 1usize;
+    while i < vec_len(concepts) {
+        let key = vec_get_copy(concepts, i);
+        let mut j = i;
+        while j > 0 && pool_cmp(pool, vec_get_copy(concepts, j - 1).name_s, key.name_s) == 2 {
+            let prev_c = vec_get_copy(concepts, j - 1);
+            vec_set_copy(concepts, j, prev_c);
+            j = j - 1;
+        }
+        vec_set_copy(concepts, j, key);
+        i = i + 1;
+    }
+}
+
+fn ty_contains_priv_concept(st: &State, ty: usize) -> bool {
+    if ty < 7 { return false; }
+    let mut stack = vec_new::<usize>();
+    if !push_usize(&mut stack, ty) { return true; }
+    while vec_len(&stack) > 0 {
+        let mut cur = 0usize;
+        match vec_pop(&mut stack) { Some(v) => { cur = v; }, None => {} };
+        if cur >= 7 {
+            let sd = vec_get_copy(&st.shapes, cur - 7);
+            if sd.is_capped {
+                let mut ci = 0usize;
+                while ci < sd.cap_count {
+                    let cap = vec_get_copy(&st.shape_caps, sd.cap_start + ci);
+                    let mut mci = 0usize;
+                    while mci < vec_len(&st.mod_concepts) {
+                        let mc = vec_get_copy(&st.mod_concepts, mci);
+                        if !mc.is_pub && pool_eq(&st.pool, mc.canon_s, cap.canon_s) {
+                            return true;
+                        }
+                        mci = mci + 1;
+                    }
+                    ci = ci + 1;
+                }
+            } else if sd.ref_kind == 2 || sd.ref_kind == 3 {
+                if !push_usize(&mut stack, sd.inner_ty) { return true; }
+            } else if sd.ref_kind == 0 {
+                let mut fi = 0usize;
+                while fi < sd.field_count {
+                    let fty = vec_get_copy(&st.shape_fields, sd.field_start + fi).ty;
+                    if !push_usize(&mut stack, fty) { return true; }
+                    fi = fi + 1;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+fn resolve_imported_canon_mod(st: &mut State, pkg_seg_s: Slice, mod_tail_s: Slice) -> Option<Slice> {
+    let mut canon_pkg = empty_slice();
+    if pool_eq_lit(&st.pool, pkg_seg_s, b"root") {
+        canon_pkg = st.exp_pkg;
+    } else {
+        let mut found_a = false;
+        let mut ai = 0usize;
+        while ai < vec_len(&st.exp_aliases) && !found_a {
+            let ae = vec_get_copy(&st.exp_aliases, ai);
+            if pool_eq(&st.pool, ae.alias_s, pkg_seg_s) {
+                canon_pkg = ae.pkg_s;
+                found_a = true;
+            }
+            ai = ai + 1;
+        }
+        if !found_a { return None; }
+    }
+    if mod_tail_s.start >= mod_tail_s.end { return None; }
+    let ms_start = vec_len(&st.pool);
+    if !append_pool_slice(&mut st.pool, canon_pkg)
+        || !append_pool_lit(&mut st.pool, b"::")
+        || !append_pool_slice(&mut st.pool, mod_tail_s) {
+        return None;
+    }
+    return Some(Slice { start: ms_start, end: vec_len(&st.pool) });
+}
+
+fn apply_src_caps(
+    st: &mut State,
+    base_ty: usize,
+    cap_start: usize,
+    cap_count: usize,
+    allow_tilde: bool,
+    line: usize,
+    col: usize,
+) -> Option<usize> {
+    if cap_count == 0 { return Some(base_ty); }
+    if base_ty < 7 || !vec_get_copy(&st.shapes, base_ty - 7).is_class {
+        let _ = fail_sem(st, 22, line, col);
+        return None;
+    }
+    let mut caps = vec_new::<ShapeCap>();
+    let mut ci = 0usize;
+    while ci < cap_count {
+        let cr = vec_get_copy(&st.src_caps, cap_start + ci);
+        if cr.tilde && !allow_tilde {
+            let _ = fail_sem(st, 22, cr.line, cr.column);
+            return None;
+        }
+        let mut canon_s = empty_slice();
+        if cr.is_qual {
+            match find_imp_mod(&st.pool, &st.imp_mods, cr.alias_s) {
+                Some(mi) => {
+                    let im = vec_get_copy(&st.imp_mods, mi);
+                    let mut m_canon = empty_slice();
+                    match resolve_imported_canon_mod(&mut *st, im.pkg_seg_s, im.mod_tail_s) {
+                        Some(ms) => { m_canon = ms; },
+                        None => { let _ = fail_sem(st, 22, cr.line, cr.column); return None; },
+                    };
+                    match find_exp_dep(&st.pool, &st.exp_deps, m_canon) {
+                        Some(di) => {
+                            let dep = vec_get_copy(&st.exp_deps, di);
+                            if !dep.has_iface { let _ = fail_unsup(st, 10, cr.line, cr.column); return None; }
+                            match find_dep_concept(&*st, m_canon, cr.name_s) {
+                                Some(dci) => { canon_s = vec_get_copy(&st.dep_concepts, dci).canon_s; },
+                                None => { let _ = fail_sem(st, 22, cr.line, cr.column); return None; },
+                            };
+                        },
+                        None => { let _ = fail_sem(st, 22, cr.line, cr.column); return None; },
+                    };
+                },
+                None => { let _ = fail_sem(st, 22, cr.line, cr.column); return None; },
+            };
+        } else {
+            match find_mod_concept(&*st, cr.name_s) {
+                Some(mci) => { canon_s = vec_get_copy(&st.mod_concepts, mci).canon_s; },
+                None => { let _ = fail_sem(st, 22, cr.line, cr.column); return None; },
+            };
+        }
+        if !push_shape_cap(&mut caps, ShapeCap { canon_s: canon_s, tilde: cr.tilde }) {
+            let _ = fail_fmt(st, 99, line, col);
+            return None;
+        }
+        ci = ci + 1;
+    }
+    // Sort by canon_s ASCII ascending and reject duplicate concepts
+    let mut si = 1usize;
+    while si < vec_len(&caps) {
+        let key = vec_get_copy(&caps, si);
+        let mut sj = si;
+        while sj > 0 && pool_cmp(&st.pool, vec_get_copy(&caps, sj - 1).canon_s, key.canon_s) == 2 {
+            let prev_cap = vec_get_copy(&caps, sj - 1);
+            vec_set_copy(&mut caps, sj, prev_cap);
+            sj = sj - 1;
+        }
+        vec_set_copy(&mut caps, sj, key);
+        si = si + 1;
+    }
+    let out_start = vec_len(&st.shape_caps);
+    ci = 0;
+    while ci < vec_len(&caps) {
+        let c = vec_get_copy(&caps, ci);
+        if ci > 0 && pool_eq(&st.pool, vec_get_copy(&caps, ci - 1).canon_s, c.canon_s) {
+            let _ = fail_sem(st, 22, line, col);
+            return None;
+        }
+        if !push_shape_cap(&mut st.shape_caps, c) {
+            let _ = fail_fmt(st, 99, line, col);
+            return None;
+        }
+        ci = ci + 1;
+    }
+    match build_capped_shape(&mut *st, base_ty, out_start, vec_len(&caps)) {
+        Some(tid) => { return Some(tid); },
+        None => { let _ = fail_fmt(st, 99, line, col); return None; },
+    };
 }
 
 fn push_shape_cap(v: &mut Vec<ShapeCap>, item: ShapeCap) -> bool {
@@ -3921,6 +4130,8 @@ type ModTypeField = {
     name_s: Slice,
     ty_ref_kind: u8, // 0=plain, 1=&[u8], 2=&T, 3=&mut T
     ty_name_s: Slice,
+    cap_start: usize,
+    cap_count: usize,
     is_priv: bool,
     line: usize,
     column: usize,
@@ -3931,6 +4142,9 @@ type ModTypeDecl = {
     is_union: bool,
     is_class: bool,
     decl_copy: bool,
+    has_destructor: bool,
+    dtor_body_start: usize,
+    dtor_body_end: usize,
     name_s: Slice,
     field_start: usize,
     field_count: usize,
@@ -3951,6 +4165,8 @@ type ModFn = {
     param_count: usize,
     ret_ref_kind: u8,
     ret_ty_s: Slice,
+    ret_cap_start: usize,
+    ret_cap_count: usize,
     has_ret_ty: bool,
     ret_ty: usize,
     clause_start: usize,
@@ -3973,6 +4189,8 @@ type ModParam = {
     name_s: Slice,
     ty_ref_kind: u8,
     ty_name_s: Slice,
+    cap_start: usize,
+    cap_count: usize,
     ty: usize,
     line: usize,
     column: usize,
@@ -4424,6 +4642,8 @@ type SrcTypeParseRes = {
     next: usize,
     ref_kind: u8, // 0=plain, 1=&[u8], 2=&T, 3=&mut T
     name_s: Slice,
+    cap_start: usize,
+    cap_count: usize,
 };
 
 fn parse_src_type_ref(
@@ -4435,7 +4655,7 @@ fn parse_src_type_ref(
     line: usize,
     col: usize,
 ) -> SrcTypeParseRes {
-    let fail_r = SrcTypeParseRes { ok: false, next: start_idx, ref_kind: 0, name_s: empty_slice() };
+    let fail_r = SrcTypeParseRes { ok: false, next: start_idx, ref_kind: 0, name_s: empty_slice(), cap_start: 0, cap_count: 0 };
     let mut i = start_idx;
     if i >= limit { let _ = fail_fmt(st, 22, line, col); return fail_r; }
     let mut rk = 0u8;
@@ -4447,7 +4667,7 @@ fn parse_src_type_ref(
             if i + 2 < limit && lex::get(tokens, i + 1).kind == 1
                 && tok_eq_2(src, lex::get(tokens, i + 1), 117, 56)
                 && tok_is_byte(src, lex::get(tokens, i + 2), 93) {
-                return SrcTypeParseRes { ok: true, next: i + 3, ref_kind: 1, name_s: empty_slice() };
+                return SrcTypeParseRes { ok: true, next: i + 3, ref_kind: 1, name_s: empty_slice(), cap_start: 0, cap_count: 0 };
             }
             let _ = fail_unsup(st, 7, line, col);
             return fail_r;
@@ -4476,11 +4696,50 @@ fn parse_src_type_ref(
         let _ = classify_qualified_type_use(&mut *st, src, tokens, i + 2, limit, name_s, line, col);
         return fail_r;
     }
-    if i < limit && (tok_is_byte(src, lex::get(tokens, i), 60) || tok_is_byte(src, lex::get(tokens, i), 43) || tok_is_byte(src, lex::get(tokens, i), 126)) {
+    if i < limit && tok_is_byte(src, lex::get(tokens, i), 60) {
         let _ = fail_unsup(st, 7, line, col);
         return fail_r;
     }
-    return SrcTypeParseRes { ok: true, next: i, ref_kind: rk, name_s: name_s };
+    let cap_start = vec_len(&st.src_caps);
+    let mut cap_count = 0usize;
+    while i < limit && (tok_is_byte(src, lex::get(tokens, i), 43) || tok_is_byte(src, lex::get(tokens, i), 126)) {
+        let is_tilde = tok_is_byte(src, lex::get(tokens, i), 126);
+        let cpos = text::position(src, lex::get(tokens, i).start);
+        i = i + 1;
+        if i >= limit || lex::get(tokens, i).kind != 1 {
+            let _ = fail_fmt(st, 22, cpos.line, cpos.column);
+            return fail_r;
+        }
+        let mut c1 = empty_slice();
+        match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { c1 = sl; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_r; } };
+        i = i + 1;
+        let mut is_qual = false;
+        let mut alias_s = empty_slice();
+        let mut cname_s = c1;
+        if i + 2 < limit && tok_is_byte(src, lex::get(tokens, i), 58) && tok_is_byte(src, lex::get(tokens, i + 1), 58) {
+            if lex::get(tokens, i + 2).kind != 1 {
+                let _ = fail_fmt(st, 22, cpos.line, cpos.column);
+                return fail_r;
+            }
+            is_qual = true;
+            alias_s = c1;
+            match copy_tok_to_pool(&mut *st, src, lex::get(tokens, i + 2)) { Some(sl) => { cname_s = sl; }, None => { let _ = fail_fmt(st, 99, 0, 0); return fail_r; } };
+            i = i + 3;
+        }
+        if !push_mod_cap_ref(&mut st.src_caps, ModCapRef {
+            name_s: cname_s,
+            tilde: is_tilde,
+            is_qual: is_qual,
+            alias_s: alias_s,
+            line: cpos.line,
+            column: cpos.column,
+        }) {
+            let _ = fail_fmt(st, 99, 0, 0);
+            return fail_r;
+        }
+        cap_count = cap_count + 1;
+    }
+    return SrcTypeParseRes { ok: true, next: i, ref_kind: rk, name_s: name_s, cap_start: cap_start, cap_count: cap_count };
 }
 
 fn resolve_source_type_ex(
@@ -4488,11 +4747,15 @@ fn resolve_source_type_ex(
     mod_types: &Vec<ModTypeDecl>,
     ref_kind: u8,
     name_s: Slice,
+    cap_start: usize,
+    cap_count: usize,
     allow_void: bool,
+    allow_tilde: bool,
     line: usize,
     col: usize,
 ) -> Option<usize> {
     if ref_kind == 1 {
+        if cap_count > 0 { let _ = fail_sem(st, 22, line, col); return None; }
         match build_ref_shape(&mut *st, 1, 0) {
             Some(tid) => { return Some(tid); },
             None => { let _ = fail_fmt(st, 99, line, col); return None; },
@@ -4503,6 +4766,12 @@ fn resolve_source_type_ex(
         Some(tid) => { inner_ty = tid; },
         None => { return None; },
     };
+    if cap_count > 0 {
+        match apply_src_caps(&mut *st, inner_ty, cap_start, cap_count, allow_tilde && ref_kind == 0, line, col) {
+            Some(ctid) => { inner_ty = ctid; },
+            None => { return None; },
+        };
+    }
     if ref_kind == 0 {
         return Some(inner_ty);
     }
@@ -4603,11 +4872,13 @@ fn resolve_all_mod_types(
                 let mut ftys = vec_new::<usize>();
                 let mut fprivs = vec_new::<bool>();
                 let mut all_copy = true;
+                let mut all_drop = true;
                 let mut fi = 0usize;
                 while fi < td.field_count && ready {
                     let tf = vec_get_copy(mod_tfields, td.field_start + fi);
                     let mut fty = 0usize;
                     if tf.ty_ref_kind == 1 {
+                        if tf.cap_count > 0 { return fail_sem(st, 22, tf.line, tf.column); }
                         match build_ref_shape(&mut *st, 1, 0) {
                             Some(tid) => { fty = tid; },
                             None => { return fail_fmt(st, 99, td.line, td.column); },
@@ -4627,6 +4898,12 @@ fn resolve_all_mod_types(
                             };
                         }
                         if ready {
+                            if tf.cap_count > 0 {
+                                match apply_src_caps(&mut *st, base_ty, tf.cap_start, tf.cap_count, false, tf.line, tf.column) {
+                                    Some(ctid) => { base_ty = ctid; },
+                                    None => { return false; },
+                                };
+                            }
                             if tf.ty_ref_kind == 0 {
                                 fty = base_ty;
                             } else {
@@ -4643,6 +4920,7 @@ fn resolve_all_mod_types(
                             return fail_unsup(st, 7, tf.line, tf.column);
                         }
                         if !type_is_copy(&*st, fty) { all_copy = false; }
+                        if !type_is_droppable(&*st, fty) { all_drop = false; }
                         if !push_slice(&mut fnames, tf.name_s) || !push_usize(&mut ftys, fty) {
                             return fail_fmt(st, 99, td.line, td.column);
                         }
@@ -4656,6 +4934,10 @@ fn resolve_all_mod_types(
                 if ready {
                     let mut eff_copy = all_copy;
                     if td.is_class {
+                        if td.has_destructor {
+                            if td.field_count == 0 { return fail_unsup(st, 9, td.line, td.column); }
+                            if td.decl_copy || !all_drop { return fail_sem(st, 22, td.line, td.column); }
+                        }
                         if td.field_count == 0 && td.decl_copy {
                             return fail_unsup(st, 9, td.line, td.column);
                         }
@@ -4671,6 +4953,11 @@ fn resolve_all_mod_types(
                         td.has_tag, td.tag_field_s, td.tag_payload_s, td.tag_mem_start, td.tag_mem_count,
                     ) {
                         Some(tid) => {
+                            if td.has_destructor {
+                                let mut sdm = vec_get_copy(&st.shapes, tid - 7);
+                                sdm.has_destructor = true;
+                                vec_set_copy(&mut st.shapes, tid - 7, sdm);
+                            }
                             if td.has_tag && !validate_tag_table(&*st, tid, td.tag_field_s, td.tag_payload_s, td.tag_mem_start, td.tag_mem_count) {
                                 return fail_sem(st, 22, td.line, td.column);
                             }
@@ -6765,7 +7052,7 @@ fn check_fn_body(
                 i = i + 1;
                 let tr = parse_src_type_ref(&mut *st, src, tokens, i, limit, pos.line, pos.column);
                 if !tr.ok { return false; }
-                match resolve_source_type_ex(&mut *st, mod_types, tr.ref_kind, tr.name_s, false, pos.line, pos.column) {
+                match resolve_source_type_ex(&mut *st, mod_types, tr.ref_kind, tr.name_s, tr.cap_start, tr.cap_count, false, false, pos.line, pos.column) {
                     Some(tid) => { ann_ty = tid; },
                     None => { return false; },
                 };
@@ -7477,6 +7764,8 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                             name_s: fn_s,
                                             ty_ref_kind: tr.ref_kind,
                                             ty_name_s: tr.name_s,
+                                            cap_start: tr.cap_start,
+                                            cap_count: tr.cap_count,
                                             is_priv: false,
                                             line: fpos.line,
                                             column: fpos.column,
@@ -7496,6 +7785,9 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                     is_union: is_union,
                                     is_class: false,
                                     decl_copy: false,
+                                    has_destructor: false,
+                                    dtor_body_start: 0,
+                                    dtor_body_end: 0,
                                     name_s: tname_s,
                                     field_start: tf_start,
                                     field_count: tf_count,
@@ -7537,6 +7829,9 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 let cf_start = vec_len(&mod_tfields);
                                 let mut cf_count = 0usize;
                                 let mut decl_copy = false;
+                                let mut has_destructor = false;
+                                let mut dtor_body_start = 0usize;
+                                let mut dtor_body_end = 0usize;
                                 let mut has_tag = false;
                                 let mut tag_field_s = empty_slice();
                                 let mut tag_payload_s = empty_slice();
@@ -7553,7 +7848,24 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                         i = i + 1;
                                         done_cls = true;
                                     } else if ct.kind == 1 && tok_eq_4(&src, ct, 100, 114, 111, 112) {
-                                        return fail_unsup(st, 9, cpos.line, cpos.column); // drop(...) in Slice 3
+                                        // drop(&mut self) { ... }
+                                        if has_destructor { return fail_sem(st, 22, cpos.line, cpos.column); }
+                                        if i + 6 >= count
+                                            || !tok_is_byte(&src, lex::get(&tokens, i + 1), 40)
+                                            || !tok_is_byte(&src, lex::get(&tokens, i + 2), 38)
+                                            || !tok_eq_3(&src, lex::get(&tokens, i + 3), 109, 117, 116)
+                                            || !tok_eq_4(&src, lex::get(&tokens, i + 4), 115, 101, 108, 102)
+                                            || !tok_is_byte(&src, lex::get(&tokens, i + 5), 41)
+                                            || !tok_is_byte(&src, lex::get(&tokens, i + 6), 123) {
+                                            return fail_fmt(st, 22, cpos.line, cpos.column);
+                                        }
+                                        has_destructor = true;
+                                        dtor_body_start = i + 6;
+                                        match skip_balanced_braces(&src, &tokens, i + 6, count) {
+                                            Some(nxt) => { dtor_body_end = nxt; i = nxt; },
+                                            None => { return fail_fmt(st, 22, cpos.line, cpos.column); },
+                                        };
+                                        if i < count && tok_is_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
                                     } else if ct.kind == 1 && tok_eq_4(&src, ct, 99, 111, 112, 121)
                                         && !(i + 1 < count && tok_is_byte(&src, lex::get(&tokens, i + 1), 58)) {
                                         // bare `copy [where ...]` (only allowed on private classes; pub class requires `pub copy`)
@@ -7778,6 +8090,8 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                                 name_s: fn_s,
                                                 ty_ref_kind: tr.ref_kind,
                                                 ty_name_s: tr.name_s,
+                                                cap_start: tr.cap_start,
+                                                cap_count: tr.cap_count,
                                                 is_priv: f_priv,
                                                 line: fpos.line,
                                                 column: fpos.column,
@@ -7819,6 +8133,9 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                     is_union: false,
                                     is_class: true,
                                     decl_copy: decl_copy,
+                                    has_destructor: has_destructor,
+                                    dtor_body_start: dtor_body_start,
+                                    dtor_body_end: dtor_body_end,
                                     name_s: cname_s,
                                     field_start: cf_start,
                                     field_count: cf_count,
@@ -7900,6 +8217,8 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                             name_s: pn_s,
                                             ty_ref_kind: tr.ref_kind,
                                             ty_name_s: tr.name_s,
+                                            cap_start: tr.cap_start,
+                                            cap_count: tr.cap_count,
                                             ty: 0,
                                             line: ppos.line,
                                             column: ppos.column,
@@ -7910,6 +8229,8 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 }
                                 let mut ret_ref_kind = 0u8;
                                 let mut ret_ty_s = empty_slice();
+                                let mut ret_cap_start = 0usize;
+                                let mut ret_cap_count = 0usize;
                                 let mut has_ret_ty = false;
                                 if i < count && tok_eq_2(&src, lex::get(&tokens, i), 45, 62) {
                                     i = i + 1;
@@ -7917,6 +8238,8 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                     if !tr.ok { return false; }
                                     ret_ref_kind = tr.ref_kind;
                                     ret_ty_s = tr.name_s;
+                                    ret_cap_start = tr.cap_start;
+                                    ret_cap_count = tr.cap_count;
                                     has_ret_ty = true;
                                     i = tr.next;
                                 }
@@ -7976,6 +8299,8 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                     param_count: p_count,
                                     ret_ref_kind: ret_ref_kind,
                                     ret_ty_s: ret_ty_s,
+                                    ret_cap_start: ret_cap_start,
+                                    ret_cap_count: ret_cap_count,
                                     has_ret_ty: has_ret_ty,
                                     ret_ty: 6,
                                     clause_start: clause_start,
@@ -7995,13 +8320,71 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 }) {
                                     return fail_fmt(st, 99, 0, 0);
                                 }
+                            } else if tk.kind == 1 && (tok_eq_6(&src, tk, 108, 105, 110, 101, 97, 114)
+                                || (tk.end - tk.start == 7 && text::byte_at(&src, tk.start) == 99 && text::byte_at(&src, tk.start + 1) == 111
+                                    && text::byte_at(&src, tk.start + 2) == 110 && text::byte_at(&src, tk.start + 3) == 99
+                                    && text::byte_at(&src, tk.start + 4) == 101 && text::byte_at(&src, tk.start + 5) == 112
+                                    && text::byte_at(&src, tk.start + 6) == 116)) {
+                                // [pub] [linear] concept Name {}
+                                let mut is_lin_c = false;
+                                if tok_eq_6(&src, tk, 108, 105, 110, 101, 97, 114) {
+                                    is_lin_c = true;
+                                    i = i + 1;
+                                    if i >= count { return fail_fmt(st, 22, posk.line, posk.column); }
+                                    let ck = lex::get(&tokens, i);
+                                    if !(ck.kind == 1 && ck.end - ck.start == 7 && text::byte_at(&src, ck.start) == 99 && text::byte_at(&src, ck.start + 1) == 111
+                                        && text::byte_at(&src, ck.start + 2) == 110 && text::byte_at(&src, ck.start + 3) == 99
+                                        && text::byte_at(&src, ck.start + 4) == 101 && text::byte_at(&src, ck.start + 5) == 112
+                                        && text::byte_at(&src, ck.start + 6) == 116) {
+                                        return fail_fmt(st, 22, posk.line, posk.column);
+                                    }
+                                }
+                                if !is_lin_c { return fail_unsup(st, 9, posk.line, posk.column); }
+                                i = i + 1;
+                                if i >= count { return fail_fmt(st, 22, posk.line, posk.column); }
+                                let cn = lex::get(&tokens, i);
+                                if cn.kind != 1 || is_reserved_tok(&src, cn) { return fail_fmt(st, 22, posk.line, posk.column); }
+                                let mut cname_s = empty_slice();
+                                match copy_tok_to_pool(&mut *st, &src, cn) { Some(sl) => { cname_s = sl; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                                if is_builtin_type_name(&st.pool, cname_s) { return fail_sem(st, 14, posk.line, posk.column); }
+                                match find_mod_concept(&*st, cname_s) { Some(_) => { return fail_sem(st, 14, posk.line, posk.column); }, None => {} };
+                                i = i + 1;
+                                if i + 1 >= count || !tok_is_byte(&src, lex::get(&tokens, i), 123) {
+                                    return fail_unsup(st, 9, posk.line, posk.column);
+                                }
+                                if !tok_is_byte(&src, lex::get(&tokens, i + 1), 125) {
+                                    return fail_unsup(st, 9, posk.line, posk.column); // concept with members unsupported
+                                }
+                                i = i + 2;
+                                let cs_s = vec_len(&st.pool);
+                                if !append_pool_slice(&mut st.pool, st.exp_mod) || !append_pool_lit(&mut st.pool, b"::") || !append_pool_slice(&mut st.pool, cname_s) {
+                                    return fail_fmt(st, 99, 0, 0);
+                                }
+                                let c_canon = Slice { start: cs_s, end: vec_len(&st.pool) };
+                                if !push_mod_concept(&mut st.mod_concepts, ModConceptDecl {
+                                    is_pub: is_pub,
+                                    name_s: cname_s,
+                                    canon_s: c_canon,
+                                    line: posk.line,
+                                    column: posk.column,
+                                }) { return fail_fmt(st, 99, 0, 0); }
                             } else {
-                                // Non-type/non-fn item (e.g. class, concept) is outside Slice 1.
+                                // Non-type/non-fn item is outside current slice.
                                 return fail_unsup(st, 9, posk.line, posk.column);
                             }
                         }
                     }
 
+                    // Reject type/concept name collision
+                    let mut cti = 0usize;
+                    while cti < vec_len(&mod_types) {
+                        let td0 = vec_get_copy(&mod_types, cti);
+                        match find_mod_concept(&*st, td0.name_s) {
+                            Some(_) => { return fail_sem(st, 14, td0.line, td0.column); },
+                            None => {},
+                        };
+                        cti = cti + 1;
+                    }
                     // Pass 1.5: Resolve transparent type shapes and function signatures.
                     if !resolve_all_mod_types(&mut *st, &mut mod_types, &mod_tfields) {
                         return false;
@@ -8009,7 +8392,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                     let mut pi_all = 0usize;
                     while pi_all < vec_len(&mod_params) {
                         let mut mp = vec_get_copy(&mod_params, pi_all);
-                        match resolve_source_type_ex(&mut *st, &mod_types, mp.ty_ref_kind, mp.ty_name_s, false, mp.line, mp.column) {
+                        match resolve_source_type_ex(&mut *st, &mod_types, mp.ty_ref_kind, mp.ty_name_s, mp.cap_start, mp.cap_count, false, true, mp.line, mp.column) {
                             Some(tid) => { mp.ty = tid; vec_set_copy(&mut mod_params, pi_all, mp); },
                             None => { return false; },
                         };
@@ -8019,7 +8402,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                     while fi < vec_len(&mod_fns) {
                         let mut mf = vec_get_copy(&mod_fns, fi);
                         if mf.has_ret_ty {
-                            match resolve_source_type_ex(&mut *st, &mod_types, mf.ret_ref_kind, mf.ret_ty_s, true, mf.line, mf.column) {
+                            match resolve_source_type_ex(&mut *st, &mod_types, mf.ret_ref_kind, mf.ret_ty_s, mf.ret_cap_start, mf.ret_cap_count, true, false, mf.line, mf.column) {
                                 Some(tid) => { mf.ret_ty = tid; },
                                 None => { return false; },
                             };
@@ -8031,7 +8414,65 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                         fi = fi + 1;
                     }
 
-                    // Pass 2: Semantically check EVERY function body (both pub and private) before minting .cappui.check!
+                    // Pass 2: Semantically check EVERY function body (both pub and private) and class destructors!
+                    let mut dti = 0usize;
+                    while dti < vec_len(&mod_types) {
+                        let td = vec_get_copy(&mod_types, dti);
+                        if td.has_destructor {
+                            let mut self_ref_ty = 0usize;
+                            match build_ref_shape(&mut *st, 3, td.resolved_ty) {
+                                Some(tid) => { self_ref_ty = tid; },
+                                None => { return fail_fmt(st, 99, td.line, td.column); },
+                            };
+                            let self_start = vec_len(&st.pool);
+                            if !append_pool_lit(&mut st.pool, b"self") { return fail_fmt(st, 99, td.line, td.column); }
+                            let self_s = Slice { start: self_start, end: vec_len(&st.pool) };
+                            let dp_start = vec_len(&mod_params);
+                            if !push_mod_param(&mut mod_params, ModParam {
+                                name_s: self_s,
+                                ty_ref_kind: 3,
+                                ty_name_s: td.name_s,
+                                cap_start: 0,
+                                cap_count: 0,
+                                ty: self_ref_ty,
+                                line: td.line,
+                                column: td.column,
+                            }) { return fail_fmt(st, 99, td.line, td.column); }
+                            let df_idx = vec_len(&mod_fns);
+                            if !push_mod_fn(&mut mod_fns, ModFn {
+                                is_pub: false,
+                                name_s: self_s,
+                                param_start: dp_start,
+                                param_count: 1,
+                                ret_ref_kind: 0,
+                                ret_ty_s: empty_slice(),
+                                ret_cap_start: 0,
+                                ret_cap_count: 0,
+                                has_ret_ty: false,
+                                ret_ty: 6,
+                                clause_start: 0,
+                                clause_end: 0,
+                                writes_mode: 1,
+                                write_start: 0,
+                                write_count: 0,
+                                has_ensures_borrows: false,
+                                eb_start: 0,
+                                eb_count: 0,
+                                borrow_start: 0,
+                                borrow_count: 0,
+                                body_start: td.dtor_body_start,
+                                body_end: td.dtor_body_end,
+                                line: td.line,
+                                column: td.column,
+                            }) { return fail_fmt(st, 99, td.line, td.column); }
+                            if !check_fn_body(&mut *st, &src, &tokens, &mod_types, &mut mod_fns, &mod_params, df_idx) {
+                                return false;
+                            }
+                            let _ = vec_pop(&mut mod_fns);
+                            let _ = vec_pop(&mut mod_params);
+                        }
+                        dti = dti + 1;
+                    }
                     fi = 0;
                     while fi < vec_len(&mod_fns) {
                         if !check_fn_body(&mut *st, &src, &tokens, &mod_types, &mut mod_fns, &mod_params, fi) {
@@ -8040,7 +8481,20 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                         fi = fi + 1;
                     }
 
-                    // Pass 3: Reject private classes leaking into public API, then project exports.
+                    // Pass 3: Reject private classes/concepts leaking into public API, then project exports.
+                    let mut mci_e = 0usize;
+                    while mci_e < vec_len(&st.mod_concepts) {
+                        let mc = vec_get_copy(&st.mod_concepts, mci_e);
+                        if mc.is_pub {
+                            if !push_concept_export(&mut st.concepts, ConceptExport {
+                                name_s: mc.name_s,
+                                canon_s: mc.canon_s,
+                                is_linear: true,
+                            }) { return fail_fmt(st, 99, 0, 0); }
+                        }
+                        mci_e = mci_e + 1;
+                    }
+                    sort_concept_exports(&st.pool, &mut st.concepts);
                     let mut ti = 0usize;
                     while ti < vec_len(&mod_types) {
                         let td = vec_get_copy(&mod_types, ti);
@@ -8049,7 +8503,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                             let mut sfi = 0usize;
                             while sfi < sd.field_count {
                                 let fty = vec_get_copy(&st.shape_fields, sd.field_start + sfi).ty;
-                                if ty_contains_priv_class(&*st, &mod_types, fty) {
+                                if ty_contains_priv_class(&*st, &mod_types, fty) || ty_contains_priv_concept(&*st, fty) {
                                     return fail_unsup(st, 9, td.line, td.column);
                                 }
                                 sfi = sfi + 1;
@@ -8070,7 +8524,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                     while fi < vec_len(&mod_fns) {
                         let mf = vec_get_copy(&mod_fns, fi);
                         if mf.is_pub {
-                            if ty_contains_priv_class(&*st, &mod_types, mf.ret_ty) {
+                            if ty_contains_priv_class(&*st, &mod_types, mf.ret_ty) || ty_contains_priv_concept(&*st, mf.ret_ty) {
                                 return fail_unsup(st, 9, mf.line, mf.column);
                             }
                             if mf.ret_ty >= 7 { need_v2 = true; }
@@ -8078,7 +8532,7 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                             let mut pi = 0usize;
                             while pi < mf.param_count {
                                 let pty = vec_get_copy(&mod_params, mf.param_start + pi).ty;
-                                if ty_contains_priv_class(&*st, &mod_types, pty) {
+                                if ty_contains_priv_class(&*st, &mod_types, pty) || ty_contains_priv_concept(&*st, pty) {
                                     return fail_unsup(st, 9, mf.line, mf.column);
                                 }
                                 if pty >= 7 { need_v2 = true; }
@@ -8807,6 +9261,8 @@ pub fn run_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
         p_target: empty_target(),
         p_deps: vec_new(),
         concepts: vec_new(),
+        mod_concepts: vec_new(),
+        src_caps: vec_new(),
         shapes: vec_new(),
         shape_caps: vec_new(),
         shape_fields: vec_new(),
