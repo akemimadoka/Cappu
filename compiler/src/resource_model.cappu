@@ -433,10 +433,39 @@ fn generic_references(b: &mut Builder, p: &bound::Bound, references: bool) -> bo
     return true;
 }
 
+// Stage 0 permits reference parameters only on source functions. A host
+// grant describes an operation, not an FFI borrow or lifetime contract.
+// Inspect resolved types so a reference inside a record is not hidden.
+fn external_reference_parameter(p: &Types) -> Option<usize> {
+    let mut i = 0usize;
+    while i < function_count(p) {
+        if external(p, i) {
+            let params = function(p, i).parameters;
+            let mut j = 0usize;
+            while j < params.count {
+                let param = parameter(p, params.start + j);
+                if holds_references(p, param.type_id) { return Some(param.name.start); }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
 fn resolve_mode(p: bound::Bound, references: bool) -> result::Result<Types, Diagnostic> {
     match build(&p, references) {
         Err(e) => { return result::err(Diagnostic { phase: 4, code: e.code, position: bound::position(&p, e.at) }); },
-        Ok(data) => { return result::ok(Types { bound: p, data: data }); },
+        Ok(data) => {
+            let model = Types { bound: p, data: data };
+            if references {
+                match external_reference_parameter(&model) {
+                    Some(at) => { return result::err(Diagnostic { phase: 4, code: 10, position: position(&model, at) }); },
+                    None => {},
+                };
+            }
+            return result::ok(model);
+        },
     };
 }
 pub fn resolve(p: bound::Bound) -> result::Result<Types, Diagnostic> { return resolve_mode(p, false); }

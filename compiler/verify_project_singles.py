@@ -6,6 +6,7 @@ from pathlib import Path
 
 from compiler import verify_generic_native as native
 from compiler import verify_project_priors as priors
+from compiler import verify_reference_model as references
 from compiler import verify_scalar_reference as protocol
 from compiler.verify_lexer import COMPILER_MANIFEST, QUERY_BUILD, digest
 
@@ -59,6 +60,11 @@ def fixtures():
         ('shadow', 'let raw = 1; unsafe { return raw(); }', 49, 'E2001', 5),
     ]:
         cases.append(rejection(name, DECL + 'fn main() -> i32 { ' + body + ' }\n', code, 2, column, reason))
+    for case in references.fixtures():
+        if case['id'] in {'C4852', 'C4853', 'C4854', 'C4855', 'C4856'}:
+            error = case['expected']['diagnostic']
+            cases.append(rejection(case['id'], case['source'], 'E0002', 1, error['byte_offset'] + 1, error['code']))
+    cases.append(success('source-reference', 'fn z(x:&i32)->i32{return *x;} fn main()->i32{let a=3;return z(&a);}', 3))
     return cases
 
 

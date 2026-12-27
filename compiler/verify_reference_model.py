@@ -25,7 +25,7 @@ def fixtures():
     require(type(data.get('schema')) is int and data['schema'] == 1
             and data.get('scope') == 'reference-type-identities-only', 'wrong reference model scope')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'C{i}' for i in range(4840, 4852)], 'missing reference model cases')
+    require([c['id'] for c in cases] == [f'C{i}' for i in range(4840, 4857)], 'missing reference model cases')
     for c in cases:
         require(hashlib.sha256(c['source'].encode()).hexdigest() == c['source_sha256'], 'frozen source changed')
     return cases
