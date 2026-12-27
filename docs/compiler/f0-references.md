@@ -322,9 +322,11 @@ A4c-R4c 接通 D077 的标量引用叶：`type` 记录的字段可为 `&T` / `&m
 - 弱化：独占叶可在注解 `let m: &T = h.a`、共享实参、共享结果与类型为 `&T` 的构造器字段处弱化为共享引用，叶仍被移出，`m` 继续持有原来的独占贷款。这与独占名称不同，名称在这些位置是重借用，之后仍可使用。
 - 执行：计划以位置种类 7（存放在形参 / 局部记录中的叶所指）解引用 `*h.a`；C11 在记录定义前声明字段用到的描述符类型，含引用叶的记录不生成 JSON 输出函数。
 
+引用字段是叶而不是记录：`v.r.x` 及其借用报 4/13（Stage 0 E2008），须先绑定 `let q = v.r;` 再访问 `q.x`。临时记录的叶（`mk(&p).r.x`）Stage 0 接受，F0 仍报 4/10。
+
 直接写 `&*v.a` 或 `&mut *v.a` 需要在重借用计划中保留字段描述符的位置。当前 F0 在定型阶段报 5/10，不生成 C，Stage 0 报 E0002。两端均支持先取出 `let a = v.a` 再写 `&*a` 或 `&mut *a`。
 
-[leaves.json](../../compiler/fixtures/references/leaves.json)（RL-01–RL-132）收录 Stage 0 `leaf_borrows` 测试中标量叶的程序及补充用例，由 [verify_reference_leaves.py](../../compiler/verify_reference_leaves.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 / E3010 的代码与位置均与 Stage 0 一致，E2010 / E0002 / E2001 核对代码。同一门槛还用 [allocation_faults.py](../../compiler/allocation_faults.py) 让发射器的每次向量扩容依次失败，要求被拒绝的程序不会因此被接受，失败时也不写出 C。
+[leaves.json](../../compiler/fixtures/references/leaves.json)（RL-01–RL-143）收录 Stage 0 `leaf_borrows` 测试中标量叶的程序及补充用例，由 [verify_reference_leaves.py](../../compiler/verify_reference_leaves.py) 在资源流程门槛中执行：接受用例由 F0 生成 C 并以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 / E3010 的代码与位置均与 Stage 0 一致，E2010 / E0002 / E2001 核对代码。同一门槛还用 [allocation_faults.py](../../compiler/allocation_faults.py) 让发射器的每次向量扩容依次失败，要求被拒绝的程序不会因此被接受，失败时也不写出 C。
 
 已知差异与限制：
 

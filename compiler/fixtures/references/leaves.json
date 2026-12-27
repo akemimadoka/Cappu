@@ -2540,6 +2540,216 @@
      "choices_used": 0
     }
    }
+  },
+  {
+   "id": "RL-133",
+   "source": "type P = { x: i32 };\ntype V = { r: &P };\nfn main() -> i32 {\n    let mut p = P { x: 1 };\n    let v = V { r: &mut p };\n    let m = &v.r.x;\n    return *m;\n}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2008",
+     "line": 6,
+     "column": 14
+    },
+    "f0": {
+     "stage": 4,
+     "code": 13,
+     "line": 6,
+     "column": 14
+    }
+   }
+  },
+  {
+   "id": "RL-134",
+   "source": "type I = { y: i32 };\ntype P = { x: i32, i: I };\ntype V = { r: &P };\ntype E = { r: &mut P };\ntype W = { v: V, n: i32 };\nfn g(q: &i32) -> i32 { return *q; }\nfn h(q: &mut i32) -> i32 { *q = 8; return *q; }\nfn gp(q: &P) -> i32 { return q.x; }\nfn id(q: &P) -> &P ensures borrows { return <- q; } { return q; }\nfn im(q: &mut P) -> &mut P ensures borrows { return <- q; } { return q; }\nfn mk(q: &P) -> V ensures borrows { return.r <- q; } { return V { r: q }; }\nfn main() -> i32 { let mut p = P { x: 1, i: I { y: 2 } }; let v = V { r: &mut p }; let q = v.r; let m = &q.x; return *m; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-135",
+   "source": "type I = { y: i32 };\ntype P = { x: i32, i: I };\ntype V = { r: &P };\ntype E = { r: &mut P };\ntype W = { v: V, n: i32 };\nfn g(q: &i32) -> i32 { return *q; }\nfn h(q: &mut i32) -> i32 { *q = 8; return *q; }\nfn gp(q: &P) -> i32 { return q.x; }\nfn id(q: &P) -> &P ensures borrows { return <- q; } { return q; }\nfn im(q: &mut P) -> &mut P ensures borrows { return <- q; } { return q; }\nfn mk(q: &P) -> V ensures borrows { return.r <- q; } { return V { r: q }; }\nfn main() -> i32 { let mut p = P { x: 1, i: I { y: 2 } }; let v = V { r: &p }; return v.r.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2008",
+     "line": 12,
+     "column": 87
+    },
+    "f0": {
+     "stage": 4,
+     "code": 13,
+     "line": 12,
+     "column": 87
+    }
+   }
+  },
+  {
+   "id": "RL-136",
+   "source": "type I = { y: i32 };\ntype P = { x: i32, i: I };\ntype V = { r: &P };\ntype E = { r: &mut P };\ntype W = { v: V, n: i32 };\nfn g(q: &i32) -> i32 { return *q; }\nfn h(q: &mut i32) -> i32 { *q = 8; return *q; }\nfn gp(q: &P) -> i32 { return q.x; }\nfn id(q: &P) -> &P ensures borrows { return <- q; } { return q; }\nfn im(q: &mut P) -> &mut P ensures borrows { return <- q; } { return q; }\nfn mk(q: &P) -> V ensures borrows { return.r <- q; } { return V { r: q }; }\nfn main() -> i32 { let mut p = P { x: 1, i: I { y: 2 } }; let v = V { r: &p }; let k = v.r.i; return k.y; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2008",
+     "line": 12,
+     "column": 88
+    },
+    "f0": {
+     "stage": 4,
+     "code": 13,
+     "line": 12,
+     "column": 88
+    }
+   }
+  },
+  {
+   "id": "RL-137",
+   "source": "type I = { y: i32 };\ntype P = { x: i32, i: I };\ntype V = { r: &P };\ntype E = { r: &mut P };\ntype W = { v: V, n: i32 };\nfn g(q: &i32) -> i32 { return *q; }\nfn h(q: &mut i32) -> i32 { *q = 8; return *q; }\nfn gp(q: &P) -> i32 { return q.x; }\nfn id(q: &P) -> &P ensures borrows { return <- q; } { return q; }\nfn im(q: &mut P) -> &mut P ensures borrows { return <- q; } { return q; }\nfn mk(q: &P) -> V ensures borrows { return.r <- q; } { return V { r: q }; }\nfn main() -> i32 { let mut p = P { x: 1, i: I { y: 2 } }; let v = V { r: &p }; return g(&v.r.x); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2008",
+     "line": 12,
+     "column": 90
+    },
+    "f0": {
+     "stage": 4,
+     "code": 13,
+     "line": 12,
+     "column": 90
+    }
+   }
+  },
+  {
+   "id": "RL-138",
+   "source": "type I = { y: i32 };\ntype P = { x: i32, i: I };\ntype V = { r: &P };\ntype E = { r: &mut P };\ntype W = { v: V, n: i32 };\nfn g(q: &i32) -> i32 { return *q; }\nfn h(q: &mut i32) -> i32 { *q = 8; return *q; }\nfn gp(q: &P) -> i32 { return q.x; }\nfn id(q: &P) -> &P ensures borrows { return <- q; } { return q; }\nfn im(q: &mut P) -> &mut P ensures borrows { return <- q; } { return q; }\nfn mk(q: &P) -> V ensures borrows { return.r <- q; } { return V { r: q }; }\nfn main() -> i32 { let mut p = P { x: 1, i: I { y: 2 } }; let v = V { r: &p }; return (*v.r).x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-139",
+   "source": "type I = { y: i32 };\ntype P = { x: i32, i: I };\ntype V = { r: &P };\ntype E = { r: &mut P };\ntype W = { v: V, n: i32 };\nfn g(q: &i32) -> i32 { return *q; }\nfn h(q: &mut i32) -> i32 { *q = 8; return *q; }\nfn gp(q: &P) -> i32 { return q.x; }\nfn id(q: &P) -> &P ensures borrows { return <- q; } { return q; }\nfn im(q: &mut P) -> &mut P ensures borrows { return <- q; } { return q; }\nfn mk(q: &P) -> V ensures borrows { return.r <- q; } { return V { r: q }; }\nfn main() -> i32 { let mut p = P { x: 1, i: I { y: 2 } }; let v = E { r: &mut p }; let m = &mut v.r.x; *m = 3; return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2008",
+     "line": 12,
+     "column": 97
+    },
+    "f0": {
+     "stage": 4,
+     "code": 13,
+     "line": 12,
+     "column": 97
+    }
+   }
+  },
+  {
+   "id": "RL-140",
+   "source": "type I = { y: i32 };\ntype P = { x: i32, i: I };\ntype V = { r: &P };\ntype E = { r: &mut P };\ntype W = { v: V, n: i32 };\nfn g(q: &i32) -> i32 { return *q; }\nfn h(q: &mut i32) -> i32 { *q = 8; return *q; }\nfn gp(q: &P) -> i32 { return q.x; }\nfn id(q: &P) -> &P ensures borrows { return <- q; } { return q; }\nfn im(q: &mut P) -> &mut P ensures borrows { return <- q; } { return q; }\nfn mk(q: &P) -> V ensures borrows { return.r <- q; } { return V { r: q }; }\nfn main() -> i32 { let mut p = P { x: 1, i: I { y: 2 } }; let v = E { r: &mut p }; let q = v.r; let m = &mut q.x; *m = 3; return p.x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-141",
+   "source": "type I = { y: i32 };\ntype P = { x: i32, i: I };\ntype V = { r: &P };\ntype E = { r: &mut P };\ntype W = { v: V, n: i32 };\nfn g(q: &i32) -> i32 { return *q; }\nfn h(q: &mut i32) -> i32 { *q = 8; return *q; }\nfn gp(q: &P) -> i32 { return q.x; }\nfn id(q: &P) -> &P ensures borrows { return <- q; } { return q; }\nfn im(q: &mut P) -> &mut P ensures borrows { return <- q; } { return q; }\nfn mk(q: &P) -> V ensures borrows { return.r <- q; } { return V { r: q }; }\nfn main() -> i32 { let mut p = P { x: 1, i: I { y: 2 } }; let w = W { v: V { r: &p }, n: 1 }; let m = &w.v.r.x; return *m; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2008",
+     "line": 12,
+     "column": 104
+    },
+    "f0": {
+     "stage": 4,
+     "code": 13,
+     "line": 12,
+     "column": 104
+    }
+   }
+  },
+  {
+   "id": "RL-142",
+   "source": "type I = { y: i32 };\ntype P = { x: i32, i: I };\ntype V = { r: &P };\ntype E = { r: &mut P };\ntype W = { v: V, n: i32 };\nfn g(q: &i32) -> i32 { return *q; }\nfn h(q: &mut i32) -> i32 { *q = 8; return *q; }\nfn gp(q: &P) -> i32 { return q.x; }\nfn id(q: &P) -> &P ensures borrows { return <- q; } { return q; }\nfn im(q: &mut P) -> &mut P ensures borrows { return <- q; } { return q; }\nfn mk(q: &P) -> V ensures borrows { return.r <- q; } { return V { r: q }; }\nfn main() -> i32 { let mut p = P { x: 1, i: I { y: 2 } }; let w = W { v: V { r: &p }, n: 1 }; let q = w.v.r; let m = &q.i.y; return *m; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 2,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "RL-143",
+   "source": "type I = { y: i32 };\ntype P = { x: i32, i: I };\ntype V = { r: &P };\ntype E = { r: &mut P };\ntype W = { v: V, n: i32 };\nfn g(q: &i32) -> i32 { return *q; }\nfn h(q: &mut i32) -> i32 { *q = 8; return *q; }\nfn gp(q: &P) -> i32 { return q.x; }\nfn id(q: &P) -> &P ensures borrows { return <- q; } { return q; }\nfn im(q: &mut P) -> &mut P ensures borrows { return <- q; } { return q; }\nfn mk(q: &P) -> V ensures borrows { return.r <- q; } { return V { r: q }; }\nfn main() -> i32 { let mut p = P { x: 1, i: I { y: 2 } }; return id(&p).x; }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
   }
  ]
 }

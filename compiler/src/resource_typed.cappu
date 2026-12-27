@@ -1135,7 +1135,20 @@ fn drain_projections(c: &mut Context, program: &bind::Types) -> bool {
             } else {
             if receiver < 7 || receiver >= bind::type_count(program) { return fail(c, 13, item.member); }
             let mut viewed = receiver; let descriptor = bind::type_info(program, receiver);
-            if c.references && (descriptor.kind == 4 || descriptor.kind == 5) { viewed = descriptor.base; }
+            if c.references && (descriptor.kind == 4 || descriptor.kind == 5) {
+                // E2008. A reference name or call result is viewed through its
+                // referent; a reference field is a leaf, not a record. It must
+                // be bound to a name first, or dereferenced explicitly.
+                let mut root = item.base;
+                if vec_get_copy(&c.data.nodes, root).kind == 9 {
+                    while vec_get_copy(&c.data.nodes, root).kind == 9 { root = bind::expression_at(program, root).left; }
+                    let owner = vec_get_copy(&c.data.nodes, root);
+                    // Stage 0 also reads through a leaf of a temporary record.
+                    if owner.kind == 2 || owner.kind == 7 { return fail(c, 13, owner.start); }
+                    return fail(c, 10, owner.start);
+                }
+                viewed = descriptor.base;
+            }
             let ty = bind::type_info(program, viewed); let end = ty.projections.start + ty.projections.count;
             let mut found = ty.projections.start; let mut matched = false;
             while found < end && !matched {
