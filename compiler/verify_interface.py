@@ -1648,6 +1648,12 @@ def accept(recorder, binary, cc):
          "type U = union { a: i32, b: i32 };\n"
          "pub class V { priv tag: u8, priv payload: U, invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b))) pub match { A: a, B: b } }\n"
          "pub fn f(t: Ticket ~Live, v: V) { match v { A(x) => {}, B(y) => { unsafe { burn(t); } return; } }; unsafe { burn(t); } }\n"),
+        ("slice3c-two-leaf-record-consume-ok", "linear-cap-v1",
+         "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\n"
+         "pub type Two = { a: Ticket +Live, b: Ticket +Live };\n"
+         "fn kill(t: Ticket ~Live) { unsafe { burn(t); } }\n"
+         "pub fn c(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; kill(z.a); kill(z.b); }\n"
+         "pub fn d(z: Two) ensures ownership { consume z.a ~Live; consume z.b ~Live; } { kill(z.a); kill(z.b); }\n"),
     )
     s3c_emitted = {}
     for label, trust_b, src_t in slice3c_probes:
@@ -1712,6 +1718,11 @@ def accept(recorder, binary, cc):
         ("slice3c-direct-linear-recursion", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub fn keep(t: Ticket +Live) -> Ticket +Live { return keep(t); }\n", "unsupported_feature", "E0002"),
         ("slice3c-match-b-only-consume", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\ntype U = union { a: i32, b: i32 };\npub class V { priv tag: u8, priv payload: U, invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b))) pub match { A: a, B: b } }\npub fn f(t: Ticket ~Live, v: V) { match v { A(x) => {}, B(y) => { unsafe { burn(t); } } }; }\n", "semantic_mismatch", "E1012"),
         ("slice3c-match-b-ret-a-leak", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\ntype U = union { a: i32, b: i32 };\npub class V { priv tag: u8, priv payload: U, invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b))) pub match { A: a, B: b } }\npub fn f(t: Ticket ~Live, v: V) { match v { A(x) => {}, B(y) => { unsafe { burn(t); } return; } }; }\n", "semantic_mismatch", "E1012"),
+        # PR #354 Lane B review regressions (default contract vs body, &mut replace without ensures ownership)
+        ("slice3c-default-contract-consume-ret-fresh", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\nunsafe extern fn issue() -> Ticket +Live;\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\nfn mk() -> Ticket +Live { unsafe { return issue(); } }\npub fn f(t: Ticket +Live) -> Ticket +Live { kill(t); return mk(); }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-default-contract-field-consume-ret-fresh", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\nunsafe extern fn issue() -> Ticket +Live;\npub type Pair = { a: Ticket +Live, n: i32 };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\nfn mk() -> Ticket +Live { unsafe { return issue(); } }\npub fn g(p: Pair) -> Ticket +Live { kill(p.a); return mk(); }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-mut-replace-consume-no-ensures", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\nunsafe extern fn issue() -> Ticket +Live;\npub type Pair = { a: Ticket +Live, n: i32 };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\nfn mk() -> Ticket +Live { unsafe { return issue(); } }\npub fn h(p: &mut Pair) { let z = replace(&mut p.a, mk()); kill(z); }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-mut-replace-return-no-ensures", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn issue() -> Ticket +Live;\npub type Pair = { a: Ticket +Live, n: i32 };\nfn mk() -> Ticket +Live { unsafe { return issue(); } }\npub fn k(p: &mut Pair) -> Ticket +Live { let z = replace(&mut p.a, mk()); return z; }\n", "semantic_mismatch", "E1012"),
     )
     for label, trust_b, src_t, category, code in slice3c_emit_neg:
         rdir = root / label
