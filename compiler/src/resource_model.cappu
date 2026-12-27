@@ -78,7 +78,7 @@ fn dependency(b: &mut Builder, parent: usize, child: usize, at: usize) -> bool {
 
 // Classes can acquire fields after their nominal key was interned. Traverse
 // actual storage dependencies, not argument lists or declaration order.
-fn instance_graph(b: &mut Builder, p: &bound::Bound) -> bool {
+fn instance_graph(b: &mut Builder, p: &bound::Bound, references: bool) -> bool {
     let mut i = 0usize;
     while i < bound::instance_field_count(p) {
         let f = bound::instance_field(p, i);
@@ -91,9 +91,11 @@ fn instance_graph(b: &mut Builder, p: &bound::Bound) -> bool {
     while i < bound::instance_count(p) {
         let t = bound::instance_type(p, i);
         if !push(&mut b.data.instances, 0) { return fail(b, 7, 0); }
-        // References, slices and their placement need a separate entry.
-        if t.kind >= 5 && t.kind <= 8 { return fail(b, 10, 0); }
-        if t.kind == 9 && !dependency(&mut *b, i, bound::instance_argument(p, t.arguments.start), 0) { return false; }
+        // A descriptor depends on its fully substituted referent. Like
+        // capability wrappers, it has no storage fields of its own.
+        let view = t.kind == 5 || t.kind == 6;
+        if (view && !references) || t.kind == 7 || t.kind == 8 { return fail(b, 10, 0); }
+        if (view || t.kind == 9) && !dependency(&mut *b, i, bound::instance_argument(p, t.arguments.start), 0) { return false; }
         let mut j = 0usize;
         while j < t.fields.count {
             let f = bound::instance_field(p, t.fields.start + j);
@@ -105,13 +107,33 @@ fn instance_graph(b: &mut Builder, p: &bound::Bound) -> bool {
     return true;
 }
 
+// Only parameters and local annotations can introduce direct descriptors
+// here. Borrowed results and reference fields need separate placement.
+fn direct_view(p: &bound::Bound, use: usize) -> bool {
+    let mut i = 0usize;
+    while i < bound::parameter_count(p) {
+        if bound::parameter(p, i).type_use == use { return true; }
+        i = i + 1;
+    }
+    let name = bound::type_use(p, use).name;
+    i = 0;
+    while i < bound::statement_count(p) {
+        match bound::statement(p, i).type_name {
+            Some(t) => { if t.start == name.start { return true; } }, None => {},
+        };
+        i = i + 1;
+    }
+    return false;
+}
+
 fn prepare(b: &mut Builder, p: &bound::Bound, references: bool) -> bool {
     let mut i = 0usize;
-    // Ordinary source factories remain closed; the explicit types-only entry
-    // constructs descriptors without claiming a borrow-checked function body.
-    while !references && i < bound::type_use_count(p) {
+    // Descriptor construction does not establish borrow permissions.
+    while (!references || bound::instance_count(p) != 0) && i < bound::type_use_count(p) {
         match bound::type_reference(p, i) {
-            Some(reference) => { return fail(b, 10, reference.borrow.start); }, None => {},
+            Some(reference) => {
+                if !references || !direct_view(p, i) { return fail(b, 10, reference.borrow.start); }
+            }, None => {},
         };
         i = i + 1;
     }
@@ -138,7 +160,7 @@ fn prepare(b: &mut Builder, p: &bound::Bound, references: bool) -> bool {
         i = i + 1;
     }
     if bound::instance_count(p) != 0 {
-        if !instance_graph(&mut *b, p) { return false; }
+        if !instance_graph(&mut *b, p, references) { return false; }
     } else if !declaration_graph(&mut *b, p) { return false; }
     i = 0;
     while i < count {
@@ -213,6 +235,15 @@ fn qualify(b: &mut Builder, p: &bound::Bound, base: usize, use_id: usize) -> Opt
     return Some(id);
 }
 
+// Reference descriptors never inherit the referent's fields or tickets.
+// Both explicit types and locally inferred borrows use storage kinds 4/5.
+fn descriptor(p: &bound::Bound, kind: u8, base: usize) -> Type {
+    return Type {
+        kind: kind, declaration: bound::declaration_count(p), base: base,
+        fields: blank(), projections: blank(), capabilities: blank(),
+        copyable: kind == 4, discardable: true, opaque: false
+    };
+}
 fn resolve_use(b: &mut Builder, p: &bound::Bound, use_id: usize) -> Option<usize> {
     let use = bound::type_use(p, use_id); let mut base = use.index;
     if use.kind == 4 { base = vec_get_copy(&b.data.generics, use.index); }
@@ -232,11 +263,7 @@ fn resolve_use(b: &mut Builder, p: &bound::Bound, use_id: usize) -> Option<usize
                 i = i + 1;
             }
             let id = vec_len(&b.data.types);
-            if !push(&mut b.data.types, Type {
-                kind: kind, declaration: bound::declaration_count(p), base: base,
-                fields: blank(), projections: blank(), capabilities: blank(),
-                copyable: kind == 4, discardable: true, opaque: false
-            }) { let _ = fail(b, 7, reference.borrow.start); return None; }
+            if !push(&mut b.data.types, descriptor(p, kind, base)) { let _ = fail(b, 7, reference.borrow.start); return None; }
             return Some(id);
         },
     };
@@ -316,6 +343,8 @@ fn declaration(b: &mut Builder, p: &bound::Bound, key: usize) -> bool {
             };
         }
         let child = vec_get_copy(&b.data.types, field.type_id);
+        // Recheck after substitution, including fields written as bare T.
+        if applied && (child.kind == 4 || child.kind == 5) { return fail(b, 10, field.name.start); }
         // D077: a record holding references may only be a field of a record.
         let nested = member(&b.data.holders, field.type_id);
         if nested && d.kind != 1 { return fail(b, 10, field.name.start); }
@@ -426,7 +455,15 @@ fn materialize(b: &mut Builder, p: &bound::Bound, key: usize) -> bool {
     let t = bound::instance_type(p, key);
     let mut id = t.identity;
     if t.kind == 1 { id = vec_get_copy(&b.data.generics, t.identity); }
-    else if t.kind == 9 {
+    else if t.kind == 5 || t.kind == 6 {
+        let base = vec_get_copy(&b.data.instances, bound::instance_argument(p, t.arguments.start));
+        let referent = vec_get_copy(&b.data.types, base);
+        if referent.kind == 4 || referent.kind == 5 { return fail(b, 10, 0); }
+        id = vec_len(&b.data.types);
+        let mut kind = 4u8;
+        if t.kind == 6 { kind = 5; }
+        if !push(&mut b.data.types, descriptor(p, kind, base)) { return fail(b, 7, 0); }
+    } else if t.kind == 9 {
         // A capability chain is interned in ascending concept order. Each
         // extension refers to a completed, fieldless class, never a parameter.
         let inner = vec_get_copy(&b.data.instances, bound::instance_argument(p, t.arguments.start));
@@ -571,11 +608,7 @@ fn generic_references(b: &mut Builder, p: &bound::Bound, references: bool) -> bo
                     if r.kind == kind && r.base == i { found = true; }
                     j = j + 1;
                 }
-                if !found && !push(&mut b.data.types, Type {
-                    kind: kind, declaration: bound::declaration_count(p), base: i,
-                    fields: blank(), projections: blank(), capabilities: blank(),
-                    copyable: kind == 4, discardable: true, opaque: false
-                }) { return fail(b, 7, 0); }
+                if !found && !push(&mut b.data.types, descriptor(p, kind, i)) { return fail(b, 7, 0); }
                 kind = kind + 1;
             }
         }
@@ -621,9 +654,15 @@ fn resolve_mode(p: bound::Bound, references: bool, applied: bool) -> result::Res
 }
 pub fn has_data_instances(p: &Types) -> bool { return bound::instance_count(&p.bound) != 0; }
 pub fn analyze_data_instances(source: text::Source) -> result::Result<Types, Diagnostic> {
+    return data_model(source, false);
+}
+pub fn analyze_data_references(source: text::Source) -> result::Result<Types, Diagnostic> {
+    return data_model(source, true);
+}
+fn data_model(source: text::Source, references: bool) -> result::Result<Types, Diagnostic> {
     match bound::analyze_instances(source) {
         Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
-        Ok(p) => { return resolve_mode(p, false, true); },
+        Ok(p) => { return resolve_mode(p, references, true); },
     };
 }
 pub fn resolve(p: bound::Bound) -> result::Result<Types, Diagnostic> { return resolve_mode(p, false, false); }

@@ -318,7 +318,7 @@ F0 此入口只完成名称绑定，保留 `f0_compilation_verified=false`。
 
 `resource_typed::analyze_data_instances` 检查按值函数体。`data_view` 只借出定型结果，不能将它交给需要按值接收
 `BodyTypes` 的存储准备阶段。普通定型和契约入口也拒绝实例模型。专用契约入口可由同一模型取得按值函数体，
-继续进行下述检查。引用、切片、泛型类的标签关系与析构、泛型调用展开和代码生成仍待接入。
+继续进行下述检查。引用形参经下述独立入口检查。切片、泛型类的标签关系与析构、泛型调用展开和代码生成仍待接入。
 
 [IS-01–IS-32](../../compiler/verify_instance_storage.py) 随资源模型专项核对 Stage 0 判定，以及 VM 和独立本机查询的类型、
 字段映射和首诊。IB-05 和 IB-13 在这里分别因返回类型与字段值不匹配被拒绝。IS-22 保留 Stage 0 接受、
@@ -337,8 +337,25 @@ F0 此入口只完成名称绑定，保留 `f0_compilation_verified=false`。
 不支持引用参数或未受标签保护的线性 union 输入，尚未接入运行时。
 
 [IF-01–IF-38](../../compiler/verify_instance_flow.py) 随资源流专项核对 Stage 0、VM 和独立本机检查器。
-IF-24 在 Stage 0 合法，F0 因引用范围拒绝。IF-32 在 Stage 0 报分支归属不一致，F0 在函数出口报未核销。
+IF-24 在 Stage 0 合法，按值入口因引用范围拒绝。IF-32 在 Stage 0 报分支归属不一致，F0 在函数出口报未核销。
 IF-34 与 IF-13 源码相同，刻意不给 F0 宿主授权，两者结果必须不同。
+
+### G5 实例的引用形参
+
+`resource_flow::analyze_data_references` 接受源码函数的直接引用形参和局部借用。
+例如 `fn read<T:Copy>(p:&Cell<T>)->T{return p.v;}` 读取代入后的字段。
+描述符的基类型是完整实例，透明别名共享同一形状，名义类即使只有未使用的类型实参不同，也不能互换。
+共享引用可复制，独占引用不可复制。描述符自身不持有被借对象的字段或线性义务。
+
+入口先检查契约和函数体，再经 `reference_paths`、`reference_calls::seal` 及
+`resource_storage::prepare_references` 建立借用路径和写入证据，最后检查初始化、移动和能力流。
+例如借用含票据的记录并更新旁边的 Copy 字段后，原所有者仍须核销同一张票据。
+结果 `DataReferences` 只能通过 `reference_data` 借出静态检查结果。按值入口、普通 `check_inflight`
+和代码生成入口均未放宽。
+
+[IF-39–IF-98](../../compiler/verify_instance_flow.py) 核对源码判定、描述符性质、逐步投影以及票据流。
+IF-39 复用 IF-24 的源码。IF-62–IF-64、IF-75、IF-96 保留 Stage 0 可接受、此入口仍报范围不支持的情形，
+依次为引用结果、含引用的记录字段、切片、通过借用覆写非 Copy 的可丢弃值和具体泛型函数调用。
 
 ## 待 Codex 复审的设计问题
 

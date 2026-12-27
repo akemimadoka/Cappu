@@ -1075,7 +1075,22 @@ pub fn data_slot_count(p: &DataChecked) -> usize { return slot_count(&p.checked)
 pub fn data_slot(p: &DataChecked, i: usize) -> Slot { return slot(&p.checked, i); }
 pub fn data_path_at(p: &DataChecked, i: usize) -> usize { return path_at(&p.checked, i); }
 pub fn analyze_data_instances(source: text::Source, bits: u8, grants: &Vec<Grant>) -> result::Result<DataChecked,Diagnostic> {
-    match input::analyze_data_instances(source, bits) {
+    return check_data_contracts(input::analyze_data_instances(source, bits), grants);
+}
+// Keep this result separate even if a later lowering accepts by-value
+// DataChecked. A reference caller can only borrow its static observations.
+pub class DataReferences { priv data: DataChecked }
+pub fn reference_data(p: &DataReferences) -> &DataChecked ensures borrows { return <- p.data; } {
+    return &p.data;
+}
+pub fn analyze_data_references(source: text::Source, bits: u8, grants: &Vec<Grant>) -> result::Result<DataReferences,Diagnostic> {
+    match check_data_contracts(input::analyze_data_references(source, bits), grants) {
+        Err(e) => { return result::err(e); },
+        Ok(data) => { return result::ok(DataReferences { data:data }); },
+    };
+}
+fn check_data_contracts(owner: result::Result<input::Contracts,input::Diagnostic>, grants: &Vec<Grant>) -> result::Result<DataChecked,Diagnostic> {
+    match owner {
         Err(e) => { return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position }); },
         Ok(contracts) => { match input::with_inflight(contracts) {
             Err(e) => { return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position }); },
