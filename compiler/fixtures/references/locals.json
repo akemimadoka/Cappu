@@ -2622,6 +2622,154 @@
      "column": 2
     }
    }
+  },
+  {
+   "id": "LR-137",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P={x:i32,y:i32};\nfn f(o:V,n:i32)->i32 {\n let mut x=1;let mut p=P{x:3,y:4};let r=&mut x;let q=&mut p.x;\n if n==2 {x=match o {Left(v)=>{return v;},Right(w)=>{return w;}};}\n *r=*r+4;*q=5;return x+p.x;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}},2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-138",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P={x:i32,y:i32};\nfn f(o:V,n:i32)->i32 {\n let mut x=1;let mut p=P{x:3,y:4};let r=&mut x;let q=&mut p.x;\n if n==2 {x=match o {Left(v)=>{return v;},Right(w)=>{return w;}};}\n *r=*r+4;*q=5;return x+p.x;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}},1);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 10,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-139",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P={x:i32,y:i32};\nfn f(o:V,n:i32)->i32 {\n let mut x=1;let mut p=P{x:3,y:4};let r=&mut x;let q=&mut p.x;\n if n==2 {p.x=1+match o {Left(v)=>{return v;},Right(w)=>{return w;}};}\n *r=*r+4;*q=5;return x+p.x;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}},2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-140",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P={x:i32,y:i32};\nfn f(o:V,n:i32)->i32 {\n let mut x=1;let mut p=P{x:3,y:4};let r=&mut x;let q=&mut p.x;\n if n==2 {*r=match o {Left(v)=>{return v;},Right(w)=>{return w;}};}\n *r=*r+4;*q=5;return x+p.x;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}},1);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 10,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-141",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P={x:i32,y:i32};\nfn f(o:V,n:i32)->i32 {\n let mut x=1;let mut p=P{x:3,y:4};let r=&mut x;let q=&mut p.x;\n if n==1 {return 7;x=2;}\n *r=*r+4;*q=5;return x+p.x;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}},2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 10,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-142",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P={x:i32,y:i32};\nfn f(o:V,n:i32)->i32 {\n let mut x=1;let mut p=P{x:3,y:4};let r=&mut x;let q=&mut p.x;\n if n==2 {if n==1 {return 1;} else {return 2;} x=2;}\n *r=*r+4;*q=5;return x+p.x;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}},1);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 10,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "LR-143",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P={x:i32,y:i32};\nfn f(o:V,n:i32)->i32 {\n let mut x=1;let mut p=P{x:3,y:4};let r=&mut x;let q=&mut p.x;\n if n==2 {x=match o {Left(v)=>{return v;},Right(w)=>w};}\n *r=*r+4;*q=5;return x+p.x;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}},2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 11
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 11
+    }
+   }
+  },
+  {
+   "id": "LR-144",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\ntype P={x:i32,y:i32};\nfn f(o:V,n:i32)->i32 {\n let mut x=1;let mut p=P{x:3,y:4};let r=&mut x;let q=&mut p.x;\n if n==2 {p.x=match o {Left(v)=>{return v;},Right(w)=>w};}\n *r=*r+4;*q=5;return x+p.x;\n}\nfn main()->i32{return f(V{tag:0,payload:U{left:3}},2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3006",
+     "line": 6,
+     "column": 11
+    },
+    "f0": {
+     "stage": 4,
+     "code": 11,
+     "line": 6,
+     "column": 11
+    }
+   }
   }
  ]
 }

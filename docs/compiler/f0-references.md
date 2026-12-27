@@ -293,7 +293,7 @@ A4c-R4a 开放函数体内的局部借用：`let r = &x` / `&mut x`、经引用�
 - 存活贷款与访问重叠且任一方独占时报 6/11（E3006），位置为整条访问路径的起点；经贷款持有者自身的访问不冲突。经引用形参或解引用的访问使用所指位置参与比较。
 - 每个函数至多 32 个引用局部或贷款，超出报 6/10。
 
-[locals.json](../../compiler/fixtures/references/locals.json)（LR-01–LR-136）收录 Stage 0 `local_references` 测试中的完整程序及补充用例。接受用例由 F0 生成 C，以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 拒绝的代码与位置均与 Stage 0 一致。由 [verify_local_references.py](../../compiler/verify_local_references.py) 在资源流程门槛中执行。
+[locals.json](../../compiler/fixtures/references/locals.json)（LR-01–LR-144）收录 Stage 0 `local_references` 测试中的完整程序及补充用例。接受用例由 F0 生成 C，以 `-Wall -Wextra -Werror` 编译执行，输出与 Stage 0 一致；E3006 / E3001 拒绝的代码与位置均与 Stage 0 一致。由 [verify_local_references.py](../../compiler/verify_local_references.py) 在资源流程门槛中执行。
 
 已知差异：经共享引用局部写入报 5/10 而非 E2007；Stage 0 报 E0002 的输入不在两端一致性承诺内；注解类型不符的位置沿用现有类型检查约定，指向注解。
 
