@@ -7987,6 +7987,9 @@ type MatchFrame = {
     cov_count: usize,
     scrut_own_start: usize,
     scrut_own_count: usize,
+    has_cont_own: bool,
+    cont_own_start: usize,
+    cont_own_count: usize,
 };
 
 fn own_push_tok_snapshot(st: &State, snaps: &mut Vec<u8>) -> Option<usize> {
@@ -9452,6 +9455,24 @@ fn check_fn_body(
                 let midx = vec_len(&mframes) - 1;
                 let mut mf = vec_get_copy(&mframes, midx);
                 mf.all_arms_return = mf.all_arms_return && popped.always_returns;
+                if !popped.always_returns {
+                    if !mf.has_cont_own {
+                        let c_start = vec_len(&own_snaps);
+                        let mut ci_o = 0usize;
+                        while ci_o < mf.cont_own_count {
+                            if !push_u8(&mut own_snaps, vec_get_copy(&st.own_toks, ci_o).tok_state) {
+                                return fail_fmt(st, 99, 0, 0);
+                            }
+                            ci_o = ci_o + 1;
+                        }
+                        mf.has_cont_own = true;
+                        mf.cont_own_start = c_start;
+                    } else {
+                        if !own_toks_match_snapshot(&*st, &own_snaps, mf.cont_own_start, mf.cont_own_count) {
+                            return fail_sem(st, 29, pos.line, pos.column);
+                        }
+                    }
+                }
                 vec_set_copy(&mut mframes, midx, mf);
                 // Accumulate moved/invalidated flags from non-returning arm into then_moved_start, then restore pre-match
                 let mut k = 0usize;
@@ -9479,6 +9500,9 @@ fn check_fn_body(
                     i = i + 1;
                     let _ = vec_pop(&mut mframes);
                     own_restore_match_active(&mut *st, mf);
+                    if mf.has_cont_own {
+                        own_restore_tok_snapshot_len(&mut *st, &own_snaps, mf.cont_own_start, mf.cont_own_count);
+                    }
                     while vec_len(&own_snaps) > popped.own_snap_start { let _ = vec_pop(&mut own_snaps); }
                     let mut ci = 0usize;
                     while ci < mf.cov_count {
@@ -9509,7 +9533,7 @@ fn check_fn_body(
                     if vec_get_copy(&mcov, mf.cov_start + ah.mem_idx) { return fail_sem(st, 22, pos.line, pos.column); }
                     vec_set_copy(&mut mcov, mf.cov_start + ah.mem_idx, true);
                     let saved = vec_len(&locals);
-                    own_restore_tok_snapshot(&mut *st, &own_snaps, popped.own_snap_start);
+                    own_restore_tok_snapshot_len(&mut *st, &own_snaps, popped.own_snap_start, mf.cont_own_count);
                     let mut arm_own = OwnCasePath { path_start: 0, path_len: 0 };
                     match own_setup_match_arm(&mut *st, mf, ah.mem_idx) {
                         Some(ao) => { arm_own = ao; },
@@ -9792,6 +9816,7 @@ fn check_fn_body(
             let mut m_join = 0usize;
             match push_moved_snapshot(&locals, &mut moved_stack) { Some(s) => { m_pre = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
             match push_moved_snapshot(&locals, &mut moved_stack) { Some(s) => { m_join = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
+            let m_ocnt = vec_len(&st.own_toks);
             let mut m_osnap = 0usize;
             match own_push_tok_snapshot(&*st, &mut own_snaps) { Some(s) => { m_osnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
             let mfr = MatchFrame {
@@ -9802,6 +9827,9 @@ fn check_fn_body(
                 cov_count: sd.tag_mem_count,
                 scrut_own_start: er.val.own_start,
                 scrut_own_count: er.val.own_count,
+                has_cont_own: false,
+                cont_own_start: 0,
+                cont_own_count: m_ocnt,
             };
             if !push_match_frame(&mut mframes, mfr) {
                 return fail_fmt(st, 99, 0, 0);
