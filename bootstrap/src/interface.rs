@@ -2869,6 +2869,14 @@ fn read_type(line: &[u8], number: usize, previous: Option<&RawType>) -> Res<RawT
     else {
         return malformed(format!("line {number}: invalid layout"));
     };
+    // No source can declare a type under a built-in name, and a signature's
+    // `i32` would no longer say which type it means.
+    let spelling = String::from_utf8_lossy(name);
+    if crate::resolve::validate_type_name(&spelling, crate::syntax::Span::default()).is_err() {
+        return semantic(format!(
+            "line {number}: type name '{spelling}' is a reserved built-in type"
+        ));
+    }
     Ok(RawType {
         number,
         name: name.to_vec(),
@@ -4918,6 +4926,24 @@ mod tests {
             let failure = Interface::read(text.as_bytes()).err().unwrap();
             assert_eq!(failure.kind, kind, "{text}");
         }
+    }
+
+    #[test]
+    fn type_records_cannot_take_built_in_names() {
+        let read = |name: &str| {
+            let line = format!(
+                r#"{{"allow_drop":true,"capabilities":[],"copy":false,"destructor":null,"fields":[{{"align":1,"name":"x","offset":0,"size":1,"ty":"u8","visibility":"pub"}}],"kind":"type","layout":{{"align":1,"size":1}},"name":"{name}","shape":"class","tag":null,"visibility":"pub"}}"#
+            );
+            read_type(line.as_bytes(), 2, None)
+                .map(|_| ())
+                .map_err(|failure| failure.kind)
+        };
+        for name in ["bool", "i32", "usize", "u8"] {
+            assert_eq!(read(name), Err(Rejection::Semantic), "{name}");
+        }
+        assert_eq!(read("Point"), Ok(()));
+        // Stage 0 lets a source declare this name, so its record reads back.
+        assert_eq!(read("Vec"), Ok(()));
     }
 
     #[test]
