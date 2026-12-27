@@ -1366,7 +1366,8 @@ def accept(recorder, binary, cc):
         ("res-local-read-ok",
          "pub type Pair = { x: i32, y: i32 };\n"
          "pub fn local_read_after_mut_ok(p: &mut Pair) -> i32 { let mut n = 1; let r = &mut n; *r = 2; let m = n; return m; }\n"
-         "pub fn local_sibling_field_read_ok(p: &mut Pair) -> i32 { let mut n = Pair { x: 1, y: 2 }; let r = &mut n.x; let m = n.y; *r = 3; return m; }\n"),
+         "pub fn local_sibling_field_read_ok(p: &mut Pair) -> i32 { let mut n = Pair { x: 1, y: 2 }; let r = &mut n.x; let m = n.y; *r = 3; return m; }\n"
+         "pub fn local_paren_sibling_ok(p: &mut Pair) -> i32 { let mut n = Pair { x: 1, y: 2 }; let r = &mut n.x; let m = ((n)).y; *r = 3; return m; }\n"),
     )
     res_emitted = {}
     for label, src_t in res_v1_probes:
@@ -1468,6 +1469,8 @@ def accept(recorder, binary, cc):
         ("res-local-scalar-while-read-while-mut", "pub type O = { x: i32, y: i32 };\npub fn c(p: &mut O) -> i32 { let mut n = 1; let r = &mut n; while n < 1 { *r = 3; } return n; }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-local-record-read-while-mut", "pub type O = { x: i32, y: i32 };\npub fn d(p: &mut O) -> i32 { let mut n = O { x: 1, y: 2 }; let r = &mut n; let q = n; r.x = 3; return q.x; }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-local-field-read-while-mut", "pub type O = { x: i32, y: i32 };\npub fn e(p: &mut O) -> i32 { let mut n = O { x: 1, y: 2 }; let r = &mut n.x; let m = n.x; *r = 3; return m; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-local-paren-same-field-while-mut", "pub type O = { x: i32, y: i32 };\npub fn e2(p: &mut O) -> i32 { let mut n = O { x: 1, y: 2 }; let r = &mut n.x; let m = ((n)).x; *r = 3; return m; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-local-call-field-while-mut", "pub type O = { x: i32, y: i32 };\nfn id_o(v: O) -> O { return v; }\npub fn e3(p: &mut O) -> i32 { let mut n = O { x: 1, y: 2 }; let r = &mut n.x; let m = id_o(n).y; *r = 3; return m; }\n", [], [], False, "semantic_mismatch", "E1012"),
     )
     for label, src_t, aliases, dep_mods, attach_dep, category, code in res_v1_emit_neg:
         rdir = root / label

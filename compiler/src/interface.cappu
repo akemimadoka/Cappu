@@ -5198,7 +5198,14 @@ fn check_expr_until(
                         Some(li) => {
                             let mut lv = vec_get_copy(locals, li);
                             if lv.moved || lv.invalidated { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
-                            let has_dot_next = i + 1 < limit && tok_is_byte(src, lex::get(tokens, i + 1), 46);
+                            let mut peek_k = i + 1;
+                            let mut op_sp = vec_len(&ops);
+                            while op_sp > 0 && vec_get_copy(&ops, op_sp - 1).kind == 3
+                                && peek_k < limit && tok_is_byte(src, lex::get(tokens, peek_k), 41) {
+                                op_sp = op_sp - 1;
+                                peek_k = peek_k + 1;
+                            }
+                            let has_dot_next = peek_k < limit && tok_is_byte(src, lex::get(tokens, peek_k), 46);
                             if type_ref_kind(&*st, lv.ty) == 0 && !has_dot_next {
                                 if has_conflicting_active_lock(&*st, &*locals, false, 3, li, 0, 0, li, false) {
                                     let _ = fail_sem(st, 26, pos.line, pos.column);
