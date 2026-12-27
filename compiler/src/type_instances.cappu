@@ -10,7 +10,9 @@ import std::result as result;
 // 0 scalar, 1 opaque parameter, 2 nominal class, 3 ordered record, 4 union,
 // 5 shared reference, 6 exclusive reference, 7 shared slice, 8 exclusive slice,
 // 9 complete type with one positive linear capability (sorted nested set).
-pub type Type={kind:u8,identity:usize,arguments:parser::Range,fields:parser::Range};
+// declaration is the source of the canonical fields, or declaration_count
+// for a non-aggregate. It is provenance only, not a structural identity key.
+pub type Type={kind:u8,identity:usize,declaration:usize,arguments:parser::Range,fields:parser::Range};
 pub type Field={name:lex::Token,type_id:usize,embedded:bool,visibility:u8};
 pub type Constructor={expression:usize,syntax:usize,type_id:usize,initializers:parser::Range};
 pub type Initializer={syntax:usize,field:usize,value:usize};
@@ -27,7 +29,7 @@ fn same(p:&names::Names,a:lex::Token,b:lex::Token)->bool{
     if a.end-a.start!=b.end-b.start{return false;}let mut i=0usize;
     while i<a.end-a.start{if names::source_byte(p,a.start+i)!=names::source_byte(p,b.start+i){return false;}i=i+1;}return true;
 }
-fn intern(p:&names::Names,d:&mut Data,kind:u8,identity:usize,args:&Vec<usize>,fields:&Vec<Field>)->Option<usize>{
+fn intern(p:&names::Names,d:&mut Data,kind:u8,identity:usize,declaration:usize,args:&Vec<usize>,fields:&Vec<Field>)->Option<usize>{
     let mut i=0usize;
     while i<vec_len(&d.types){
         let old=vec_get_copy(&d.types,i);let mut equal=old.kind==kind && old.identity==identity && old.arguments.count==vec_len(args);
@@ -45,16 +47,16 @@ fn intern(p:&names::Names,d:&mut Data,kind:u8,identity:usize,args:&Vec<usize>,fi
     while i<vec_len(args){if !push(&mut d.arguments,vec_get_copy(args,i)){return None;}i=i+1;}
     i=0;while i<vec_len(fields){if !push(&mut d.fields,vec_get_copy(fields,i)){return None;}i=i+1;}
     let id=vec_len(&d.types);
-    if !push(&mut d.types,Type{kind:kind,identity:identity,arguments:parser::Range{start:argument_start,count:vec_len(args)},fields:parser::Range{start:field_start,count:vec_len(fields)}})
+    if !push(&mut d.types,Type{kind:kind,identity:identity,declaration:declaration,arguments:parser::Range{start:argument_start,count:vec_len(args)},fields:parser::Range{start:field_start,count:vec_len(fields)}})
         || !push(&mut d.expanded,kind!=2){return None;}
     return Some(id);
 }
 fn atom(p:&names::Names,d:&mut Data,kind:u8,identity:usize)->Option<usize>{
-    let args=vec_new::<usize>();let fields=vec_new::<Field>();return intern(p,&mut *d,kind,identity,&args,&fields);
+    let args=vec_new::<usize>();let fields=vec_new::<Field>();return intern(p,&mut *d,kind,identity,names::declaration_count(p),&args,&fields);
 }
 fn wrapper(p:&names::Names,d:&mut Data,kind:u8,identity:usize,inner:usize)->Option<usize>{
     let mut args=vec_new::<usize>();if !push(&mut args,inner){return None;}let fields=vec_new::<Field>();
-    return intern(p,&mut *d,kind,identity,&args,&fields);
+    return intern(p,&mut *d,kind,identity,names::declaration_count(p),&args,&fields);
 }
 fn qualify(p:&names::Names,d:&mut Data,base:usize,cap:usize)->Option<usize>{
     let mut caps=vec_new::<usize>();if !push(&mut caps,cap){return None;}let mut inner=base;
@@ -96,7 +98,7 @@ fn substitute(p:&names::Names,d:&mut Data,root:usize,parameters:parser::Range,ar
                             },};j=j+1;}
                             let mut value:Option<usize>=None;
                             if t.kind==9{value=qualify(p,&mut *d,vec_get_copy(&next_args,0),t.identity);}
-                            else{value=intern(p,&mut *d,t.kind,t.identity,&next_args,&next_fields);}
+                            else{value=intern(p,&mut *d,t.kind,t.identity,t.declaration,&next_args,&next_fields);}
                             match value{None=>{return None;},Some(id)=>{vec_set_copy(&mut mapped,n,Some(id));},};
                         },
                     };
@@ -159,7 +161,7 @@ fn declaration(p:&names::Names,d:&mut Data,i:usize)->result::Result<Option<usize
     if decl.kind==3{kind=4;}
     if decl.kind==2{kind=2;identity=i;j=0;while j<decl.type_parameters.count{
         match atom(p,&mut *d,1,decl.type_parameters.start+j){None=>{return result::err(capacity_failure(p,&*d,decl.name.start));},Some(id)=>{if !push(&mut args,id){return result::err(capacity_failure(p,&*d,decl.name.start));}},};j=j+1;}}
-    match intern(p,&mut *d,kind,identity,&args,&fields){None=>{return result::err(capacity_failure(p,&*d,decl.name.start));},Some(id)=>{
+    match intern(p,&mut *d,kind,identity,i,&args,&fields){None=>{return result::err(capacity_failure(p,&*d,decl.name.start));},Some(id)=>{
         if kind==2{let t=vec_get_copy(&d.types,id);vec_set_copy(&mut d.definitions,i,t.fields);vec_set_copy(&mut d.expanded,id,true);}
         return result::ok(Some(id));
     },};
@@ -267,6 +269,7 @@ fn empty_data() -> Data { return Data{types:vec_new(),arguments:vec_new(),fields
 pub fn empty_table() -> Table { return Table { data: empty_data() }; }
 pub fn table_count(t: &Table) -> usize { return vec_len(&t.data.types); }
 pub fn table_type(t: &Table, i: usize) -> Type { return vec_get_copy(&t.data.types, i); }
+pub fn table_field_count(t: &Table) -> usize { return vec_len(&t.data.fields); }
 pub fn table_field(t: &Table, i: usize) -> Field { return vec_get_copy(&t.data.fields, i); }
 pub fn table_argument(t: &Table, i: usize) -> usize { return vec_get_copy(&t.data.arguments, i); }
 pub fn table_syntax(t: &Table, i: usize) -> Option<usize> { return vec_get_copy(&t.data.syntax, i); }
