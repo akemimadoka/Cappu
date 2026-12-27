@@ -1330,6 +1330,12 @@ def accept(recorder, binary, cc):
          "pub fn sub_borrow_then_parent_write(p: &mut Pair) { let a = &mut p.x; *a = 2; p.x = 3; }\n"
          "pub fn branch_disjoint_inv(p: &mut Pair) { let a = &p.x; if p.y == 0 { p.x = 1; } else { let y = *a; } }\n"
          "pub fn writes_x_sub_borrow(p: &mut Pair) writes(p.x) { let a = &mut p.x; *a = 1; }\n"),
+        ("res-active-loan-siblings",
+         "pub type Pair = { x: i32, y: i32 };\n"
+         "pub fn set_i32(a: &mut i32, y: i32) { *a = y; }\n"
+         "pub fn call_sibling_ok(p: &mut Pair) { set_i32(&mut p.x, p.y); }\n"
+         "pub fn call_local_sibling_ok(p: &mut Pair) { let a = &mut p.x; set_i32(a, p.y); }\n"
+         "pub fn assign_sibling_ok(p: &mut Pair) { let a = &mut p.x; *a = p.y; }\n"),
     )
     res_emitted = {}
     for label, src_t in res_v1_probes:
@@ -1401,6 +1407,10 @@ def accept(recorder, binary, cc):
         ("res-mut-move-writes-narrow", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &mut Pair) writes(p.x) { let a = p; a.x = 1; }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-mut-ref-local-unsup", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &mut Pair) { let mut z = 0; let mut a = &mut z; a = &mut p.y; *a = 1; }\n", [], [], False, "unsupported_feature", "E0002"),
         ("res-sub-borrow-read-same-conflict", "pub type Pair = { x: i32, y: i32 };\npub fn f(p: &mut Pair) { let a = &mut p.x; let y = p.x; *a = y; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        # PR #340 r3 regressions: active exclusive loans from earlier call arg or assignment LHS (Issue #330)
+        ("res-call-arg-active-loan-reborrow", "pub type Pair = { x: i32, y: i32 };\npub fn set(a: &mut i32, y: i32) { *a = y; }\npub fn f(p: &mut Pair) { set(&mut p.x, p.x); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-call-arg-active-loan-local", "pub type Pair = { x: i32, y: i32 };\npub fn set(a: &mut i32, y: i32) { *a = y; }\npub fn g(p: &mut Pair) { let a = &mut p.x; set(a, p.x); }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-assign-lhs-active-loan", "pub type Pair = { x: i32, y: i32 };\npub fn h(p: &mut Pair) { let a = &mut p.x; *a = p.x; }\n", [], [], False, "semantic_mismatch", "E1012"),
     )
     for label, src_t, aliases, dep_mods, attach_dep, category, code in res_v1_emit_neg:
         rdir = root / label
