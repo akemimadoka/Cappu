@@ -324,11 +324,11 @@ fn generic_instances(c: &mut Context, program: &bind::Types) -> bool {
     }
     return true;
 }
-// A call of a concrete function that returns `&mut T`. Its solved type is the
-// declared result, which may weaken where `&T` is expected.
+// Keep an exclusive call result intact until its referent has been solved.
+// For a generic result the declared base is still a type parameter here.
 fn direct_result(c: &Context, program: &bind::Types, value: usize) -> bool {
     let n = vec_get_copy(&c.data.nodes, value);
-    if n.kind != 4 || bind::function_type_parameters(program, n.index).count != 0 { return false; }
+    if n.kind != 4 { return false; }
     return bind::type_info(program, bind::function(program, n.index).result_type).kind == 5;
 }
 fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
@@ -423,16 +423,12 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
                     if c.references {
                         let mut arg = vec_get_copy(&c.data.nodes, argument);
                         let mode = bind::type_info(program, parameter.type_id).kind;
-                        // Keep the binding's own descriptor. Check a shared
-                        // reborrow after parameter/local types have settled.
-                        forwarding = mode == 4 && (arg.kind == 2 || arg.kind == 7 || arg.kind == 9);
-                        // A concrete direct result can also supply a shared
-                        // argument. Keep its exclusive source and result type
-                        // intact, including for the nested call's loan check.
-                        if mode == 4 && arg.kind == 4 && bind::function_type_parameters(program, arg.index).count == 0 {
-                            let result_type = bind::function(program, arg.index).result_type;
-                            let returned = bind::type_info(program, result_type);
-                            forwarding = returned.kind == 5 && returned.base == formal_info.base;
+                        // Keep the source descriptor intact. Even a generic
+                        // callee can have a concrete shared parameter here.
+                        forwarding = mode == 4 && (arg.kind == 2 || arg.kind == 7 || arg.kind == 9
+                            || direct_result(&*c, program, argument));
+                        if forwarding && !push(&mut c.weakened, Edge { left: argument, right: parameter.type_id, code: 8, at: at }) {
+                            return fail(c, 7, at);
                         }
                         if arg.kind == 17 || arg.kind == 18 {
                             if mode != 4 && (mode != 5 || arg.kind != 18) { return fail(c, 10, at); }
@@ -1294,22 +1290,6 @@ fn finish(c: &mut Context, program: &bind::Types, bits: u8) -> bool {
                 node.type_id = 0;
             },
         };
-        if c.references && node.kind == 4 && bind::function_type_parameters(program, node.index).count == 0 {
-            let f = bind::function(program, node.index);
-            let mut j = 0usize;
-            while j < node.arguments.count {
-                let formal = bind::parameter(program, f.parameters.start + j).type_id;
-                let arg = vec_get_copy(&c.data.nodes, bind::link(program, node.arguments.start + j));
-                if (arg.kind == 2 || arg.kind == 7 || arg.kind == 9) && arg.type_id != formal {
-                    let target = bind::type_info(program, formal);
-                    let source = bind::type_info(program, arg.type_id);
-                    if target.kind == 4 && (source.kind != 5 || source.base != target.base) {
-                        return fail(c, 8, arg.start);
-                    }
-                }
-                j = j + 1;
-            }
-        }
         if node.kind == 17 || node.kind == 18 {
             // Postorder: check the actual solved place without inferring its
             // storage type from the requested view or erasing capabilities.
