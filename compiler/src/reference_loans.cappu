@@ -439,9 +439,17 @@ fn prepare(c: &mut Checker, p: &paths::Paths, f: usize) -> bool {
         }
         l = l + 1;
     }
-    // Locals are in declaration order, so sources precede derived locals.
-    let mut k = 0usize;
-    while k < vec_len(&c.slots) {
+    // Visit declarations in source order, so sources precede derived locals.
+    // Locals of a match arm have smaller IDs than those declared before the match.
+    let mut visited = 0usize; let mut count = 0usize;
+    while count < vec_len(&c.slots) {
+        let mut k = vec_len(&c.slots); let mut first = 0usize; let mut j = 0usize;
+        while j < vec_len(&c.slots) {
+            let at = paths::statement_by_id(p, paths::local(p, vec_get_copy(&c.slots, j)).statement).byte_offset;
+            if !has(visited, j) && (k == vec_len(&c.slots) || at < first) { k = j; first = at; }
+            j = j + 1;
+        }
+        visited = with(visited, k); count = count + 1;
         let local = paths::local(p, vec_get_copy(&c.slots, k));
         let s = paths::statement_by_id(p, local.statement);
         let field = vec_get_copy(&c.slot_field, k);
@@ -455,7 +463,6 @@ fn prepare(c: &mut Checker, p: &paths::Paths, f: usize) -> bool {
                 } else if !leaf_source(c, p, k, e, field) { return false; }
             }, None => {},
         };
-        k = k + 1;
     }
     return true;
 }
