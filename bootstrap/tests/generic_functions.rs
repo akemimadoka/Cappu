@@ -182,6 +182,26 @@ fn returned_borrow_sources_compose_with_generic_copy_readers() {
     );
 }
 #[test]
+fn exclusive_copy_parameters_can_be_forwarded_to_generic_functions() {
+    // The enclosing `&mut` parameter refers to Copy storage, which has no
+    // tracked state for the generic call to write back.
+    const MID: &str = "type P = {x:i32,y:i32}; fn mid<T>(p:&mut T)->&mut T ensures borrows{return <- p;}{return p;} fn swap<T:allow drop>(p:&mut T,v:T){let old=replace(p,v);}";
+    for (body, expected) in [
+        ("fn w(a:&mut i32)->&i32 ensures borrows{return <- a;}{return mid(a);} fn main()->i32{let mut n=4;let r=w(&mut n);return *r;}", 4),
+        ("fn w(a:&mut i32)->&mut i32 ensures borrows{return <- a;}{let r=mid::<i32>(a);return r;} fn main()->i32{let mut n=4;let r=w(&mut n);*r=5;return n;}", 5),
+        ("fn w(a:&mut i32){let r=mid(a);*r=7;*a=*a+2;} fn main()->i32{let mut n=4;w(&mut n);return n;}", 9),
+        ("fn w(a:&mut P){let r=mid(&mut a.y);*r=7;mid(a);a.x=3;} fn main()->i32{let mut p=P{x:1,y:2};w(&mut p);return p.x*10+p.y;}", 37),
+        ("fn w(a:&mut i32){swap(a,8);} fn main()->i32{let mut n=4;w(&mut n);return n;}", 8),
+    ] {
+        let result = parity(&format!("{MID} {body}"), Config::default());
+        assert_eq!(result.value, Value::Integer(expected, IntTy::I32), "{body}");
+    }
+    rejects(
+        &format!("{MID} fn w(a:&mut i32){{let r=mid(a);*a=2;*r=7;}} fn main(){{}}"),
+        "E3006",
+    );
+}
+#[test]
 fn reference_bearing_arguments_and_type_changing_recursion_remain_unsupported() {
     for src in [
         format!("{RELAY} fn main(){{let x=1;let p=relay(&x);}}"),

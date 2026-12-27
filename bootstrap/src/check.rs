@@ -2782,7 +2782,11 @@ impl Checker<'_> {
                         if self.element_roots.contains_key(&target.local) {
                             Self::no_container_destination(&output, expr.span)?;
                         }
-                        self.write_stored(target, output);
+                        // `complete_storage` admits a Copy referent without
+                        // tracked storage; it has no state to write back.
+                        if !target.indirect || self.env.storage.contains_key(&target.local) {
+                            self.write_stored(target, output);
+                        }
                     }
                 }
                 result
