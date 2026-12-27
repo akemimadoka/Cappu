@@ -60,8 +60,8 @@ fn meets(a: usize, b: usize) -> bool {
     return false;
 }
 
-// A slot is a direct reference local (field NONE) or one reference leaf of a
-// record local (A4c-R4c); slot_of maps a local to its first slot.
+// A slot is a direct reference local (field NONE) or one reference leaf path
+// of a record local (A4c-R4c); slot_of maps a local to its first slot.
 class Checker {
     slots: Vec<usize>, slot_of: Vec<usize>, slot_field: Vec<usize>, creation: Vec<usize>,
     loans: Vec<Loan>, steps: Vec<usize>,
@@ -91,23 +91,39 @@ fn leaf_slot(c: &Checker, l: usize, field: usize) -> usize {
     }
     return 32;
 }
+// The leaves of record local l below a path.
+fn below_mask(c: &Checker, p: &paths::Paths, l: usize, prefix: usize) -> usize {
+    let first = vec_get_copy(&c.slot_of, l); if first == 32 { return 0; }
+    let mut mask = 0usize; let mut k = first;
+    while k < vec_len(&c.slots) && vec_get_copy(&c.slots, k) == l {
+        let path = vec_get_copy(&c.slot_field, k);
+        if path != returns::none() { match paths::leaf_below(p, prefix, path) { Some(_) => { mask = with(mask, k); }, None => {}, }; }
+        k = k + 1;
+    }
+    return mask;
+}
 // The slots read by node i: a direct reference local, the one leaf a
 // projection of a record local selects, or every leaf of a whole record read.
 fn read_slot(c: &Checker, p: &paths::Paths, i: usize) -> usize {
     let n = paths::body_node(p, i);
     if n.kind != 7 || n.index >= vec_len(&c.slot_of) { return 0; }
-    let up = vec_get_copy(&c.parent, i);
-    if up != i {
-        let parent = paths::body_node(p, up);
-        if parent.kind == 9 && parent.left == i {
-            let range = paths::projection_path(p, parent.index);
-            if range.count == 1 {
-                let s = leaf_slot(c, n.index, paths::projection_step(p, range.start));
-                if s != 32 { return bit(s); }
-            }
+    // Climb the projection chain to its leaf or innermost nested record.
+    let all = local_mask(c, n.index); let mut mask = all; let mut at = i; let mut going = all != 0 && !paths::reference_type(p, n.type_id);
+    while going {
+        let up = vec_get_copy(&c.parent, at); going = false;
+        if up != at && paths::body_node(p, up).kind == 9 && paths::body_node(p, up).left == at {
+            match paths::selected(p, up) {
+                Some(path) => {
+                    let s = leaf_slot(c, n.index, path);
+                    if s != 32 { return bit(s); }
+                    let below = below_mask(c, p, n.index, path);
+                    // A field without references needs none of the leaves.
+                    mask = below; at = up; going = below != 0;
+                }, None => {},
+            };
         }
     }
-    return local_mask(c, n.index);
+    return mask;
 }
 // Keep the source read of a descriptor even across nested calls. Only
 // the actual selected by the direct return summary supplies its authority.
@@ -334,11 +350,7 @@ fn prepare(c: &mut Checker, p: &paths::Paths, f: usize) -> bool {
             let mut fields = vec_new::<usize>();
             if paths::reference_type(p, local.type_id) { if !push(&mut fields, returns::none()) { return false; } }
             else {
-                let range = paths::record_fields(p, local.type_id); let mut j = 0usize;
-                while j < range.count {
-                    if paths::reference_type(p, paths::field_type(p, range.start + j)) && !push(&mut fields, range.start + j) { return false; }
-                    j = j + 1;
-                }
+                fields = paths::reference_leaves(p, local.type_id);
             }
             if vec_len(&c.slots) + vec_len(&fields) > 32 { record(c, 10, 0); return false; }
             vec_set_copy(&mut c.slot_of, l, vec_len(&c.slots));
@@ -363,38 +375,64 @@ fn prepare(c: &mut Checker, p: &paths::Paths, f: usize) -> bool {
                     let mut annotated = false;
                     match s.type_name { Some(_) => { annotated = true; }, None => {}, };
                     if !initialize(c, p, k, e, annotated, paths::exclusive_type(p, local.type_id)) { return false; }
-                } else if n.kind == 8 {
-                    // A constructor field: the leaf exists from its initializer on.
-                    let args = n.arguments; let mut j = 0usize;
-                    while j < args.count {
-                        let init = paths::initializer(p, args.start + j);
-                        if init.field == field {
-                            vec_set_copy(&mut c.creation, k, init.value);
-                            if !initialize(c, p, k, init.value, false, paths::exclusive_type(p, paths::field_type(p, field))) { return false; }
-                        }
-                        j = j + 1;
-                    }
-                } else if n.kind == 4 {
-                    // A summarized call: each leaf keeps its whole source
-                    // argument borrowed; sibling leaves are disjoint.
-                    vec_set_copy(&mut c.creation, k, e);
-                    let count = paths::borrows_clause_count(p, n.index); let mut j = 0usize;
-                    while j < count {
-                        let mut steps = vec_new::<usize>(); let source = paths::borrows_clause(p, n.index, j, &mut steps);
-                        if source.code == 0 && source.present && source.field == field {
-                            if !argument_loan(c, p, k, e, source.parameter - paths::parameter_start(p, n.index), source.exclusive, e) { return false; }
-                        }
-                        j = j + 1;
-                    }
-                } else if n.kind == 7 {
-                    // A copy or move of a whole record joins leaf by leaf.
-                    vec_set_copy(&mut c.creation, k, e);
-                    let from = leaf_slot(&*c, n.index, field);
-                    if from != 32 { join(c, bit(from), k); }
-                }
+                } else if !leaf_source(c, p, k, e, field) { return false; }
             }, None => {},
         };
         k = k + 1;
+    }
+    return true;
+}
+// The root expression of a projection chain.
+fn root_of(p: &paths::Paths, i: usize) -> usize {
+    let mut at = i;
+    while paths::body_node(p, at).kind == 9 { at = paths::body_node(p, at).left; }
+    return at;
+}
+// Slot k takes the reference leaf at path of the record value e.
+fn leaf_source(c: &mut Checker, p: &paths::Paths, k: usize, e: usize, path: usize) -> bool {
+    let steps = paths::leaf_steps(p, path); let mut at = e; let mut depth = 0usize;
+    // Nested constructors: the leaf exists from its own initializer on.
+    while depth < vec_len(&steps) && paths::body_node(p, at).kind == 8 {
+        let args = paths::body_node(p, at).arguments; let mut j = 0usize; let mut value = at;
+        while j < args.count {
+            let init = paths::initializer(p, args.start + j);
+            if init.field == vec_get_copy(&steps, depth) { value = init.value; }
+            j = j + 1;
+        }
+        if value == at { record(c, 9, paths::body_node(p, at).start); return false; }
+        at = value; depth = depth + 1;
+    }
+    vec_set_copy(&mut c.creation, k, at);
+    // A field has a written type, so a name is reborrowed into it as in an
+    // annotated let.
+    if depth == vec_len(&steps) { return initialize(c, p, k, at, true, paths::exclusive_type(p, paths::leaf_type(p, path))); }
+    // The rest of the path inside the record value at.
+    let mut rest = vec_get_copy(&steps, depth); depth = depth + 1;
+    while depth < vec_len(&steps) {
+        match paths::leaf_child(p, rest, vec_get_copy(&steps, depth)) { Some(id) => { rest = id; }, None => { record(c, 9, 0); return false; }, };
+        depth = depth + 1;
+    }
+    let n = paths::body_node(p, at);
+    if n.kind == 4 {
+        // A summarized call: each leaf keeps its whole source argument
+        // borrowed; sibling leaves are disjoint.
+        let count = paths::borrows_clause_count(p, n.index); let mut j = 0usize;
+        while j < count {
+            let mut input = vec_new::<usize>(); let source = paths::borrows_clause(p, n.index, j, &mut input);
+            if source.code == 0 && source.present && source.field == rest {
+                if !argument_loan(c, p, k, at, source.parameter - paths::parameter_start(p, n.index), source.exclusive, at) { return false; }
+            }
+            j = j + 1;
+        }
+    } else if n.kind == 7 || n.kind == 9 {
+        // A copy or move of a (nested) record joins leaf by leaf.
+        let mut whole = Some(rest);
+        if n.kind == 9 { match paths::selected(p, at) { Some(prefix) => { whole = paths::leaf_join(p, prefix, rest); }, None => { whole = None; }, }; }
+        let root = paths::body_node(p, root_of(p, at));
+        match whole {
+            Some(id) => { if root.kind == 7 { let from = leaf_slot(&*c, root.index, id); if from != 32 { join(c, bit(from), k); } } },
+            None => { record(c, 9, n.start); return false; },
+        };
     }
     return true;
 }

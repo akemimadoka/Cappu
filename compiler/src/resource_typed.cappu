@@ -454,7 +454,12 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
         while i < constructor.initializers.count {
             let init = bind::initializer(program, constructor.initializers.start + i);
             let field = bind::field(program, init.field); let syntax = bind::initializer_syntax(program, init.syntax);
-            if !anchor(&mut *c, init.value, domain::exact(field.type_id), 14, syntax.name.start) { return false; }
+            // A name, leaf, direct result or `&mut` borrow weakens to a shared leaf.
+            let shape = vec_get_copy(&c.data.nodes, init.value).kind;
+            if c.references && bind::type_info(program, field.type_id).kind == 4
+                && (shape == 2 || shape == 7 || shape == 9 || shape == 18 || direct_result(&*c, program, init.value)) {
+                if !push(&mut c.weakened, Edge { left: init.value, right: field.type_id, code: 14, at: syntax.name.start }) { return fail(c, 7, syntax.name.start); }
+            } else if !anchor(&mut *c, init.value, domain::exact(field.type_id), 14, syntax.name.start) { return false; }
             i = i + 1;
         }
     } else if raw.kind == 6 {
@@ -638,10 +643,11 @@ fn constraints(c: &mut Context, program: &bind::Types, function: usize) -> bool 
                                         let mut at = s.byte_offset;
                                         match s.type_name { Some(token) => { at = token.start; }, None => {}, };
                                         // `let r: &T = q` keeps q's own descriptor; a `&mut T`
-                                        // name, record leaf or direct result weakens to the shared view
+                                        // name, leaf, `&mut` borrow or direct result weakens to the shared view
                                         // after solving.
                                         let shape = bind::expression_at(program, value).kind;
-                                        if c.references && bind::type_info(program, ty).kind == 4 && (shape == 2 || shape == 6 || direct_result(&*c, program, value)) {
+                                        if c.references && bind::type_info(program, ty).kind == 4 && (shape == 2 || shape == 6
+                                            || vec_get_copy(&c.data.nodes, value).kind == 18 || direct_result(&*c, program, value)) {
                                             if !push(&mut c.weakened, Edge { left: value, right: ty, code: 11, at: at }) { return fail(c, 7, at); }
                                         } else if !anchor(&mut *c, value, domain::exact(ty), 11, at) { return false; }
                                     }, None => {},
@@ -1578,6 +1584,12 @@ pub fn borrows_source(p: &BodyTypes, f: usize, steps: &mut Vec<usize>) -> return
 pub fn borrows_clause_count(p: &BodyTypes, f: usize) -> usize { return returns::clause_count(&p.model, f); }
 pub fn borrows_clause(p: &BodyTypes, f: usize, k: usize, steps: &mut Vec<usize>) -> returns::Resolved { return returns::resolve_clause(&p.model, f, k, steps); }
 pub fn holds_references(p: &BodyTypes, ty: usize) -> bool { return bind::holds_references(&p.model, ty); }
+pub fn leaf_child(p: &BodyTypes, path: usize, step: usize) -> Option<usize> { return bind::leaf_child(&p.model, path, step); }
+pub fn leaf_type(p: &BodyTypes, path: usize) -> usize { return bind::leaf_type(&p.model, path); }
+pub fn leaf_steps(p: &BodyTypes, path: usize) -> Vec<usize> { return bind::leaf_steps(&p.model, path); }
+pub fn leaf_below(p: &BodyTypes, prefix: usize, path: usize) -> Option<usize> { return bind::leaf_below(&p.model, prefix, path); }
+pub fn leaf_join(p: &BodyTypes, prefix: usize, path: usize) -> Option<usize> { return bind::leaf_join(&p.model, prefix, path); }
+pub fn reference_leaves(p: &BodyTypes, ty: usize) -> Vec<usize> { return bind::reference_leaves(&p.model, ty); }
 pub fn tagged_count(p: &BodyTypes) -> usize { return bind::tagged_count(&p.model); }
 pub fn tagged(p: &BodyTypes, i: usize) -> bind::Tagged { return bind::tagged(&p.model, i); }
 pub fn tag_case_count(p: &BodyTypes) -> usize { return bind::tag_case_count(&p.model); }

@@ -9,10 +9,9 @@ import root::parser as parser;
 // code 0: valid (present says whether the function declares a summary).
 // Failures: 1 repeated summary or clause, 2 unknown source root, 3 unknown
 // field, 8 result / source shape or mode mismatch, a missing or non-reference
-// leaf, or two overlapping exclusive leaves of one source; 10 nested leaf
-// paths (outside this slice). parameter is the global parameter ID; steps
+// leaf, or two overlapping exclusive leaves of one source. parameter is the global parameter ID; steps
 // holds the real field path below the parameter's referent. field is the
-// result record's leaf field ID, or NONE for a direct reference result.
+// result record's leaf path (model::leaf_child), or NONE for a direct reference result.
 pub type Resolved = { code: u8, at: usize, present: bool, parameter: usize, exclusive: bool, field: usize };
 pub fn none() -> usize { return 18446744073709551615usize; }
 
@@ -53,22 +52,28 @@ pub fn resolve_clause(p: &model::Types, f: usize, k: usize, steps: &mut Vec<usiz
     if sig.result_type == 0 { return failed(8, summary.ensures.start); }
     let output = model::ownership_path(p, clause.output);
     let mut leaf = sig.result_type; let mut field = none();
-    if output.segments.count != 0 {
-        if model::type_info(p, sig.result_type).kind != 1 { return failed(8, clause.token.start); }
-        if output.segments.count > 1 { return failed(10, clause.token.start); }
-        let token = model::ownership_step(p, output.segments.start);
-        let projections = model::type_info(p, sig.result_type).projections;
+    let mut segment = 0usize;
+    while segment < output.segments.count {
+        let token = model::ownership_step(p, output.segments.start + segment);
+        if model::type_info(p, leaf).kind != 1 { return failed(8, clause.token.start); }
+        let projections = model::type_info(p, leaf).projections;
         let mut j = 0usize; let mut matched = false;
         while j < projections.count && !matched {
             let projection = model::projection(p, projections.start + j);
             if same_token(p, token, projection.name) {
-                if projection.path.count != 1 { return failed(10, token.start); }
-                field = model::path_step(p, projection.path.start);
-                leaf = model::field(p, field).type_id; matched = true;
+                let mut k2 = 0usize;
+                while k2 < projection.path.count {
+                    let step = model::path_step(p, projection.path.start + k2);
+                    if field == none() { field = step; }
+                    else { match model::leaf_child(p, field, step) { Some(id) => { field = id; }, None => { return failed(8, clause.token.start); }, }; }
+                    leaf = model::field(p, step).type_id; k2 = k2 + 1;
+                }
+                matched = true;
             }
             j = j + 1;
         }
         if !matched { return failed(3, token.start); }
+        segment = segment + 1;
     }
     if !reference(p, leaf) { return failed(8, clause.token.start); }
     let result = model::type_info(p, leaf);
@@ -160,9 +165,8 @@ pub fn resolve(p: &model::Types, f: usize, steps: &mut Vec<usize>) -> Resolved {
     }
     if record {
         // Every reference leaf has a clause (clauses are distinct leaves).
-        let t = model::type_info(p, sig.result_type); let mut leaves = 0usize; let mut j = 0usize;
-        while j < t.fields.count { if reference(p, model::field(p, t.fields.start + j).type_id) { leaves = leaves + 1; } j = j + 1; }
-        if leaves != summary.clauses.count { return failed(8, summary.ensures.start); }
+        let leaves = model::reference_leaves(p, sig.result_type);
+        if vec_len(&leaves) != summary.clauses.count { return failed(8, summary.ensures.start); }
     }
     return first;
 }

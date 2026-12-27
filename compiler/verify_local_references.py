@@ -14,7 +14,7 @@ EXACT = {'E3006': 11, 'E3001': 13}
 
 
 def parity(cases, exact, coded, vm, kind):
-    """Stage 0 diagnostics in `exact` must match F0's checker code and position; `coded` ones the code only."""
+    """Stage 0 diagnostics in `exact` must match F0's checker code and position; `coded` ones one of the listed codes only."""
     for c in cases:
         e = c['expected']
         if e['status'] != 'rejected':
@@ -25,7 +25,7 @@ def parity(cases, exact, coded, vm, kind):
                            == (4, exact[s0['code']], s0['line'], s0['column']),
                            f"{c['id']}: diagnostic differs from Stage 0", kind)
         elif s0['code'] in coded:
-            native.require((f0['stage'], f0['code']) == (4, coded[s0['code']]), f"{c['id']}: diagnostic code differs", kind)
+            native.require(f0['stage'] == 4 and f0['code'] in coded[s0['code']], f"{c['id']}: diagnostic code differs", kind)
     native.require(all(c in {x['id'] for x in cases} for c in vm), 'VM cases missing', kind)
     return cases
 

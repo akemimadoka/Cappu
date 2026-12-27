@@ -153,6 +153,16 @@ fn find_leaf(b: &Builder, value: usize, field: usize) -> Option<usize> {
     }
     return None;
 }
+// The leaf path one projection selects inside its base record.
+fn projected(body: &typed::BodyTypes, projection: typed::Projection) -> Option<usize> {
+    if projection.path.count == 0 { return None; }
+    let mut out = typed::path_step(body, projection.path.start); let mut k = 1usize;
+    while k < projection.path.count {
+        match typed::leaf_child(body, out, typed::path_step(body, projection.path.start + k)) { Some(id) => { out = id; }, None => { return None; }, };
+        k = k + 1;
+    }
+    return Some(out);
+}
 // Leaves of record value i: a constructor's reference fields, a summarized
 // call's clauses or the initializer of a (single-assignment) local. Other
 // holders (parameters, dereferences) have none; reading a leaf then fails 10.
@@ -161,7 +171,21 @@ fn record_leaves(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::N
         let mut j = 0usize;
         while j < n.arguments.count {
             let init = typed::initializer(body, n.arguments.start + j);
-            if typed::reference_type(body, typed::field_type(body, init.field)) {
+            let ty = typed::field_type(body, init.field);
+            if !typed::reference_type(body, ty) && typed::holds_references(body, ty) {
+                if init.value >= i { return fail(b, 9, n.start); }
+                let r = vec_get_copy(&b.data.leaf_ranges, init.value); let mut k = 0usize;
+                if r.count == 0 { return fail(b, 10, n.start); }
+                while k < r.count {
+                    let inner = vec_get_copy(&b.data.leaves, r.start + k);
+                    match typed::leaf_join(body, init.field, inner.field) {
+                        Some(path) => { if !push(&mut b.data.leaves, Leaf { field: path, view: inner.view }) { return fail(b, 7, n.start); } },
+                        None => { return fail(b, 9, n.start); },
+                    };
+                    k = k + 1;
+                }
+            }
+            if typed::reference_type(body, ty) {
                 if init.value >= i { return fail(b, 9, n.start); }
                 match vec_get_copy(&b.data.values, init.value).view {
                     Some(view) => { if !push(&mut b.data.leaves, Leaf { field: init.field, view: view }) { return fail(b, 7, n.start); } },
@@ -177,13 +201,30 @@ fn record_leaves(b: &mut Builder, body: &typed::BodyTypes, i: usize, n: typed::N
             let mut steps = vec_new::<usize>();
             let source = typed::borrows_clause(body, n.index, k, &mut steps);
             if source.code != 0 || !source.present || source.field == returns::none() { return fail(b, 10, n.start); }
-            let base = typed::type_info(body, typed::field_type(body, source.field)).base;
+            let base = typed::type_info(body, typed::leaf_type(body, source.field)).base;
             match sourced(b, body, i, n, source, &steps, base) {
                 Some(view) => { if !push(&mut b.data.leaves, Leaf { field: source.field, view: view }) { return fail(b, 7, n.start); } },
                 None => { return false; },
             };
             k = k + 1;
         }
+    } else if n.kind == 9 {
+        // A nested record keeps the leaves below its path.
+        let projection = typed::projection(body, n.index);
+        if projection.base >= i { return fail(b, 9, n.start); }
+        match projected(body, projection) {
+            Some(prefix) => {
+                let r = vec_get_copy(&b.data.leaf_ranges, projection.base); let mut k = 0usize;
+                while k < r.count {
+                    let outer = vec_get_copy(&b.data.leaves, r.start + k);
+                    match typed::leaf_below(body, prefix, outer.field) {
+                        Some(path) => { if !push(&mut b.data.leaves, Leaf { field: path, view: outer.view }) { return fail(b, 7, n.start); } },
+                        None => {},
+                    };
+                    k = k + 1;
+                }
+            }, None => { return fail(b, 10, n.start); },
+        };
     } else if n.kind == 7 {
         let s = typed::statement(body, typed::local(body, n.index).statement);
         match s.item {
@@ -282,8 +323,8 @@ fn build(body: &typed::BodyTypes) -> result::Result<Data, Failure> {
             if projection.base >= i { return result::err(Failure { code: 9, at: n.start }); }
             let origin = vec_get_copy(&b.data.values, projection.base); let mut parent = origin.view;
             // A4c-R4c: a reference leaf read from a record value takes the leaf's view.
-            if reference && projection.path.count == 1 {
-                value.view = find_leaf(&b, projection.base, typed::path_step(body, projection.path.start));
+            if reference {
+                match projected(body, projection) { Some(path) => { value.view = find_leaf(&b, projection.base, path); }, None => {}, };
             }
             match parent { None => { parent = origin.place; }, Some(_) => {}, };
             match parent {
@@ -406,7 +447,30 @@ pub fn table_path_step(t: &Table, i: usize) -> usize { return vec_get_copy(&t.da
 pub fn table_value(t: &Table, i: usize) -> Value { return vec_get_copy(&t.data.values, i); }
 pub fn leaf_range(p: &Paths, i: usize) -> parser::Range { return vec_get_copy(&p.data.leaf_ranges, i); }
 pub fn leaf(p: &Paths, i: usize) -> Leaf { return vec_get_copy(&p.data.leaves, i); }
-pub fn field_type(p: &Paths, field: usize) -> usize { return typed::field_type(&p.body, field); }
+pub fn leaf_type(p: &Paths, path: usize) -> usize { return typed::leaf_type(&p.body, path); }
+pub fn leaf_child(p: &Paths, path: usize, step: usize) -> Option<usize> { return typed::leaf_child(&p.body, path, step); }
+pub fn leaf_steps(p: &Paths, path: usize) -> Vec<usize> { return typed::leaf_steps(&p.body, path); }
+pub fn leaf_below(p: &Paths, prefix: usize, path: usize) -> Option<usize> { return typed::leaf_below(&p.body, prefix, path); }
+pub fn leaf_join(p: &Paths, prefix: usize, path: usize) -> Option<usize> { return typed::leaf_join(&p.body, prefix, path); }
+pub fn reference_leaves(p: &Paths, ty: usize) -> Vec<usize> { return typed::reference_leaves(&p.body, ty); }
+// The leaf path that projection chain i selects inside the record at its
+// root (`w.v.a` or `w.v` below w); None for other expressions.
+pub fn selected(p: &Paths, i: usize) -> Option<usize> {
+    let mut chain = vec_new::<usize>(); let mut at = i;
+    while body_node(p, at).kind == 9 { let _ = vec_try_push(&mut chain, body_node(p, at).index); at = body_node(p, at).left; }
+    let mut out = 0usize; let mut started = false; let mut k = vec_len(&chain);
+    while k > 0 {
+        k = k - 1;
+        match projected(&p.body, typed::projection(&p.body, vec_get_copy(&chain, k))) {
+            Some(path) => {
+                if !started { out = path; started = true; }
+                else { match leaf_join(p, out, path) { Some(id) => { out = id; }, None => { return None; }, }; }
+            }, None => { return None; },
+        };
+    }
+    if !started { return None; }
+    return Some(out);
+}
 // Read-only body facts for the local loan check (A4c-R4).
 pub fn local_count(p: &Paths) -> usize { return typed::local_count(&p.body); }
 pub fn local(p: &Paths, i: usize) -> typed::Local { return typed::local(&p.body, i); }

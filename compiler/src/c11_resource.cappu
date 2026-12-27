@@ -1127,17 +1127,30 @@ fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     }
     c::aggregate_value_union_end(&mut *w); return true;
 }
-fn holds_reference_field(p: &checked::Checked, ty: usize) -> bool {
-    let t = checked::type_info(p, ty); let mut j = 0usize;
-    if ty < 7 || t.kind != 1 { return false; }
-    while j < t.fields.count { if reference_type(p, checked::field(p, t.fields.start + j).type_id) { return true; } j = j + 1; }
-    return false;
+// Types holding a reference in a field at any depth.
+fn reference_holders(p: &checked::Checked) -> Option<Vec<bool>> {
+    let mut holds = vec_new::<bool>(); let mut i = 0usize; let mut changed = true;
+    while i < checked::type_count(p) { if !push(&mut holds, false) { return None; } i = i + 1; }
+    while changed {
+        changed = false; i = 7;
+        while i < checked::type_count(p) {
+            let t = checked::type_info(p, i); let mut j = 0usize;
+            while t.kind == 1 && !vec_get_copy(&holds, i) && j < t.fields.count {
+                let ty = checked::field(p, t.fields.start + j).type_id;
+                if reference_type(p, ty) || vec_get_copy(&holds, ty) { vec_set_copy(&mut holds, i, true); changed = true; }
+                j = j + 1;
+            }
+            i = i + 1;
+        }
+    }
+    return Some(holds);
 }
 fn json_functions(w: &mut out::Buffer, p: &checked::Checked) -> bool {
-    let mut i = 0usize;
+    let mut i = 0usize; let mut holds = vec_new::<bool>();
+    match reference_holders(p) { Some(found) => { holds = found; }, None => { return false; }, };
     while i < checked::type_count(p) {
         // A record holding references is never a main result (A4c-R4c).
-        if i != 6 && !reference_type(p, i) && !holds_reference_field(p, i) {
+        if i != 6 && !reference_type(p, i) && !vec_get_copy(&holds, i) {
             c::aggregate_json_function(&mut *w); json_name(&mut *w, i); out::byte(&mut *w, 40);
             if stored(i) {
                 if i >= 7 { c::aggregate_const_type(&mut *w); }
