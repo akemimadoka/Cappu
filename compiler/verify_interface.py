@@ -1643,6 +1643,11 @@ def accept(recorder, binary, cc):
          "pub fn relay_priv(t: Ticket +Live) -> Ticket +Live { return keep_priv(t); }\n"
          "pub fn keep(t: Ticket +Live) -> Ticket +Live { return t; }\n"
          "fn keep_priv(t: Ticket +Live) -> Ticket +Live { return t; }\n"),
+        ("slice3c-match-ret-then-consume-ok", "linear-cap-v1",
+         "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\n"
+         "type U = union { a: i32, b: i32 };\n"
+         "pub class V { priv tag: u8, priv payload: U, invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b))) pub match { A: a, B: b } }\n"
+         "pub fn f(t: Ticket ~Live, v: V) { match v { A(x) => {}, B(y) => { unsafe { burn(t); } return; } }; unsafe { burn(t); } }\n"),
     )
     s3c_emitted = {}
     for label, trust_b, src_t in slice3c_probes:
@@ -1705,6 +1710,8 @@ def accept(recorder, binary, cc):
         ("slice3c-if-then-explicit-empty-else", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub fn useit(t: Ticket ~Live, b: bool) { if b { unsafe { burn(t); } } else { } }\n", "semantic_mismatch", "E1012"),
         ("slice3c-ambiguous-same-type-ret", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub type Pair = { a: Ticket +Live, b: Ticket +Live };\npub fn same(p: Pair) -> Pair { return p; }\n", "semantic_mismatch", "E1012"),
         ("slice3c-direct-linear-recursion", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub fn keep(t: Ticket +Live) -> Ticket +Live { return keep(t); }\n", "unsupported_feature", "E0002"),
+        ("slice3c-match-b-only-consume", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\ntype U = union { a: i32, b: i32 };\npub class V { priv tag: u8, priv payload: U, invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b))) pub match { A: a, B: b } }\npub fn f(t: Ticket ~Live, v: V) { match v { A(x) => {}, B(y) => { unsafe { burn(t); } } }; }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-match-b-ret-a-leak", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\ntype U = union { a: i32, b: i32 };\npub class V { priv tag: u8, priv payload: U, invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b))) pub match { A: a, B: b } }\npub fn f(t: Ticket ~Live, v: V) { match v { A(x) => {}, B(y) => { unsafe { burn(t); } return; } }; }\n", "semantic_mismatch", "E1012"),
     )
     for label, trust_b, src_t, category, code in slice3c_emit_neg:
         rdir = root / label
