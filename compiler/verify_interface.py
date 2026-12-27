@@ -1365,9 +1365,11 @@ def accept(recorder, binary, cc):
          "pub fn assign_bump_self_ok(p: &mut Pair) { p.x = bump(&mut p.x); }\n"),
         ("res-local-read-ok",
          "pub type Pair = { x: i32, y: i32 };\n"
+         "pub type Outer = { a: Pair, b: Pair };\n"
          "pub fn local_read_after_mut_ok(p: &mut Pair) -> i32 { let mut n = 1; let r = &mut n; *r = 2; let m = n; return m; }\n"
          "pub fn local_sibling_field_read_ok(p: &mut Pair) -> i32 { let mut n = Pair { x: 1, y: 2 }; let r = &mut n.x; let m = n.y; *r = 3; return m; }\n"
-         "pub fn local_paren_sibling_ok(p: &mut Pair) -> i32 { let mut n = Pair { x: 1, y: 2 }; let r = &mut n.x; let m = ((n)).y; *r = 3; return m; }\n"),
+         "pub fn local_paren_sibling_ok(p: &mut Pair) -> i32 { let mut n = Pair { x: 1, y: 2 }; let r = &mut n.x; let m = ((n)).y; *r = 3; return m; }\n"
+         "pub fn local_mid_paren_sibling_ok(p: &mut Outer) -> i32 { let mut n = Outer { a: Pair { x: 1, y: 2 }, b: Pair { x: 3, y: 4 } }; let r = &mut n.a.x; let m = (n.a).y + (n.b).x; *r = 5; return m; }\n"),
     )
     res_emitted = {}
     for label, src_t in res_v1_probes:
@@ -1471,6 +1473,8 @@ def accept(recorder, binary, cc):
         ("res-local-field-read-while-mut", "pub type O = { x: i32, y: i32 };\npub fn e(p: &mut O) -> i32 { let mut n = O { x: 1, y: 2 }; let r = &mut n.x; let m = n.x; *r = 3; return m; }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-local-paren-same-field-while-mut", "pub type O = { x: i32, y: i32 };\npub fn e2(p: &mut O) -> i32 { let mut n = O { x: 1, y: 2 }; let r = &mut n.x; let m = ((n)).x; *r = 3; return m; }\n", [], [], False, "semantic_mismatch", "E1012"),
         ("res-local-call-field-while-mut", "pub type O = { x: i32, y: i32 };\nfn id_o(v: O) -> O { return v; }\npub fn e3(p: &mut O) -> i32 { let mut n = O { x: 1, y: 2 }; let r = &mut n.x; let m = id_o(n).y; *r = 3; return m; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-local-mid-paren-same-field-while-mut", "pub type P = { x: i32, y: i32 };\npub type O = { a: P, b: P };\npub fn e4(p: &mut O) -> i32 { let mut n = O { a: P { x: 1, y: 2 }, b: P { x: 3, y: 4 } }; let r = &mut n.a.x; let m = (n.a).x; *r = 5; return m; }\n", [], [], False, "semantic_mismatch", "E1012"),
+        ("res-local-mid-call-field-while-mut", "pub type P = { x: i32, y: i32 };\npub type O = { a: P, b: P };\nfn id_p(v: P) -> P { return v; }\npub fn e5(p: &mut O) -> i32 { let mut n = O { a: P { x: 1, y: 2 }, b: P { x: 3, y: 4 } }; let r = &mut n.a.x; let m = id_p(n.a).y; *r = 5; return m; }\n", [], [], False, "semantic_mismatch", "E1012"),
     )
     for label, src_t, aliases, dep_mods, attach_dep, category, code in res_v1_emit_neg:
         rdir = root / label

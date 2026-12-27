@@ -4669,6 +4669,17 @@ fn record_lit_field_leaves(st: &mut State, owner_lit: usize, fidx: usize, uav: C
     });
 }
 
+fn is_followed_by_field_dot(ops: &Vec<ChkOp>, src: &text::Source, tokens: &lex::Tokens, start_tok: usize, limit: usize) -> bool {
+    let mut peek_k = start_tok;
+    let mut op_sp = vec_len(ops);
+    while op_sp > 0 && vec_get_copy(ops, op_sp - 1).kind == 3
+        && peek_k < limit && tok_is_byte(src, lex::get(tokens, peek_k), 41) {
+        op_sp = op_sp - 1;
+        peek_k = peek_k + 1;
+    }
+    return peek_k < limit && tok_is_byte(src, lex::get(tokens, peek_k), 46);
+}
+
 fn push_call_arg_ref(v: &mut Vec<CallArgRef>, item: CallArgRef) -> bool {
     match vec_try_push(v, item) { Some(_) => { return false; }, None => { return true; } };
 }
@@ -5198,14 +5209,7 @@ fn check_expr_until(
                         Some(li) => {
                             let mut lv = vec_get_copy(locals, li);
                             if lv.moved || lv.invalidated { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
-                            let mut peek_k = i + 1;
-                            let mut op_sp = vec_len(&ops);
-                            while op_sp > 0 && vec_get_copy(&ops, op_sp - 1).kind == 3
-                                && peek_k < limit && tok_is_byte(src, lex::get(tokens, peek_k), 41) {
-                                op_sp = op_sp - 1;
-                                peek_k = peek_k + 1;
-                            }
-                            let has_dot_next = peek_k < limit && tok_is_byte(src, lex::get(tokens, peek_k), 46);
+                            let has_dot_next = is_followed_by_field_dot(&ops, src, tokens, i + 1, limit);
                             if type_ref_kind(&*st, lv.ty) == 0 && !has_dot_next {
                                 if has_conflicting_active_lock(&*st, &*locals, false, 3, li, 0, 0, li, false) {
                                     let _ = fail_sem(st, 26, pos.line, pos.column);
@@ -5352,9 +5356,18 @@ fn check_expr_until(
                 if cur_ty >= 7 && (base_rk == 2 || base_rk == 3) {
                     cur_ty = vec_get_copy(&st.shapes, cur_ty - 7).inner_ty;
                 }
+                let has_ref_root = (base_rk == 2 || base_rk == 3) && (base_v.orig_kind == 2 || base_v.orig_kind == 3);
+                let has_deferred_root = base_rk == 0 && (base_v.orig_kind == 2 || base_v.orig_kind == 3 || base_v.has_src_local);
+                let track_root = has_ref_root || has_deferred_root;
+                let mut root_kind = 3u8;
+                let mut root_param = base_v.src_local;
+                if base_v.orig_kind == 2 || base_v.orig_kind == 3 {
+                    root_kind = base_v.orig_kind;
+                    root_param = base_v.orig_param;
+                }
                 let rps = vec_len(&st.body_steps);
                 let mut rpl = 0usize;
-                if (base_rk == 2 || base_rk == 3) && (base_v.orig_kind == 2 || base_v.orig_kind == 3) {
+                if track_root && base_v.orig_path_len > 0 {
                     let mut pk = 0usize;
                     while pk < base_v.orig_path_len {
                         let sv = vec_get_copy(&st.body_steps, base_v.orig_path_start + pk);
@@ -5379,30 +5392,33 @@ fn check_expr_until(
                         None => { let _ = fail_sem(st, 22, pos.line, pos.column); return fail_e; },
                     };
                     cur_ty = vec_get_copy(&st.shape_fields, sd.field_start + fidx).ty;
-                    if ((base_rk == 2 || base_rk == 3) && (base_v.orig_kind == 2 || base_v.orig_kind == 3))
-                        || (base_rk == 0 && base_v.has_src_local) {
+                    if track_root {
                         if !push_usize(&mut st.body_steps, fidx) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                         rpl = rpl + 1;
                     }
                     i = i + 2;
                 }
-                if (base_rk == 2 || base_rk == 3) && (base_v.orig_kind == 2 || base_v.orig_kind == 3) {
-                    if has_conflicting_active_lock(&*st, &*locals, false, base_v.orig_kind, base_v.orig_param, rps, rpl, base_v.src_local, base_v.has_src_local) {
+                let defer_proj = track_root && is_followed_by_field_dot(&ops, src, tokens, i, limit);
+                if track_root && !defer_proj {
+                    let mut lock_has_loc = false;
+                    if has_ref_root || root_kind == 2 { lock_has_loc = base_v.has_src_local; }
+                    if has_conflicting_active_lock(&*st, &*locals, false, root_kind, root_param, rps, rpl, base_v.src_local, lock_has_loc) {
                         let _ = fail_sem(st, 26, pos.line, pos.column);
                         return fail_e;
                     }
-                    if base_rk == 3 {
-                        invalidate_overlapping_locals(&*st, locals, false, base_v.orig_kind, base_v.orig_param, rps, rpl, base_v.src_local, base_v.has_src_local);
+                    if base_rk != 2 {
+                        invalidate_overlapping_locals(&*st, locals, false, root_kind, root_param, rps, rpl, base_v.src_local, base_v.has_src_local);
                     }
-                } else if base_rk == 0 && base_v.has_src_local {
-                    if has_conflicting_active_lock(&*st, &*locals, false, 3, base_v.src_local, rps, rpl, base_v.src_local, false) {
-                        let _ = fail_sem(st, 26, pos.line, pos.column);
-                        return fail_e;
-                    }
-                    invalidate_overlapping_locals(&*st, locals, false, 3, base_v.src_local, rps, rpl, base_v.src_local, true);
                 }
                 let mut fv = mk_val(cur_ty);
-                if base_rk == 0 {
+                if defer_proj {
+                    fv.has_src_local = base_v.has_src_local;
+                    fv.src_local = base_v.src_local;
+                    fv.orig_kind = root_kind;
+                    fv.orig_param = root_param;
+                    fv.orig_path_start = rps;
+                    fv.orig_path_len = rpl;
+                } else if base_rk == 0 {
                     fv.has_src_local = base_v.has_src_local;
                     fv.src_local = base_v.src_local;
                 } else if !type_is_copy(&*st, cur_ty) {
