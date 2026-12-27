@@ -165,8 +165,9 @@ pub fn resolve(p: &model::Types, f: usize, steps: &mut Vec<usize>) -> Resolved {
     }
     if record {
         // Every reference leaf has a clause (clauses are distinct leaves).
-        let leaves = model::reference_leaves(p, sig.result_type);
-        if vec_len(&leaves) != summary.clauses.count { return failed(8, summary.ensures.start); }
+        let mut leaves = 0usize; let mut id = 0usize;
+        while id < model::leaf_limit(p) { if model::reference_leaf(p, sig.result_type, id) { leaves = leaves + 1; } id = id + 1; }
+        if leaves != summary.clauses.count { return failed(8, summary.ensures.start); }
     }
     return first;
 }

@@ -176,11 +176,12 @@ fn holders_of(c: &Checker, slots: usize) -> usize {
 }
 // Owned storage path of an access rooted at a local or by-value parameter
 // read; projections append their field steps. None for a dereference.
+// A failed growth also returns None, after recording code 7.
 fn owned_access(c: &mut Checker, p: &paths::Paths, i: usize, exclusive: bool) -> Option<Access> {
     let mut chain = vec_new::<usize>(); let mut at = i; let mut going = true;
     while going {
         let n = paths::body_node(p, at);
-        if n.kind == 9 { if !push(&mut chain, at) { return None; } at = n.left; }
+        if n.kind == 9 { if !push(&mut chain, at) { record(c, 7, n.start); return None; } at = n.left; }
         else { going = false; }
     }
     let root = paths::body_node(p, at);
@@ -195,7 +196,7 @@ fn owned_access(c: &mut Checker, p: &paths::Paths, i: usize, exclusive: bool) ->
         k = k - 1;
         let node = paths::body_node(p, vec_get_copy(&chain, k));
         let range = paths::projection_path(p, node.index); let mut s = 0usize;
-        while s < range.count { if !push(&mut c.steps, paths::projection_step(p, range.start + s)) { return None; } s = s + 1; }
+        while s < range.count { if !push(&mut c.steps, paths::projection_step(p, range.start + s)) { record(c, 7, node.start); return None; } s = s + 1; }
     }
     return Some(Access { local: local, root: id, path: parser::Range { start: start, count: vec_len(&c.steps) - start },
         view: None, exclusive: exclusive, via: 0, at: leftmost(p, i) });
@@ -350,7 +351,11 @@ fn prepare(c: &mut Checker, p: &paths::Paths, f: usize) -> bool {
             let mut fields = vec_new::<usize>();
             if paths::reference_type(p, local.type_id) { if !push(&mut fields, returns::none()) { return false; } }
             else {
-                fields = paths::reference_leaves(p, local.type_id);
+                let mut id = 0usize;
+                while id < paths::leaf_limit(p) {
+                    if paths::reference_leaf(p, local.type_id, id) && !push(&mut fields, id) { return false; }
+                    id = id + 1;
+                }
             }
             if vec_len(&c.slots) + vec_len(&fields) > 32 { record(c, 10, 0); return false; }
             vec_set_copy(&mut c.slot_of, l, vec_len(&c.slots));
@@ -390,13 +395,13 @@ fn root_of(p: &paths::Paths, i: usize) -> usize {
 }
 // Slot k takes the reference leaf at path of the record value e.
 fn leaf_source(c: &mut Checker, p: &paths::Paths, k: usize, e: usize, path: usize) -> bool {
-    let steps = paths::leaf_steps(p, path); let mut at = e; let mut depth = 0usize;
+    let steps = paths::leaf_depth(p, path); let mut at = e; let mut depth = 0usize;
     // Nested constructors: the leaf exists from its own initializer on.
-    while depth < vec_len(&steps) && paths::body_node(p, at).kind == 8 {
+    while depth < steps && paths::body_node(p, at).kind == 8 {
         let args = paths::body_node(p, at).arguments; let mut j = 0usize; let mut value = at;
         while j < args.count {
             let init = paths::initializer(p, args.start + j);
-            if init.field == vec_get_copy(&steps, depth) { value = init.value; }
+            if init.field == paths::leaf_step(p, path, depth) { value = init.value; }
             j = j + 1;
         }
         if value == at { record(c, 9, paths::body_node(p, at).start); return false; }
@@ -405,11 +410,11 @@ fn leaf_source(c: &mut Checker, p: &paths::Paths, k: usize, e: usize, path: usiz
     vec_set_copy(&mut c.creation, k, at);
     // A field has a written type, so a name is reborrowed into it as in an
     // annotated let.
-    if depth == vec_len(&steps) { return initialize(c, p, k, at, true, paths::exclusive_type(p, paths::leaf_type(p, path))); }
+    if depth == steps { return initialize(c, p, k, at, true, paths::exclusive_type(p, paths::leaf_type(p, path))); }
     // The rest of the path inside the record value at.
-    let mut rest = vec_get_copy(&steps, depth); depth = depth + 1;
-    while depth < vec_len(&steps) {
-        match paths::leaf_child(p, rest, vec_get_copy(&steps, depth)) { Some(id) => { rest = id; }, None => { record(c, 9, 0); return false; }, };
+    let mut rest = paths::leaf_step(p, path, depth); depth = depth + 1;
+    while depth < steps {
+        match paths::leaf_child(p, rest, paths::leaf_step(p, path, depth)) { Some(id) => { rest = id; }, None => { record(c, 9, 0); return false; }, };
         depth = depth + 1;
     }
     let n = paths::body_node(p, at);
@@ -419,7 +424,9 @@ fn leaf_source(c: &mut Checker, p: &paths::Paths, k: usize, e: usize, path: usiz
         let count = paths::borrows_clause_count(p, n.index); let mut j = 0usize;
         while j < count {
             let mut input = vec_new::<usize>(); let source = paths::borrows_clause(p, n.index, j, &mut input);
-            if source.code == 0 && source.present && source.field == rest {
+            // Summaries were validated before; a failure here is a lost allocation.
+            if source.code != 0 { record(c, 7, n.start); return false; }
+            if source.present && source.field == rest {
                 if !argument_loan(c, p, k, at, source.parameter - paths::parameter_start(p, n.index), source.exclusive, at) { return false; }
             }
             j = j + 1;
@@ -500,6 +507,7 @@ fn returned(c: &mut Checker, p: &paths::Paths, e: usize, at: usize) {
         let count = paths::borrows_clause_count(p, c.function); let leaves = paths::leaf_range(p, e); let mut k = 0usize;
         while k < count {
             let mut steps = vec_new::<usize>(); let source = paths::borrows_clause(p, c.function, k, &mut steps);
+            if source.code != 0 { record(c, 7, at); return; }
             let mut view: Option<usize> = None; let mut j = 0usize;
             while j < leaves.count {
                 let leaf = paths::leaf(p, leaves.start + j);
@@ -577,7 +585,8 @@ pub fn check_loans(p: &paths::Paths, truths: &Vec<u8>, live: &Vec<bool>, skipped
             Some(body) => {
                 if !prepare(&mut c, p, f) { if c.fault.code == 0 { c.fault.code = 7; } return c.fault; }
                 let mut steps = vec_new::<usize>(); let source = paths::borrows_source(p, f, &mut steps);
-                c.returns = source.code == 0 && source.present; c.source = source.parameter; c.source_steps = steps;
+                if source.code != 0 { return Fault { code: 7, at: 0 }; }
+                c.returns = source.present; c.source = source.parameter; c.source_steps = steps;
                 c.record = c.returns && source.field != returns::none();
                 if (vec_len(&c.loans) != 0 || c.returns) && !walk(&mut c, p, body, truths, live, skipped, sites) {
                     if c.fault.code == 0 { c.fault.code = 7; } return c.fault;

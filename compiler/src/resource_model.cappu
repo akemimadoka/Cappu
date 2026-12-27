@@ -563,50 +563,46 @@ pub fn leaf_type(p: &Types, path: usize) -> usize {
     if path >= field_count(p) { last = vec_get_copy(&p.data.leaf_paths, path - field_count(p)).field; }
     return field(p, last).type_id;
 }
-// The field steps of a path, outermost first.
-pub fn leaf_steps(p: &Types, path: usize) -> Vec<usize> {
-    let mut reversed = vec_new::<usize>(); let mut at = path; let mut out = vec_new::<usize>();
-    while at >= field_count(p) {
-        let item = vec_get_copy(&p.data.leaf_paths, at - field_count(p));
-        let _ = vec_try_push(&mut reversed, item.field); at = item.parent;
-    }
-    let _ = vec_try_push(&mut out, at);
-    let mut i = vec_len(&reversed);
-    while i > 0 { i = i - 1; let _ = vec_try_push(&mut out, vec_get_copy(&reversed, i)); }
-    return out;
+// These queries never allocate: a failed allocation must not look like a
+// shorter path or a missing leaf. A path has leaf_depth steps, step 0 outermost.
+pub fn leaf_depth(p: &Types, path: usize) -> usize {
+    let mut at = path; let mut n = 1usize;
+    while at >= field_count(p) { at = vec_get_copy(&p.data.leaf_paths, at - field_count(p)).parent; n = n + 1; }
+    return n;
+}
+pub fn leaf_step(p: &Types, path: usize, k: usize) -> usize {
+    let mut at = path; let mut n = leaf_depth(p, path) - 1;
+    while n > k { at = vec_get_copy(&p.data.leaf_paths, at - field_count(p)).parent; n = n - 1; }
+    if at >= field_count(p) { return vec_get_copy(&p.data.leaf_paths, at - field_count(p)).field; }
+    return at;
 }
 // path below prefix; None when prefix does not lead to it.
 pub fn leaf_below(p: &Types, prefix: usize, path: usize) -> Option<usize> {
-    let a = leaf_steps(p, prefix); let b = leaf_steps(p, path); let mut i = 0usize;
-    if vec_len(&a) >= vec_len(&b) { return None; }
-    while i < vec_len(&a) { if vec_get_copy(&a, i) != vec_get_copy(&b, i) { return None; } i = i + 1; }
-    let mut out = vec_get_copy(&b, i); i = i + 1;
-    while i < vec_len(&b) {
-        match leaf_child(p, out, vec_get_copy(&b, i)) { Some(id) => { out = id; }, None => { return None; }, };
+    let a = leaf_depth(p, prefix); let b = leaf_depth(p, path); let mut i = 0usize;
+    if a >= b { return None; }
+    while i < a { if leaf_step(p, prefix, i) != leaf_step(p, path, i) { return None; } i = i + 1; }
+    let mut out = leaf_step(p, path, i); i = i + 1;
+    while i < b {
+        match leaf_child(p, out, leaf_step(p, path, i)) { Some(id) => { out = id; }, None => { return None; }, };
         i = i + 1;
     }
     return Some(out);
 }
 // path read inside the record at prefix.
 pub fn leaf_join(p: &Types, prefix: usize, path: usize) -> Option<usize> {
-    let steps = leaf_steps(p, path); let mut out = prefix; let mut i = 0usize;
-    while i < vec_len(&steps) {
-        match leaf_child(p, out, vec_get_copy(&steps, i)) { Some(id) => { out = id; }, None => { return None; }, };
+    let mut out = prefix; let mut i = 0usize;
+    while i < leaf_depth(p, path) {
+        match leaf_child(p, out, leaf_step(p, path, i)) { Some(id) => { out = id; }, None => { return None; }, };
         i = i + 1;
     }
     return Some(out);
 }
-// Every reference leaf of record ty.
-pub fn reference_leaves(p: &Types, ty: usize) -> Vec<usize> {
-    let fields = type_info(p, ty).fields; let mut out = vec_new::<usize>(); let mut id = 0usize;
-    while id < field_count(p) + vec_len(&p.data.leaf_paths) {
-        let mut root = id;
-        while root >= field_count(p) { root = vec_get_copy(&p.data.leaf_paths, root - field_count(p)).parent; }
-        let kind = type_info(p, leaf_type(p, id)).kind;
-        if root >= fields.start && root - fields.start < fields.count && (kind == 4 || kind == 5) { let _ = vec_try_push(&mut out, id); }
-        id = id + 1;
-    }
-    return out;
+// Every path ID is below leaf_limit.
+pub fn leaf_limit(p: &Types) -> usize { return field_count(p) + vec_len(&p.data.leaf_paths); }
+// Whether path is a reference leaf of record ty.
+pub fn reference_leaf(p: &Types, ty: usize, path: usize) -> bool {
+    let fields = type_info(p, ty).fields; let kind = type_info(p, leaf_type(p, path)).kind; let root = leaf_step(p, path, 0);
+    return root >= fields.start && root - fields.start < fields.count && (kind == 4 || kind == 5);
 }
 pub fn field_count(p: &Types) -> usize { return vec_len(&p.data.fields); }
 pub fn field(p: &Types, i: usize) -> Field { return vec_get_copy(&p.data.fields, i); }
