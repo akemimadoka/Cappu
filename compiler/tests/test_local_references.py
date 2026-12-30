@@ -89,6 +89,26 @@ class LocalReferences(unittest.TestCase):
         with self.assertRaises(v.native.protocol.ReferenceFailure):
             v.parity(cases, {'E2003': 9}, {}, v.CONTEXT_VM, 'match_operand_context_mismatch')
 
+    def test_nested_match_tail_constraints(self):
+        cases = v.nested_tails()
+        self.assertEqual(len(cases), 20)
+        errors = {}
+        for case in cases:
+            expected = case['expected']
+            if expected['status'] == 'rejected':
+                f0 = expected['f0']
+                where = case['source'].splitlines()[f0['line'] - 1][f0['column'] - 1:]
+                errors[case['id']] = expected['stage0']['code']
+                if f0['code'] == 9:
+                    self.assertTrue(where.startswith('match '))
+                else:
+                    self.assertTrue(where.startswith(('Left(v)', 'Right(w)')))
+        self.assertEqual({k for k, code in errors.items() if code == 'E2003'}, {'NC-11', 'NC-12', 'NC-14'})
+        self.assertEqual({k for k, code in errors.items() if code == 'E2005'}, {'NC-08'})
+        self.assertEqual({k for k, code in errors.items() if code == 'E2001'},
+                         {'NC-05', 'NC-06', 'NC-07', 'NC-16', 'NC-18', 'NC-19'})
+        self.assertEqual(len(errors), 10)
+
     def test_borrow_refusal_must_match_stage0_position(self):
         doc = self.doc()
         case = next(c for c in doc['cases'] if c['expected']['status'] == 'rejected'

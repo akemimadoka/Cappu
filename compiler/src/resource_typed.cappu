@@ -895,7 +895,27 @@ fn activate_results(c: &mut Context, program: &bind::Types) -> bool {
             }
             a = a + 1;
         }
-        if absent { let root = representative(&mut *c, m.expression); vec_set_copy(&mut c.unvalued_roots, root, true); }
+        if absent {
+            // No result reaches the join. Still check the ordinary types of
+            // explicit tails against each other and the enclosing operand.
+            // A bare return supplies no type, including no implicit void.
+            let root = representative(&mut *c, m.expression);
+            vec_set_copy(&mut c.unvalued_roots, root, true);
+            a = 0;
+            while a < m.arms.count {
+                let id = bind::match_link(program, m.arms.start + a);
+                if !vec_get_copy(&c.arm_constraints, id) {
+                    let arm = bind::match_arm(program, id);
+                    match bind::block_tail(program, arm.body) {
+                        Some(value) => {
+                            if !result_link(&mut *c, m.expression, value, arm.pattern.start) { return false; }
+                        }, None => {},
+                    };
+                    vec_set_copy(&mut c.arm_constraints, id, true);
+                }
+                a = a + 1;
+            }
+        }
         i = i + 1;
     }
     return true;
@@ -1184,7 +1204,7 @@ fn drain_projections(c: &mut Context, program: &bind::Types) -> bool {
 // Equalities resolve storage types, but a defaulted i32 is not a type hint
 // for an earlier operand. Keep that distinction through unary minus and
 // arithmetic. A checked left operand always gives the right its type.
-type OperandHint = { fixed: bool, defaults: bool, missing: Option<usize> };
+type OperandHint = { fixed: bool, defaults: bool, standalone: bool, missing: Option<usize> };
 fn operand_contexts(c: &mut Context, program: &bind::Types) -> bool {
     let mut i = 0usize;
     while i < vec_len(&c.result_values) && vec_get_copy(&c.result_values, i) { i = i + 1; }
@@ -1195,7 +1215,7 @@ fn operand_contexts(c: &mut Context, program: &bind::Types) -> bool {
     i = 0;
     while i < vec_len(&c.data.nodes) {
         let n = vec_get_copy(&c.data.nodes, i);
-        let mut hint = OperandHint { fixed: true, defaults: false, missing: None };
+        let mut hint = OperandHint { fixed: true, defaults: false, standalone: false, missing: None };
         if n.kind == 1 || n.kind == 13 {
             // Byte literals have type u8. Plain decimal literals can default later.
             hint.fixed = bind::source_byte(program, n.start) == 98;
@@ -1222,6 +1242,9 @@ fn operand_contexts(c: &mut Context, program: &bind::Types) -> bool {
             // an earlier operand. A bare return supplies neither.
             let normal = vec_get_copy(&c.result_values, n.index);
             hint.fixed = false;
+            // A bare nested match can itself be a statement. A group or
+            // operator around it requires a value, even in a statement arm.
+            hint.standalone = bind::expression_at(program, i).origin.start == n.start;
             let m = bind::match_info(program, n.index);
             let mut a = 0usize;
             while a < m.arms.count && !hint.fixed {
@@ -1231,6 +1254,7 @@ fn operand_contexts(c: &mut Context, program: &bind::Types) -> bool {
                         Some(value) => {
                             let tail = vec_get_copy(&hints, value);
                             hint.fixed = tail.fixed;
+                            if vec_get_copy(&c.data.nodes, value).kind != 14 || !tail.standalone { hint.standalone = false; }
                             hint.defaults = hint.defaults || tail.defaults;
                         },
                         None => { hint.fixed = normal; },
@@ -1252,7 +1276,8 @@ fn operand_contexts(c: &mut Context, program: &bind::Types) -> bool {
                     Some(at) => {
                         // A standalone match has no result slot. A discarded
                         // initializer or a larger expression still needs one.
-                        let standalone = s.kind == 2 && s.byte_offset == at && vec_get_copy(&c.data.nodes, value).kind == 14;
+                        let standalone = s.kind == 2 && s.byte_offset == at
+                            && vec_get_copy(&c.data.nodes, value).kind == 14 && vec_get_copy(&hints, value).standalone;
                         match s.type_name {
                             None => { if !standalone { return fail(c, 9, at); } }, Some(_) => {},
                         };
