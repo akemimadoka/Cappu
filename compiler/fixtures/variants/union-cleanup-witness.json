@@ -159,11 +159,12 @@
         "at": 104,
         "local": 0
       },
+      "plan_rejection_at": 91,
       "expected": {
         "found": true,
         "belongs": true,
         "reachable": true,
-        "planned": true,
+        "planned": false,
         "initialized": {
           "Some": 1
         },
@@ -180,7 +181,7 @@
       "seed_diagnostics": [
         "E1003"
       ],
-      "reference_scope": "Stage 0 treats an empty class without destructor/invariant as an opaque host type; F0 static expectation is unchanged"
+      "reference_scope": "Stage 0 treats an empty class without destructor/invariant as an opaque host type; F0 preserves the static move facts but rejects planning at the opaque constructor"
     },
     {
       "id": "C2706",
@@ -192,11 +193,12 @@
         "at": 71,
         "local": 0
       },
+      "plan_rejection_at": 63,
       "expected": {
         "found": true,
         "belongs": true,
         "reachable": true,
-        "planned": true,
+        "planned": false,
         "initialized": {
           "Some": 0
         },
@@ -213,7 +215,7 @@
       "seed_diagnostics": [
         "E1003"
       ],
-      "reference_scope": "Stage 0 treats an empty class without destructor/invariant as an opaque host type; F0 static expectation is unchanged"
+      "reference_scope": "Stage 0 treats an empty class without destructor/invariant as an opaque host type; F0 preserves the static move facts but rejects planning at the opaque constructor"
     },
     {
       "id": "C2707",
@@ -283,11 +285,12 @@
         "at": 94,
         "local": 0
       },
+      "plan_rejection_at": 66,
       "expected": {
         "found": true,
         "belongs": true,
         "reachable": true,
-        "planned": true,
+        "planned": false,
         "initialized": {
           "Some": 1
         },
@@ -304,7 +307,7 @@
       "seed_diagnostics": [
         "E1003"
       ],
-      "reference_scope": "Stage 0 treats an empty class without destructor/invariant as an opaque host type; F0 static expectation is unchanged"
+      "reference_scope": "Stage 0 treats an empty class without destructor/invariant as an opaque host type; F0 preserves the static move facts but rejects planning at the opaque constructor"
     },
     {
       "id": "C2714",

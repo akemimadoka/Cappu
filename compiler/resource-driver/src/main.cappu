@@ -1,5 +1,6 @@
 import compiler::source as text;
 import compiler::resource_flow as r;
+import compiler::resource_plan as plan;
 import compiler::generic_expand as generic;
 import compiler::resource_cleanup as clean;
 import compiler::c11_resource as c11;
@@ -56,7 +57,13 @@ fn main() -> Outcome {
                                     if error.phase >= 2 { stage = 4; }
                                     return outcome(stage, error.code, Some(generic::original_position(&expanded, error.position.byte_offset)));
                                 },
-                                Ok(_) => {},
+                                Ok(program) => {
+                                    // Unused generic definitions disappear before planning.
+                                    match plan::handle_boundary(&program) {
+                                        Some(at) => { return outcome(4, 10, Some(generic::original_position(&expanded, at))); },
+                                        None => {},
+                                    };
+                                },
                             }; },
                         };
                     }
