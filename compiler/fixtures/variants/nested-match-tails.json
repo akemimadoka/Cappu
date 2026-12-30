@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "scope": "f0-nested-match-tails",
- "note": "Issue #360. Compare with Stage 0 runs and diagnostics. A conflicting tail is diagnosed at the arm that adds an incompatible constraint, which can differ from the source of the conflicting operand in Stage 0.",
+ "note": "Issues #360 and #364. Compare with Stage 0 runs and diagnostics. A conflicting tail is diagnosed at the arm that adds an incompatible constraint, which can differ from the source of the conflicting operand in Stage 0.",
  "cases": [
   {
    "id": "NC-01",
@@ -376,6 +376,310 @@
     "output": {
      "status": "returned",
      "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "NC-21",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n let _=(match mkl(1){Left(v)=>v,Right(w)=>{return 2;true}});return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2001",
+     "line": 6,
+     "column": 53
+    },
+    "f0": {
+     "stage": 4,
+     "code": 19,
+     "line": 6,
+     "column": 33
+    }
+   }
+  },
+  {
+   "id": "NC-22",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n let _=(match mkl(1){Left(v)=>v,Right(w)=>{return 2;0}});return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "NC-23",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n let _=(match mkl(1){Left(v)=>v,Right(w)=>{return 2;true;}});return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "NC-24",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n let _=(match mkl(1){Left(v)=>v,Right(w)=>{return 2;}});return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "NC-25",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n let _=(match mkl(1){Left(v)=>{return 2;v},Right(w)=>w});return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 2,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "NC-26",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n let _=(match mkl(1){Right(w)=>{return 2;true},Left(v)=>v});return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2001",
+     "line": 6,
+     "column": 57
+    },
+    "f0": {
+     "stage": 4,
+     "code": 19,
+     "line": 6,
+     "column": 48
+    }
+   }
+  },
+  {
+   "id": "NC-27",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n let _=(match mkl(1){Right(w)=>{return 2;0},Left(v)=>v});return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "NC-28",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n let _=(match mkl(1){Right(w)=>{return 2;true;},Left(v)=>v});return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 3,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "NC-29",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n let z:i32=match mkl(1){Left(v)=>v,Right(w)=>{return 2;true}};return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2001",
+     "line": 6,
+     "column": 56
+    },
+    "f0": {
+     "stage": 4,
+     "code": 19,
+     "line": 6,
+     "column": 36
+    }
+   }
+  },
+  {
+   "id": "NC-30",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n let z:i32=match mkl(1){Right(w)=>{return 2;true},Left(v)=>v};return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2001",
+     "line": 6,
+     "column": 45
+    },
+    "f0": {
+     "stage": 4,
+     "code": 19,
+     "line": 6,
+     "column": 25
+    }
+   }
+  },
+  {
+   "id": "NC-31",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n return match mkl(1){Left(v)=>v,Right(w)=>{return 2;true}};return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2001",
+     "line": 6,
+     "column": 53
+    },
+    "f0": {
+     "stage": 4,
+     "code": 19,
+     "line": 6,
+     "column": 33
+    }
+   }
+  },
+  {
+   "id": "NC-32",
+   "source": "type U = union {left:i32,right:i32};\nclass V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn g(x:i32,y:i32)->i32{return x+y;}\nfn f(x:i32,h:u8)->i32{\n return match mkl(1){Right(w)=>{return 2;true},Left(v)=>v};return 3;\n}\nfn main()->i32{return f(1,2);}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2001",
+     "line": 6,
+     "column": 42
+    },
+    "f0": {
+     "stage": 4,
+     "code": 19,
+     "line": 6,
+     "column": 22
+    }
+   }
+  },
+  {
+   "id": "NC-33",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn f(v:V)->u8{return match v{Left(_)=>{return 5;true},Right(_)=>2};}\nfn main()->i32{if f(mkl(1))==5{return 1;}return 0;}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2001",
+     "line": 3,
+     "column": 49
+    },
+    "f0": {
+     "stage": 4,
+     "code": 19,
+     "line": 3,
+     "column": 30
+    }
+   }
+  },
+  {
+   "id": "NC-34",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn f(v:V)->u8{return match v{Left(_)=>{return 5;0},Right(_)=>2};}\nfn main()->i32{if f(mkl(1))==5{return 1;}return 0;}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 1,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "NC-35",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(_)=>{return 1;},Right(_)=>{return 2;},_=>{}};true},Right(_)=>3};}\nfn main()->i32{if f(mkl(1),mkl(1))==5{return 1;}return 0;}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E2001",
+     "line": 3,
+     "column": 102
+    },
+    "f0": {
+     "stage": 4,
+     "code": 19,
+     "line": 3,
+     "column": 34
+    }
+   }
+  },
+  {
+   "id": "NC-36",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nfn mkl(x:i32)->V{return V{tag:0,payload:U{left:x}};}\nfn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(_)=>{return 1;},Right(_)=>{return 2;},_=>{}};0},Right(_)=>3};}\nfn main()->i32{if f(mkl(1),mkl(1))==5{return 1;}return 0;}\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 0,
      "issued": [],
      "consumed": [],
      "capabilities_consumed": [],
