@@ -255,6 +255,9 @@ def accept(recorder, compiler, cc, result):
     from compiler import verify_generic_instances
     result['generic_instances'] = {}
     verify_generic_instances.accept(recorder, compiler, cc, result['generic_instances'])
+    from compiler import verify_vector_typing
+    result['vector_typing'] = {}
+    verify_vector_typing.accept(recorder, compiler, cc, result['vector_typing'])
     from compiler import verify_type_names
     result['type_names'] = {}
     verify_type_names.accept(recorder, compiler, cc, result['type_names'])
