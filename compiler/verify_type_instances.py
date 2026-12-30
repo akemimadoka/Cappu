@@ -21,7 +21,7 @@ def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding='utf-8'))
     require(data.get('schema') == 1 and data.get('scope') == 'f0-type-instances', 'wrong type instance scope')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'TI-{i:02d}' for i in range(1, 29)], 'missing instance cases')
+    require([c['id'] for c in cases] == [f'TI-{i:02d}' for i in range(1, 34)], 'missing instance cases')
     return cases
 
 
@@ -48,7 +48,9 @@ fn main()->Output{
 }"""
 
 
-def expected(case, type_count=6):
+def expected(case, type_count=None):
+    if type_count is None:
+        type_count = case.get('min_types', 6)
     blank=dict(found=False,equal=False,left_kind=0,right_kind=0,left_identity=0,right_identity=0,left_fields=0,right_fields=0,left_arguments=0,right_arguments=0,first_equal_right=False,first_two_equal=False,argument_equal_right=False)
     e=case['expected']
     if 'error' in e:
@@ -61,7 +63,7 @@ def check(case, output):
     raw=protocol.decode(output);count=raw.get('value',{}).get('type_count')
     require(type(count) is int and 0<=count<=case['max_types'],case['id']+': invalid or excessive type count')
     if 'error' not in case['expected']:
-        require(count>=6,case['id']+': missing canonical scalars')
+        require(count >= case.get('min_types', 6), case['id'] + ': missing canonical types')
     require(protocol.exact(raw,expected(case,count)),case['id']+': wrong canonical identity, fields or diagnostic')
 
 

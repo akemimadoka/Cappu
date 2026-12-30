@@ -57,15 +57,23 @@ fn wrapper(p:&names::Names,d:&mut Data,kind:u8,identity:usize,inner:usize)->Opti
     return intern(p,&mut *d,kind,identity,&args,&fields);
 }
 fn qualify(p:&names::Names,d:&mut Data,base:usize,cap:usize)->Option<usize>{
-    let mut caps=vec_new::<usize>();if !push(&mut caps,cap){return None;}let mut inner=base;
-    while vec_get_copy(&d.types,inner).kind==9{
-        let t=vec_get_copy(&d.types,inner);if !push(&mut caps,t.identity){return None;}inner=vec_get_copy(&d.arguments,t.arguments.start);
+    // Chains are ordered by declaration identity, largest on the outside.
+    // The usual case (including a sorted batch) needs just one wrapper.
+    let mut inner=base;
+    let mut outer=vec_new::<usize>();
+    let mut t=vec_get_copy(&d.types,inner);
+    while t.kind==9 && t.identity>=cap{
+        if t.identity==cap{return Some(base);}
+        if !push(&mut outer,t.identity){return None;}
+        inner=vec_get_copy(&d.arguments,t.arguments.start);
+        t=vec_get_copy(&d.types,inner);
     }
-    let mut i=0usize;
-    while i<vec_len(&caps){let mut j=i+1;while j<vec_len(&caps){let a=vec_get_copy(&caps,i);let b=vec_get_copy(&caps,j);
-        if b<a{vec_set_copy(&mut caps,i,b);vec_set_copy(&mut caps,j,a);}j=j+1;}i=i+1;}
-    i=0;while i<vec_len(&caps){let c=vec_get_copy(&caps,i);let mut duplicate=false;if i!=0{duplicate=c==vec_get_copy(&caps,i-1);}
-        if !duplicate{match wrapper(p,&mut *d,9,c,inner){None=>{return None;},Some(id)=>{inner=id;},};}i=i+1;}
+    match wrapper(p,&mut *d,9,cap,inner){None=>{return None;},Some(id)=>{inner=id;},};
+    let mut i=vec_len(&outer);
+    while i!=0{
+        i=i-1;
+        match wrapper(p,&mut *d,9,vec_get_copy(&outer,i),inner){None=>{return None;},Some(id)=>{inner=id;},};
+    }
     return Some(inner);
 }
 fn child_count(t:Type)->usize{if t.kind==3 || t.kind==4{return t.fields.count;}return t.arguments.count;}
@@ -119,8 +127,13 @@ fn syntax_node(p:&names::Names,d:&mut Data,i:usize)->result::Result<Option<usize
         },};
     }
     match id{None=>{return result::err(capacity_failure(p,&*d,s.name.start));},Some(base)=>{
-        let mut out=base;let modifiers=names::modifiers(p,i);let mut seen=vec_new::<usize>();let mut j=0usize;
+        let mut out=base;let modifiers=names::modifiers(p,i);let mut j=0usize;
         if h.kind==1 && modifiers.count!=0{return result::err(error(p,10,s.name.start));}
+        // Check names and duplicates in source order, then intern one chain
+        // in declaration order. Interning each reversed prefix would
+        // retain a quadratic number of unused types.
+        let mut positions=vec_new::<Option<usize>>();
+        let concepts=names::concept_count(p);
         while j<modifiers.count{
             let c=names::capability(p,modifiers.start+j);
             // ~C requires C on entry just like +C. The consumption flag
@@ -128,13 +141,29 @@ fn syntax_node(p:&names::Names,d:&mut Data,i:usize)->result::Result<Option<usize
             if names::source_byte(p,c.operator.start)!=43 && !names::value_parameter(p,i){
                 return result::err(error(p,6,c.operator.start));
             }
-            let mut found:Option<usize>=None;let mut k=0usize;
-            while k<names::concept_count(p){if same(p,c.name,names::concept_info(p,k).name){found=Some(k);}k=k+1;}
-            match found{None=>{return result::err(error(p,2,c.name.start));},Some(cap)=>{
-                k=0;while k<vec_len(&seen){if cap==vec_get_copy(&seen,k){return result::err(error(p,1,c.operator.start));}k=k+1;}
-                if !push(&mut seen,cap){return result::err(capacity_failure(p,&*d,c.operator.start));}
-                match qualify(p,&mut *d,out,cap){None=>{return result::err(capacity_failure(p,&*d,c.operator.start));},Some(value)=>{out=value;},};
-            },};j=j+1;
+            let mut k=0usize;
+            while k<concepts && !same(p,c.name,names::concept_info(p,k).name){k=k+1;}
+            if k==concepts{return result::err(error(p,2,c.name.start));}
+            while vec_len(&positions)<=k{
+                if !push(&mut positions,None){return result::err(capacity_failure(p,&*d,c.operator.start));}
+            }
+            match vec_get_copy(&positions,k){
+                Some(_)=>{return result::err(error(p,1,c.operator.start));},
+                None=>{vec_set_copy(&mut positions,k,Some(c.operator.start));},
+            };
+            j=j+1;
+        }
+        j=0;
+        while j<vec_len(&positions){
+            match vec_get_copy(&positions,j){
+                Some(at)=>{
+                    match qualify(p,&mut *d,out,j){
+                        None=>{return result::err(capacity_failure(p,&*d,at));},
+                        Some(value)=>{out=value;},
+                    };
+                },None=>{},
+            };
+            j=j+1;
         }
         if s.mode!=0{
             let mut kind=5u8;if s.mode==5{kind=6;}if s.slice{kind=kind+2;}
