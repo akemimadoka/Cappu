@@ -571,6 +571,40 @@
      "v"
     ]
    }
+  },
+  {
+   "id": "TL-27",
+   "source": "fn f(v:Vec<i32>){} fn main()->i32{return 0;}\n",
+   "probe": 0,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "error": {
+     "phase": 6,
+     "code": 10,
+     "line": 1,
+     "column": 8
+    }
+   },
+   "c": null
+  },
+  {
+   "id": "TL-28",
+   "source": "type Box<T>={v:Vec<T>};fn f(a:&mut Box<i32>){} fn main()->i32{return 0;}\n",
+   "probe": 0,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "error": {
+     "phase": 6,
+     "code": 10,
+     "line": 1,
+     "column": 16
+    }
+   },
+   "c": null
   }
  ]
 }
