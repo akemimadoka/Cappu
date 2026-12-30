@@ -294,6 +294,22 @@ class MultifileBuildTests(unittest.TestCase):
         for short_stem in stems:
             self.assertNotIn("_h", short_stem)
 
+    def test_cli_and_api_share_default_fuel_and_honor_explicit_override(self):
+        seen_fuels = []
+
+        def fake_build_project(*args, **kwargs):
+            seen_fuels.append(kwargs["fuel"])
+            return {"status": "ok", "exit_code": 0}
+
+        with patch.object(f0_build, "build_project", side_effect=fake_build_project):
+            with patch("builtins.print"):
+                rc_default = f0_build.main(["cappu.toml", "-o", "app.exe", "--build-driver", "driver.exe"])
+                rc_low = f0_build.main(["cappu.toml", "-o", "app.exe", "--build-driver", "driver.exe", "--fuel", "1000"])
+        self.assertEqual(rc_default, 0)
+        self.assertEqual(rc_low, 0)
+        self.assertEqual(seen_fuels, [f0_build.DEFAULT_FUEL, 1000])
+        self.assertEqual(f0_build.DEFAULT_FUEL, 200000000)
+
 
 if __name__ == "__main__":
     unittest.main()
