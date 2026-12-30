@@ -7226,9 +7226,14 @@ fn apply_dep_call_borrows(
         crv.orig_path_start = ps;
         crv.orig_path_len = av.orig_path_len + be.src_len;
         crv.lock_path_len = av.lock_path_len;
-        crv.lock_mut = type_ref_kind(&*st, av.ty) == 3 || av.lock_mut || ret_rk == 3;
-        crv.lock_id = st.next_lock_id;
-        st.next_lock_id = st.next_lock_id + 1;
+        let av_rk = type_ref_kind(&*st, av.ty);
+        crv.lock_mut = av_rk == 3 || av.lock_mut || ret_rk == 3;
+        if av_rk == 2 && ret_rk == 2 && av.lock_id != 0 {
+            crv.lock_id = av.lock_id;
+        } else {
+            crv.lock_id = st.next_lock_id;
+            st.next_lock_id = st.next_lock_id + 1;
+        }
         if av.has_src_local {
             crv.has_parent_local = true;
             crv.parent_local = av.src_local;
@@ -7306,7 +7311,13 @@ fn apply_dep_call_borrows(
                 if !push_usize(&mut st.body_steps, sv) { let _ = fail_fmt(st, 99, 0, 0); return None; }
                 k = k + 1;
             }
-            let lmut = type_ref_kind(&*st, av.ty) == 3 || av.lock_mut || type_ref_kind(&*st, leaf_ty) == 3;
+            let av_rk = type_ref_kind(&*st, av.ty);
+            let lf_rk = type_ref_kind(&*st, leaf_ty);
+            let lmut = av_rk == 3 || av.lock_mut || lf_rk == 3;
+            let mut lf_lid = call_lid;
+            if av_rk == 2 && lf_rk == 2 && av.lock_id != 0 {
+                lf_lid = av.lock_id;
+            }
             if !push_body_leaf(&mut st.body_leaves, BodyLeaf {
                 owner_lit: 0,
                 ret_start: rps,
@@ -7318,7 +7329,7 @@ fn apply_dep_call_borrows(
                 src_len: av.orig_path_len + be.src_len,
                 lock_len: av.lock_path_len,
                 lock_mut: lmut,
-                lock_id: call_lid,
+                lock_id: lf_lid,
             }) {
                 let _ = fail_fmt(st, 99, 0, 0);
                 return None;

@@ -1989,6 +1989,27 @@ def accept(recorder, binary, cc):
          "import root::dep as d;\ntype R2 = { a: &i32, b: &i32 };\n"
          "pub fn f(a: &d::C, b0: d::C) -> i32 { let mut b = b0; let r = d::pick(a, &mut b); let s = r; let v = R2 { a: r, b: s }; return *v.a + *v.b; }\n",
          ['"name":"f"']),
+        # Positive & negative regressions for shared-to-shared dep forwarding of a weakened borrow
+        ("emit-lit-foreign-fwd-same-a", ("root", "root", "root::dep"),
+         "import root::dep as d;\ntype R2 = { a: &i32, b: &i32 };\n"
+         "pub fn f(c0: d::C, q: &i32) -> i32 { let mut c = c0; let r: &d::C = &mut c; let v = R2 { a: d::at(r), b: &r.v }; return *v.a + *v.b + *q; }\n",
+         ['"name":"f"']),
+        ("emit-lit-foreign-fwd-same-b", ("root", "root", "root::dep"),
+         "import root::dep as d;\ntype R2 = { a: &i32, b: &i32 };\n"
+         "pub fn f(c0: d::C, q: &i32) -> i32 { let mut c = c0; let r: &d::C = &mut c; let v = R2 { a: &r.v, b: d::at(r) }; return *v.a + *v.b + *q; }\n",
+         ['"name":"f"']),
+        ("emit-lit-foreign-fwd-both", ("root", "root", "root::dep"),
+         "import root::dep as d;\ntype R2 = { a: &i32, b: &i32 };\n"
+         "pub fn f(c0: d::C, q: &i32) -> i32 { let mut c = c0; let r: &d::C = &mut c; let v = R2 { a: d::at(r), b: d::at(r) }; return *v.a + *v.b + *q; }\n",
+         ['"name":"f"']),
+        ("emit-lit-foreign-fwd-conflict-a", ("root", "root", "root::dep"),
+         "import root::dep as d;\ntype R2 = { a: &i32, b: &i32 };\n"
+         "pub fn f(c0: d::C, q: &i32) -> i32 { let mut c = c0; let r: &d::C = &mut c; let v = R2 { a: d::at(r), b: &c.v }; return *v.a + *v.b + *q; }\n",
+         "semantic_mismatch"),
+        ("emit-lit-foreign-fwd-conflict-b", ("root", "root", "root::dep"),
+         "import root::dep as d;\ntype R2 = { a: &i32, b: &i32 };\n"
+         "pub fn f(c0: d::C, q: &i32) -> i32 { let mut c = c0; let r: &d::C = &mut c; let v = R2 { a: &c.v, b: d::at(r) }; return *v.a + *v.b + *q; }\n",
+         "semantic_mismatch"),
     )
     dep_cache = {}
     slice3d_count = 0
