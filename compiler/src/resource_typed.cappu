@@ -1788,5 +1788,6 @@ pub fn capability(p: &BodyTypes, i: usize) -> usize { return bind::capability(&p
 pub fn concept_count(p: &BodyTypes) -> usize { return bind::concept_count(&p.model); }
 pub fn concept_name(p: &BodyTypes, i: usize) -> lex::Token { return bind::concept_name(&p.model, i); }
 pub fn type_name(p: &BodyTypes, i: usize) -> lex::Token { return bind::type_name(&p.model, i); }
+pub fn class_type_parameters(p: &BodyTypes, i: usize) -> parser::Range { return bind::class_type_parameters(&p.model, i); }
 pub fn source_byte(p: &BodyTypes, i: usize) -> u8 { return bind::source_byte(&p.model, i); }
 pub fn byte_literal(p: &BodyTypes, i: usize) -> u8 { return bind::byte_literal(&p.model, i); }

@@ -456,6 +456,21 @@ pub fn expand(source: text::Source) -> result::Result<Expanded, Diagnostic> {
         },
     };
 }
+// A program with a parameterized data declaration takes the by-value data
+// instance entry (F04 G5). Generic functions are not expanded there yet.
+pub fn data_templates(source: &text::Source) -> bool {
+    match parser::parse(source) {
+        Err(_) => { return false; },
+        Ok(ast) => {
+            let mut i = 0usize;
+            while i < parser::aggregate_count(&ast) {
+                if parser::aggregate(&ast, i).type_parameters.count != 0 { return true; }
+                i = i + 1;
+            }
+            return false;
+        },
+    };
+}
 pub fn generic(e: &Expanded) -> bool { return e.generic; }
 pub fn instance_count(e: &Expanded) -> usize { return e.instances; }
 pub fn checked_source(e: &Expanded) -> result::Result<text::Source, text::Position> {

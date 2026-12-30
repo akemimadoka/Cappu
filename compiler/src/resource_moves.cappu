@@ -74,6 +74,8 @@ pub fn leaf(p:&Moves,i:usize) -> input::Leaf{return input::leaf(&p.contracts,i);
 pub fn contract_path(p:&Moves,i:usize) -> usize{return input::path_step(&p.contracts,i);}
 pub fn consumed(p:&Moves,i:usize) -> input::Capability{return input::consumed(&p.contracts,i);}
 pub fn type_count(p:&Moves) -> usize{return input::type_count(&p.contracts);}
+pub fn has_data_instances(p:&Moves) -> bool{return input::has_data_instances(&p.contracts);}
+pub fn function_type_parameters(p:&Moves,f:usize) -> parser::Range{return input::function_type_parameters(&p.contracts,f);}
 pub fn type_info(p:&Moves,i:usize) -> model::Type{return input::type_info(&p.contracts,i);}
 pub fn destructor_count(p:&Moves) -> usize{return input::destructor_count(&p.contracts);}
 pub fn destructor(p:&Moves,i:usize) -> model::Destructor{return input::destructor(&p.contracts,i);}
@@ -84,6 +86,7 @@ pub fn capability(p:&Moves,i:usize) -> usize{return input::capability(&p.contrac
 pub fn concept_count(p:&Moves) -> usize{return input::concept_count(&p.contracts);}
 pub fn concept_name(p:&Moves,i:usize) -> lex::Token{return input::concept_name(&p.contracts,i);}
 pub fn type_name(p:&Moves,i:usize) -> lex::Token{return input::type_name(&p.contracts,i);}
+pub fn class_type_parameters(p:&Moves,i:usize) -> parser::Range{return input::class_type_parameters(&p.contracts,i);}
 pub fn value_count(p:&Moves) -> usize{return input::value_count(&p.contracts);}
 pub fn value(p:&Moves,i:usize) -> storage::Value{return input::value(&p.contracts,i);}
 pub fn node(p:&Moves,i:usize) -> typed::Node{return input::node(&p.contracts,i);}
