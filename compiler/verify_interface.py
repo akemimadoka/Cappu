@@ -1879,6 +1879,70 @@ def accept(recorder, binary, cc):
          "pub fn f(h: &mut d::Hold, t: d::Ticket +d::Live)"
          " { let x = d::swap(h, t); }\n",
          "semantic_mismatch"),
+        # Codex b8ca299 brace-rename regressions
+        ("emit-foreign-rename-c-as-p", ("root", "root", "root::dep"),
+         "import root::dep::{C as P};\npub fn f(p: P) -> i32 { return p.x; }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-rename-p-as-c", ("root", "root", "root::dep"),
+         "import root::dep::{P as C};\npub fn f(p: C) -> i32 { return p.v; }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-rename-fn-as-type", ("root", "root", "root::dep"),
+         "import root::dep::{g as P};\npub fn f(p: P) -> i32 { return p.x; }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-rename-oops-as-g", ("root", "root", "root::dep"),
+         "import root::dep::{oops as g};\npub fn f() -> i32 { return g(); }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-rename-fn-ok", ("root", "root", "root::dep"),
+         "import root::dep::{g as k};\npub fn f() -> i32 { return k(); }\n",
+         ['"name":"f"', '"ret":"i32"']),
+        ("emit-foreign-rename-type-ok", ("root", "root", "root::dep"),
+         "import root::dep::{P as Q};\npub fn f(p: Q) -> i32 { return p.x; }\n",
+         ['"params":["{x:i32,y:u8}"]']),
+        # Claude 5a18953 borrow ancestor lock, exclusive weakening, record leaf extraction, dtor field move, concept imports
+        ("emit-foreign-borrow-weakened-read", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(a: &d::C, b0: d::C) -> i32 { let mut b = b0; let r = d::pick(a, &mut b); return b.v + *r; }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-borrow-ancestor-lock", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(p0: d::P) -> u8 { let mut p = p0; let v = d::split(&mut p); p.y = 2; return *v.x; }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-borrow-leaf-extract-write", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(p0: d::P) -> i32 { let mut p = p0; let v = d::split(&mut p); let q = v.n; p.x = 3; *q = 1; return p.x; }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-borrow-leaf-double-move", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(p0: d::P) -> i32 { let mut p = p0; let v = d::split(&mut p); let q1 = v.n; let q2 = v.n; return *q1 + *q2; }\n",
+         "semantic_mismatch"),
+        ("emit-local-dtor-field-move", ("root", "root", "root::dep"),
+         "pub class Inner { pub v: i32 }\n"
+         "pub class Box { pub inner: Inner, drop(&mut self) { self.inner.v = 0; } }\n"
+         "pub fn f(b: Box) -> Inner { return b.inner; }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-brace-concept-ok", ("root", "root", "root::dep"),
+         "import root::dep::{Ticket, Live};\n"
+         "pub fn f(t: Ticket +Live) -> Ticket +Live { return t; }\n",
+         ['"params":["root::dep::Ticket +root::dep::Live"]']),
+        ("emit-foreign-consume-qual-concept-ok", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(h: d::Hold) ensures ownership { consume h.t ~d::Live; } { d::eat(h); }\n",
+         ['"consumed":["root::dep::Live"]']),
+        # Claude b8ca299 Blocking 6 (E2011: whole-storage transfer without explicit ownership summary) & untouched &mut byte parity
+        ("emit-foreign-double-swap-no-summary", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(h: &mut d::Hold) { let o = d::swap(h, d::issue()); let z = d::swap(h, o); d::release(z); }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-double-replace-no-summary", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn g(h: &mut d::Hold, t: d::Ticket +d::Live) -> d::Ticket +d::Live"
+         " { let o = replace(&mut h.t, t); return replace(&mut h.t, o); }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-untouched-mut-parity-ok", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(h: &mut d::Hold, t: d::Ticket +d::Live) -> d::Ticket +d::Live"
+         " ensures ownership { return <- t; } { return t; }\n",
+         ['"ownership":[{"consumed":[],"dest":{"kind":"return","path":[]},"input_param":1,"input_path":[]}]']),
     )
     dep_cache = {}
     slice3d_count = 0
