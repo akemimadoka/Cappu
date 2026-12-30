@@ -8175,6 +8175,17 @@ fn own_restore_val_moved_snapshot(st: &mut State, snaps: &Vec<u8>, start: usize,
     }
 }
 
+fn own_val_moved_match_snapshot(st: &State, snaps: &Vec<u8>, start: usize, count: usize) -> bool {
+    let mut i = 0usize;
+    while i < count && i < vec_len(&st.val_own_leaves) {
+        let mut cur_b = 0u8;
+        if vec_get_copy(&st.val_own_leaves, i).moved { cur_b = 1; }
+        if cur_b != vec_get_copy(snaps, start + i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
 fn own_join_val_moved_snapshot(st: &mut State, snaps: &Vec<u8>, start: usize, count: usize) {
     let mut i = 0usize;
     while i < count && i < vec_len(&st.val_own_leaves) {
@@ -9641,7 +9652,8 @@ fn check_fn_body(
                 let w_own_cnt = vec_len(&own_snaps) - popped.own_snap_start;
                 let w_vm_cnt = vec_len(&val_moved_snaps) - popped.val_moved_snap_start;
                 if !popped.always_returns && popped.cond_known != 1 {
-                    if !own_toks_match_snapshot(&*st, &own_snaps, popped.own_snap_start, w_own_cnt) {
+                    if !own_toks_match_snapshot(&*st, &own_snaps, popped.own_snap_start, w_own_cnt)
+                        || !own_val_moved_match_snapshot(&*st, &val_moved_snaps, popped.val_moved_snap_start, w_vm_cnt) {
                         return fail_sem(st, 29, pos.line, pos.column);
                     }
                 }

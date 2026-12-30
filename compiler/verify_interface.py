@@ -1668,7 +1668,10 @@ def accept(recorder, binary, cc):
          "pub fn wf_ok(t: Ticket ~Live) { while false { unsafe { burn(t); } } unsafe { burn(t); } }\n"
          "pub fn wf_rec_ok(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; while false { kill(z.a); } kill(z.a); kill(z.b); }\n"
          "pub fn wc_ret_ok(t: Ticket ~Live, c: bool) { while c { unsafe { burn(t); } return; } unsafe { burn(t); } }\n"
-         "pub fn match_both_leaf_ok(t: Ticket ~Live, u: Ticket ~Live, v: V) { let z = Two { a: t, b: u }; match v { A(x) => { kill(z.a); }, B(y) => { kill(z.a); } }; kill(z.b); }\n"),
+         "pub fn match_both_leaf_ok(t: Ticket ~Live, u: Ticket ~Live, v: V) { let z = Two { a: t, b: u }; match v { A(x) => { kill(z.a); }, B(y) => { kill(z.a); } }; kill(z.b); }\n"
+         "pub fn while_leaf_ret_ok(t: Ticket ~Live, u: Ticket ~Live, c: bool) { let z = Two { a: t, b: u }; while c { let a = z.a; kill(a); kill(z.b); return; } kill(z.a); kill(z.b); }\n"
+         "pub fn while_leaf_putback_ok(t: Ticket ~Live, u: Ticket ~Live, c: bool) { let mut z = Two { a: t, b: u }; while c { let a = z.a; z.a = a; } kill(z.a); kill(z.b); }\n"
+         "pub fn while_false_leaf_move_ok(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; while false { let a = z.a; } kill(z.a); kill(z.b); }\n"),
     )
     s3c_emitted = {}
     for label, trust_b, src_t in slice3c_probes:
@@ -1748,6 +1751,7 @@ def accept(recorder, binary, cc):
         ("slice3c-while-false-only-consume", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub fn f(t: Ticket ~Live) { while false { unsafe { burn(t); } } }\n", "semantic_mismatch", "E1012"),
         ("slice3c-while-false-rec-leaf-only", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub type Two = { a: Ticket +Live, b: Ticket +Live };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\npub fn f(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; while false { kill(z.a); } kill(z.b); }\n", "semantic_mismatch", "E1012"),
         ("slice3c-while-cond-ret-only-consume", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub fn f(t: Ticket ~Live, c: bool) { while c { unsafe { burn(t); } return; } }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-while-backedge-leaf-move", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub type Two = { a: Ticket +Live, b: Ticket +Live };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\npub fn f(t: Ticket ~Live, u: Ticket ~Live, b: bool) { let z = Two { a: t, b: u }; while b { let a = z.a; } kill(z.a); kill(z.b); }\n", "semantic_mismatch", "E1012"),
     )
     for label, trust_b, src_t, category, code in slice3c_emit_neg:
         rdir = root / label
