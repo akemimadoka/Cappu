@@ -131,6 +131,7 @@ type BodyLeaf = {
     src_len: usize,
     lock_len: usize,
     lock_mut: bool,
+    lock_id: usize,
 };
 
 type ImpModEntry = {
@@ -429,6 +430,7 @@ class State {
     body_own_cons: Vec<TokConsRec>,
     body_own_cases: Vec<TokCaseRec>,
     active_locks: Vec<CallArgRef>,
+    next_lock_id: usize,
     used_ref_in_body: bool,
     in_unsafe_depth: usize,
     cur_fn_idx: usize,
@@ -5211,6 +5213,7 @@ type LocalSlot = {
     orig_path_len: usize,
     lock_path_len: usize,
     lock_mut: bool,
+    lock_id: usize,
     leaf_start: usize,
     leaf_count: usize,
     own_start: usize,
@@ -5237,6 +5240,7 @@ type ChkVal = {
     orig_path_len: usize,
     lock_path_len: usize,
     lock_mut: bool,
+    lock_id: usize,
     leaf_start: usize,
     leaf_count: usize,
     own_start: usize,
@@ -5296,6 +5300,7 @@ fn mk_local(name_s: Slice, ty: usize, is_mut: bool) -> LocalSlot {
         orig_path_len: 0,
         lock_path_len: 0,
         lock_mut: false,
+        lock_id: 0,
         leaf_start: 0,
         leaf_count: 0,
         own_start: 0,
@@ -5324,6 +5329,7 @@ fn mk_val(ty: usize) -> ChkVal {
         orig_path_len: 0,
         lock_path_len: 0,
         lock_mut: false,
+        lock_id: 0,
         leaf_start: 0,
         leaf_count: 0,
         own_start: 0,
@@ -6453,6 +6459,7 @@ fn record_lit_field_leaves(st: &mut State, owner_lit: usize, fidx: usize, uav: C
             src_len: uav.orig_path_len,
             lock_len: uav.lock_path_len,
             lock_mut: lmut,
+            lock_id: uav.lock_id,
         });
     }
     if uav.orig_kind == 4 {
@@ -6478,6 +6485,7 @@ fn record_lit_field_leaves(st: &mut State, owner_lit: usize, fidx: usize, uav: C
                 src_len: sub.src_len,
                 lock_len: sub.lock_len,
                 lock_mut: sub.lock_mut,
+                lock_id: sub.lock_id,
             }) {
                 return false;
             }
@@ -6499,6 +6507,7 @@ fn record_lit_field_leaves(st: &mut State, owner_lit: usize, fidx: usize, uav: C
         src_len: 0,
         lock_len: 0,
         lock_mut: false,
+        lock_id: 0,
     });
 }
 
@@ -6812,12 +6821,15 @@ fn finalize_lit_leaves(st: &mut State, owner_lit: usize, rv: ChkVal) -> Option<C
     i = 0;
     while i < cnt {
         let a = vec_get_copy(&st.body_leaves, start_out + i);
-        let a_mut = type_ref_kind(&*st, a.leaf_ty) == 3 || a.lock_mut;
+        let a_rk = type_ref_kind(&*st, a.leaf_ty);
+        let a_mut = a_rk == 3 || a.lock_mut;
         let mut j = i + 1;
         while j < cnt {
             let b = vec_get_copy(&st.body_leaves, start_out + j);
-            let b_mut = type_ref_kind(&*st, b.leaf_ty) == 3 || b.lock_mut;
-            if (a_mut || b_mut) && (a.orig_kind == 2 || a.orig_kind == 3)
+            let b_rk = type_ref_kind(&*st, b.leaf_ty);
+            let b_mut = b_rk == 3 || b.lock_mut;
+            let same_shared_copy = a_rk == 2 && b_rk == 2 && a.lock_id != 0 && a.lock_id == b.lock_id;
+            if !same_shared_copy && (a_mut || b_mut) && (a.orig_kind == 2 || a.orig_kind == 3)
                 && a.orig_kind == b.orig_kind && a.orig_param == b.orig_param
                 && paths_overlap(&st.body_steps, a.src_start, a.lock_len, b.src_start, b.lock_len) {
                 let _ = fail_sem(st, 26, 0, 0);
@@ -7215,6 +7227,8 @@ fn apply_dep_call_borrows(
         crv.orig_path_len = av.orig_path_len + be.src_len;
         crv.lock_path_len = av.lock_path_len;
         crv.lock_mut = type_ref_kind(&*st, av.ty) == 3 || av.lock_mut || ret_rk == 3;
+        crv.lock_id = st.next_lock_id;
+        st.next_lock_id = st.next_lock_id + 1;
         if av.has_src_local {
             crv.has_parent_local = true;
             crv.parent_local = av.src_local;
@@ -7255,6 +7269,8 @@ fn apply_dep_call_borrows(
             a = a + 1;
         }
         let lf_start = vec_len(&st.body_leaves);
+        let call_lid = st.next_lock_id;
+        st.next_lock_id = st.next_lock_id + 1;
         bi = 0;
         while bi < cf.borrow_count {
             let be = vec_get_copy(&st.borrows, cf.borrow_start + bi);
@@ -7302,6 +7318,7 @@ fn apply_dep_call_borrows(
                 src_len: av.orig_path_len + be.src_len,
                 lock_len: av.lock_path_len,
                 lock_mut: lmut,
+                lock_id: call_lid,
             }) {
                 let _ = fail_fmt(st, 99, 0, 0);
                 return None;
@@ -8233,6 +8250,7 @@ fn check_expr_until(
                             rv.orig_path_len = lv.orig_path_len;
                             rv.lock_path_len = lv.lock_path_len;
                             rv.lock_mut = lv.lock_mut;
+                            rv.lock_id = lv.lock_id;
                             rv.leaf_start = lv.leaf_start;
                             rv.leaf_count = lv.leaf_count;
                             if !push_chk_val(&mut vals, rv) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
@@ -8352,8 +8370,16 @@ fn check_expr_until(
                 rv.orig_param = out_orig_param;
                 rv.orig_path_start = path_start;
                 rv.orig_path_len = path_len;
-                rv.lock_path_len = path_len;
-                rv.lock_mut = want_mut;
+                if lv_rk == 2 && !want_mut {
+                    rv.lock_path_len = lv.lock_path_len;
+                    rv.lock_mut = lv.lock_mut;
+                    rv.lock_id = lv.lock_id;
+                } else {
+                    rv.lock_path_len = path_len;
+                    rv.lock_mut = want_mut;
+                    rv.lock_id = st.next_lock_id;
+                    st.next_lock_id = st.next_lock_id + 1;
+                }
                 if !push_chk_val(&mut vals, rv) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                 expect_atom = false;
                 i = bi;
@@ -8457,6 +8483,7 @@ fn check_expr_until(
                     fv.orig_path_len = rpl;
                     fv.lock_path_len = rpl;
                     fv.lock_mut = base_v.lock_mut;
+                    fv.lock_id = base_v.lock_id;
                 } else if base_rk == 0 {
                     if cur_own_c == 0 {
                         fv.has_src_local = base_v.has_src_local;
@@ -8484,6 +8511,7 @@ fn check_expr_until(
                                         fv.orig_path_len = lf.src_len;
                                         fv.lock_path_len = lf.lock_len;
                                         fv.lock_mut = lf.lock_mut;
+                                        fv.lock_id = lf.lock_id;
                                         matched_lf = true;
                                     }
                                 }
@@ -8520,6 +8548,7 @@ fn check_expr_until(
                                             src_len: lf.src_len,
                                             lock_len: lf.lock_len,
                                             lock_mut: lf.lock_mut,
+                                            lock_id: lf.lock_id,
                                         }) { let _ = fail_fmt(st, 99, 0, 0); return fail_e; }
                                     }
                                 }
@@ -10222,6 +10251,7 @@ fn check_fn_body(
     st.body_own_cons = vec_new();
     st.body_own_cases = vec_new();
     st.active_locks = vec_new();
+    st.next_lock_id = 1;
     let mut f = vec_get_copy(mod_fns, fn_idx);
     st.cur_fn_idx = fn_idx;
     st.cur_writes_mode = f.writes_mode;
@@ -10241,6 +10271,8 @@ fn check_fn_body(
         if prk != 0 {
             slot.orig_kind = 2;
             slot.orig_param = pi;
+            slot.lock_id = st.next_lock_id;
+            st.next_lock_id = st.next_lock_id + 1;
         }
         let mut pleaves = vec_new::<OwnLeaf>();
         let mut psteps = vec_new::<OwnStep>();
@@ -10678,6 +10710,7 @@ fn check_fn_body(
                 lslot.orig_path_len = er.val.orig_path_len;
                 lslot.lock_path_len = er.val.lock_path_len;
                 lslot.lock_mut = er.val.lock_mut;
+                lslot.lock_id = er.val.lock_id;
                 lslot.leaf_start = er.val.leaf_start;
                 lslot.leaf_count = er.val.leaf_count;
                 match own_clone_for_local(&mut *st, er.val.own_start, er.val.own_count) {
@@ -13254,6 +13287,7 @@ pub fn run_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
         body_own_cons: vec_new(),
         body_own_cases: vec_new(),
         active_locks: vec_new(),
+        next_lock_id: 1,
         used_ref_in_body: false,
         in_unsafe_depth: 0,
         cur_fn_idx: 0,

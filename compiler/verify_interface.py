@@ -1976,6 +1976,19 @@ def accept(recorder, binary, cc):
          "import root::dep as d;\ntype R2 = { a: &i32, b: &i32 };\n"
          "pub fn f(a: &d::C, b0: d::C) -> i32 { let mut b = b0; let v = R2 { a: d::pick(a, &mut b), b: &b.v }; return *v.a + *v.b; }\n",
          "semantic_mismatch"),
+        # Positive regressions: copying the same already-weakened shared ref into two record fields is allowed
+        ("emit-lit-weakened-shared-copy-same", ("root", "root", "root::dep"),
+         "type R2 = { a: &i32, b: &i32 };\n"
+         "pub fn f(q: &i32) -> i32 { let mut x = 1; let r: &i32 = &mut x; let v = R2 { a: r, b: r }; return *v.a + *v.b + *q; }\n",
+         ['"name":"f"']),
+        ("emit-lit-weakened-shared-copy-alias", ("root", "root", "root::dep"),
+         "type R2 = { a: &i32, b: &i32 };\n"
+         "pub fn f(q: &i32) -> i32 { let mut x = 1; let r: &i32 = &mut x; let s = r; let v = R2 { a: r, b: s }; return *v.a + *v.b + *q; }\n",
+         ['"name":"f"']),
+        ("emit-lit-foreign-weakened-copy-alias", ("root", "root", "root::dep"),
+         "import root::dep as d;\ntype R2 = { a: &i32, b: &i32 };\n"
+         "pub fn f(a: &d::C, b0: d::C) -> i32 { let mut b = b0; let r = d::pick(a, &mut b); let s = r; let v = R2 { a: r, b: s }; return *v.a + *v.b; }\n",
+         ['"name":"f"']),
     )
     dep_cache = {}
     slice3d_count = 0
