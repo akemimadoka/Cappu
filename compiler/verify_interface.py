@@ -2010,6 +2010,23 @@ def accept(recorder, binary, cc):
          "import root::dep as d;\ntype R2 = { a: &i32, b: &i32 };\n"
          "pub fn f(c0: d::C, q: &i32) -> i32 { let mut c = c0; let r: &d::C = &mut c; let v = R2 { a: &c.v, b: d::at(r) }; return *v.a + *v.b + *q; }\n",
          "semantic_mismatch"),
+        # Sequential record literals must not leak previous literal leaves via stale owner_lit
+        ("emit-lit-reuse-seq-weakened-ok", ("root", "root", "root::dep"),
+         "type R1 = { r: &i32 };\nfn rd(p: &i32) -> i32 { return *p; }\n"
+         "pub fn f(q: &i32) -> i32 { let mut m = 0; let mut x = 1; let r: &i32 = &mut x; let z = R1 { r: r }; m = rd(z.r); let w = R1 { r: &x }; m = rd(w.r); return m + *q; }\n",
+         ['"name":"f"']),
+        ("emit-lit-reuse-seq-mut-alias-err", ("root", "root", "root::dep"),
+         "type M1 = { r: &mut i32 };\nfn two_m(a: &mut i32, b: &mut i32) { *a = *b; }\n"
+         "pub fn f(q: &i32) -> i32 { let mut x = 1; let mut y = 2; let r3 = M1 { r: &mut y }; let r7 = M1 { r: &mut x }; two_m(r7.r, &mut x); return x + *q; }\n",
+         "semantic_mismatch"),
+        ("emit-lit-reuse-seq-summary-mismatch", ("root", "root", "root::dep"),
+         "type R1 = { r: &i32 };\n"
+         "pub fn g(a: &i32, b: &i32) -> &i32 ensures borrows { return <- a; } { let z = R1 { r: a }; let w = R1 { r: b }; return w.r; }\n",
+         "semantic_mismatch"),
+        ("emit-lit-reuse-seq-summary-ok", ("root", "root", "root::dep"),
+         "type R1 = { r: &i32 };\n"
+         "pub fn g(a: &i32, b: &i32) -> &i32 ensures borrows { return <- b; } { let z = R1 { r: a }; let w = R1 { r: b }; return w.r; }\n",
+         ['"name":"g"']),
     )
     dep_cache = {}
     slice3d_count = 0
