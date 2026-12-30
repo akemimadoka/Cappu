@@ -12,6 +12,8 @@ import std::result as result;
 // projection=9, unary=10, unit=11, negative constant=12, magnitude token=13,
 // match expression=14, arm payload read=15, dereference=16,
 // direct shared/exclusive borrow argument=17/18 (index is the formal descriptor type ID).
+// Vector entry only: builtin call=19, target=20. Both index VectorCall;
+// the call operator identifies the builtin, and scope is the caller.
 // These additions are not storage or borrow proofs.
 // Binary operators: + - * / % == != < <= > >= && || are 1..13.
 pub type Node = {
@@ -58,7 +60,7 @@ class Context {
     result_values: Vec<bool>, unvalued_roots: Vec<bool>, arm_constraints: Vec<bool>,
     result_heads: Vec<usize>, result_links: Vec<ResultLink>, domain_work: Vec<usize>, normal_dirty: bool,
     pending_projections: Vec<PendingProjection>, projection_heads: Vec<usize>,
-    ready_roots: Vec<usize>, queued_roots: Vec<bool>, ready_at: usize, references: bool,
+    ready_roots: Vec<usize>, queued_roots: Vec<bool>, ready_at: usize, references: bool, vector_operands: usize,
     generic_calls: Vec<GenericCall>, generic_literals: Vec<Edge>, generic_borrows: Vec<GenericBorrow>, weakened: Vec<Edge>, error: Failure
 }
 // Ordinary body types only: moves, obligations, layout and cleanup are pending.
@@ -331,6 +333,50 @@ fn direct_result(c: &Context, program: &bind::Types, value: usize) -> bool {
     if n.kind != 4 { return false; }
     return bind::type_info(program, bind::function(program, n.index).result_type).kind == 5;
 }
+fn add_node(c: &mut Context, index: usize, node: Node, candidates: domain::Domain) -> bool {
+    if !push(&mut c.data.nodes, node) || !push(&mut c.domains, candidates)
+        || !push(&mut c.parents, index) || !push(&mut c.ranks, 0) { return fail(c, 7, node.start); }
+    return true;
+}
+// The binder already checked arity and shadowing. Vector call IDs must
+// never be interpreted as user function IDs, even for a nested call.
+fn initial_vector(c: &mut Context, program: &bind::Types, index: usize, binding: common::Binding, raw: Node) -> bool {
+    let call = bind::vector_callee(program, binding.index);
+    let at = binding.token.start;
+    let op = call.operation;
+    let mut node = raw;
+    node.kind = 19; node.index = binding.index; node.operator = op; node.scope = binding.function;
+    let mut candidates = domain::any();
+    if op == 1 {
+        // An omitted element must come from context, never the i32 default.
+        match call.element_use {
+            None => {},
+            Some(use) => {
+                match bind::vector_storage_id(program, bind::use_type(program, use)) {
+                    Some(id) => { candidates = domain::exact(id); },
+                    None => { return fail(c, 9, at); },
+                };
+            },
+        };
+    } else {
+        // try_push and pop need a complete Option<T> result.
+        if op != 2 && op != 5 && op != 6 { return fail(c, 10, at); }
+        if op == 2 { candidates = domain::exact(5); }
+        if op == 6 { candidates = domain::exact(0); }
+        if op == 5 || op == 6 {
+            let subscript = bind::link(program, node.arguments.start + 1);
+            let pos = vec_get_copy(&c.data.nodes, subscript).start;
+            if !anchor(&mut *c, subscript, domain::exact(5), 8, pos) { return false; }
+        }
+        // Wait for the actual receiver, including local names and borrows
+        // of projected fields. No result constraint can manufacture a view.
+        let receiver = bind::link(program, node.arguments.start);
+        if !push(&mut c.pending_projections, PendingProjection {
+            kind: 4, node: index, base: receiver, member: at, end: binding.token.end, next: 0
+        }) { return fail(c, 7, at); }
+    }
+    return add_node(c, index, node, candidates);
+}
 fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
     let raw = bind::expression_at(program, index);
     let mut start = 0usize; let mut end = 0usize;
@@ -350,9 +396,9 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
                     let f = bind::function(program, binding.function);
                     let parameter = bind::parameter(program, f.parameters.start + binding.index);
                     candidates = domain::exact(parameter.type_id);
-                } else if binding.kind == 2 {
+                } else if binding.kind == 2 || binding.kind == 6 {
                     if !vec_get_copy(&c.targets, index) { return fail(c, 6, start); }
-                    node.kind = 6; candidates = domain::exact(6);
+                    node.kind = 6; if binding.kind == 6 { node.kind = 20; } candidates = domain::exact(6);
                 } else if binding.kind == 4 {
                     let local = vec_get_copy(&c.local_map, binding.index);
                     if local == 0 { return fail(c, 9, start); }
@@ -387,6 +433,7 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
     } else if raw.kind == 4 {
         match name(&*c, program, raw.left) {
             Some(binding) => {
+                if binding.kind == 6 { return initial_vector(c, program, index, binding, node); }
                 node.index = binding.index;
                 let f = bind::function(program, binding.index);
                 candidates = domain::exact(f.result_type);
@@ -507,9 +554,7 @@ fn initial_node(c: &mut Context, program: &bind::Types, index: usize) -> bool {
     } else if raw.kind != 1 {
         return fail(c, 9, start);
     }
-    if !push(&mut c.data.nodes, node) || !push(&mut c.domains, candidates)
-        || !push(&mut c.parents, index) || !push(&mut c.ranks, 0) { return fail(c, 7, start); }
-    return true;
+    return add_node(c, index, node, candidates);
 }
 fn work(c: &mut Context, kind: u8, index: usize, label: usize, at: usize) -> bool {
     if !push(&mut c.work, Work { kind: kind, index: index, label: label, at: at }) { return fail(c, 7, at); }
@@ -575,11 +620,11 @@ fn expression_work(c: &mut Context, program: &bind::Types, index: usize) -> bool
     if n.kind == 3 {
         return work(&mut *c, 3, n.right, 0, 0) && work(c, 3, n.left, 0, 0);
     }
-    if n.kind == 4 || n.kind == 8 {
+    if n.kind == 4 || n.kind == 8 || n.kind == 19 {
         let mut remaining = n.arguments.count;
         while remaining != 0 {
             remaining = remaining - 1; let mut value = 0usize;
-            if n.kind == 4 { value = bind::link(program, n.arguments.start + remaining); }
+            if n.kind != 8 { value = bind::link(program, n.arguments.start + remaining); }
             else { value = bind::initializer(program, n.arguments.start + remaining).value; }
             if !work(&mut *c, 3, value, 0, 0) { return false; }
         }
@@ -725,11 +770,11 @@ fn normal_expression(c: &Context, program: &bind::Types, index: usize) -> u8 {
         }
         return and_normal(left, right);
     }
-    if n.kind == 4 || n.kind == 8 {
+    if n.kind == 4 || n.kind == 8 || n.kind == 19 {
         let mut i = 0usize; let mut normal = 2u8;
         while i < n.arguments.count {
             let mut value = 0usize;
-            if n.kind == 4 { value = bind::link(program, n.arguments.start + i); }
+            if n.kind != 8 { value = bind::link(program, n.arguments.start + i); }
             else { value = bind::initializer(program, n.arguments.start + i).value; }
             normal = and_normal(normal, expression_state(c, value)); i = i + 1;
         }
@@ -1105,6 +1150,35 @@ fn match_member(c: &mut Context, program: &bind::Types, index: usize, receiver: 
     c.normal_dirty = true;
     return true;
 }
+// Resolve a vector operand only when its own type is fixed. A shared read
+// may use an exclusive descriptor without changing its stored identity.
+fn vector_operand(c: &mut Context, program: &bind::Types, item: PendingProjection, receiver: usize) -> bool {
+    let view = bind::type_info(program, receiver);
+    let call = vec_get_copy(&c.data.nodes, item.node);
+    let at = item.member;
+    if view.kind != 4 && view.kind != 5 { return fail(c, 8, at); }
+    if call.operator == 6 && view.kind != 5 { return fail(c, 10, at); }
+    match bind::vector_element(program, view.base) {
+        None => { return fail(c, 8, at); },
+        Some(element) => {
+            if call.operator != 2 {
+                if !bind::type_info(program, element).copyable { return fail(c, 21, at); }
+                let mut value = item.node;
+                if call.operator == 6 { value = bind::link(program, call.arguments.start + 2); }
+                let root = representative(&mut *c, value);
+                let exact = domain::exact(element);
+                if domain::empty(domain::intersect(vec_get_copy(&c.domains, root), exact)) {
+                    if call.operator == 5 { return fail(c, 8, at); }
+                    let pos = vec_get_copy(&c.data.nodes, value).start;
+                    return fail(c, 8, pos);
+                }
+                if !narrow_result(&mut *c, root, exact, at) { return false; }
+            }
+        },
+    };
+    c.vector_operands = c.vector_operands + 1;
+    return true;
+}
 fn drain_projections(c: &mut Context, program: &bind::Types) -> bool {
     while c.ready_at < vec_len(&c.ready_roots) {
         let root = vec_get_copy(&c.ready_roots, c.ready_at); c.ready_at = c.ready_at + 1;
@@ -1117,6 +1191,9 @@ fn drain_projections(c: &mut Context, program: &bind::Types) -> bool {
             let item = vec_get_copy(&c.pending_projections, next - 1);
             if item.kind == 1 {
                 if !match_member(&mut *c, program, item.node, receiver) { return false; }
+                next = item.next;
+            } else if item.kind == 4 {
+                if !vector_operand(&mut *c, program, item, receiver) { return false; }
                 next = item.next;
             } else if item.kind == 3 {
                 let mut node = vec_get_copy(&c.data.nodes, item.node);
@@ -1284,6 +1361,18 @@ fn operand_contexts(c: &mut Context, program: &bind::Types) -> bool {
     return true;
 }
 
+// The default scalar cannot determine vec_new's element. Diagnose it
+// before processing later uses of a local or other dependent operands.
+fn can_default(c: &mut Context, i: usize) -> bool {
+    if i < vec_len(&c.data.nodes) {
+        let node = vec_get_copy(&c.data.nodes, i);
+        if node.kind == 19 && node.operator == 1 {
+            let at = vec_get_copy(&c.data.nodes, node.left).start;
+            return fail(c, 20, at);
+        }
+    }
+    return true;
+}
 fn solve(c: &mut Context, program: &bind::Types) -> bool {
     let mut i = 0usize;
     while i < vec_len(&c.anchors) {
@@ -1316,6 +1405,7 @@ fn solve(c: &mut Context, program: &bind::Types) -> bool {
         // An annotation fixes the local's type even when the initializer is a
         // weakened reference name.
         match bind::statement_type(program, local.statement) { Some(ty) => { candidates = domain::exact(ty); }, None => {}, };
+        if candidates.kind == 0 && !can_default(&mut *c, value) { return false; }
         if !domain::singleton(candidates) { if domain::empty(domain::intersect(candidates, domain::exact(1))) { return fail(c, 9, s.byte_offset); } candidates = domain::exact(1); vec_set_copy(&mut c.domains, root, candidates); }
         match domain::resolved(candidates) { Some(id) => { local.type_id = id; }, None => { return fail(c, 9, s.byte_offset); }, };
         vec_set_copy(&mut c.data.locals, identity, local);
@@ -1337,6 +1427,7 @@ fn solve(c: &mut Context, program: &bind::Types) -> bool {
         let mut candidates = vec_get_copy(&c.domains, root);
         let absent = candidates.kind == 0 && vec_get_copy(&c.unvalued_roots, root);
         if !absent && !domain::singleton(candidates) {
+            if candidates.kind == 0 && !can_default(&mut *c, i) { return false; }
             if !domain::empty(domain::intersect(candidates, domain::exact(1))) { candidates = domain::exact(1); } else { return fail(c, 9, 0); }
             vec_set_copy(&mut c.domains, root, candidates);
         }
@@ -1350,7 +1441,7 @@ fn solve(c: &mut Context, program: &bind::Types) -> bool {
         if kind == 2 || kind == 3 { dereferences = dereferences + 1; }
         i = i + 1;
     }
-    if vec_len(&c.data.projections) + vec_len(&c.data.matches) + dereferences != vec_len(&c.pending_projections) { return fail(c, 9, 0); }
+    if vec_len(&c.data.projections) + vec_len(&c.data.matches) + dereferences + c.vector_operands != vec_len(&c.pending_projections) { return fail(c, 9, 0); }
     i = 0;
     while i < vec_len(&c.data.matches) {
         let m = vec_get_copy(&c.data.matches, i);
@@ -1413,6 +1504,10 @@ fn finish(c: &mut Context, program: &bind::Types, bits: u8) -> bool {
                 node.type_id = 0;
             },
         };
+        if node.kind == 19 && node.operator == 1 && bind::type_info(program, node.type_id).kind != 7 {
+            let at = vec_get_copy(&c.data.nodes, node.left).start;
+            return fail(c, 8, at);
+        }
         if node.kind == 17 || node.kind == 18 {
             // Postorder: check the actual solved place without inferring its
             // storage type from the requested view or erasing capabilities.
@@ -1544,7 +1639,7 @@ fn check_data(program: &bind::Types, bits: u8, references: bool, instances: bool
         result_heads: vec_new(), result_links: vec_new(), domain_work: vec_new(), normal_dirty: true,
         payload_heads: vec_new(), payload_uses: vec_new(),
         pending_projections: vec_new(), projection_heads: vec_new(),
-        ready_roots: vec_new(), queued_roots: vec_new(), ready_at: 0, references: references,
+        ready_roots: vec_new(), queued_roots: vec_new(), ready_at: 0, references: references, vector_operands: 0,
         generic_calls: vec_new(), generic_literals: vec_new(), generic_borrows: vec_new(), weakened: vec_new(), error: Failure { code: 0, at: 0 }
     };
     if bits != 64 { return result::err(Failure { code: 9, at: 0 }); }
@@ -1570,7 +1665,10 @@ fn check_data(program: &bind::Types, bits: u8, references: bool, instances: bool
     i = 0;
     while references && i < vec_len(&c.data.nodes) {
         let n = vec_get_copy(&c.data.nodes, i);
-        if n.kind == 8 {
+        if n.kind == 19 && n.operator != 1 {
+            // Infer a direct vector borrow from its operand's solved type.
+            vec_set_copy(&mut initializers, bind::link(program, n.arguments.start), true);
+        } else if n.kind == 8 {
             let mut j = 0usize;
             while j < n.arguments.count {
                 let value = bind::initializer(program, n.arguments.start + j).value;
@@ -1675,6 +1773,27 @@ pub fn analyze_data_instances(source: text::Source, bits: u8) -> result::Result<
 pub fn data_view(p: &DataBodies) -> &BodyTypes ensures borrows { return <- p.body; } {
     return &p.body;
 }
+// A typed vector program exposes observations only. Unlike BodyTypes,
+// this owner cannot be handed to storage, the borrow checker or lowering.
+pub class VectorBodies { priv vectors: bind::VectorTypes, priv data: Data }
+pub fn analyze_vectors(source: text::Source, bits: u8) -> result::Result<VectorBodies, Diagnostic> {
+    match bind::analyze_vectors(source) {
+        Err(e) => { return result::err(e); },
+        Ok(vectors) => {
+            match check_data(bind::vector_view(&vectors), bits, true, false) {
+                Err(e) => {
+                    let pos = bind::position(bind::vector_view(&vectors), e.at);
+                    return result::err(Diagnostic { phase: 5, code: e.code, position: pos });
+                },
+                Ok(data) => { return result::ok(VectorBodies { vectors: vectors, data: data }); },
+            };
+        },
+    };
+}
+pub fn vector_model(p: &VectorBodies) -> &bind::VectorTypes ensures borrows { return <- p.vectors; } { return &p.vectors; }
+pub fn vector_node(p: &VectorBodies, i: usize) -> Node { return vec_get_copy(&p.data.nodes, i); }
+pub fn vector_local(p: &VectorBodies, i: usize) -> Local { return vec_get_copy(&p.data.locals, i); }
+pub fn vector_local_count(p: &VectorBodies) -> usize { return vec_len(&p.data.locals); }
 pub fn check(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> { return check_mode(model, bits, false); }
 // Ordinary types only; no reference storage or borrow permission witness.
 pub fn check_reference_types(model: bind::Types, bits: u8) -> result::Result<BodyTypes, Diagnostic> { return check_mode(model, bits, true); }

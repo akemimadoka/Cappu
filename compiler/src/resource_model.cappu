@@ -751,9 +751,24 @@ pub fn analyze_vectors(source: text::Source) -> result::Result<VectorTypes, Diag
 pub fn vector_view(p: &VectorTypes) -> &Types ensures borrows { return <- p.model; } { return &p.model; }
 pub fn vector_count(p: &VectorTypes) -> usize { return vec_len(&p.model.data.vectors); }
 pub fn vector(p: &VectorTypes, i: usize) -> Vector { return vec_get_copy(&p.model.data.vectors, i); }
-pub fn vector_of(p: &VectorTypes, element: usize) -> Option<usize> { return find_vector(&p.model.data, element); }
+// VectorBodies can use the ordinary solver through a borrowed Types view.
+// The descriptor table grows in storage-ID order, even for vec_new::<T>().
+pub fn vector_element(p: &Types, storage: usize) -> Option<usize> {
+    let mut lo = 0usize;
+    let mut hi = vec_len(&p.data.vectors);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let v = vec_get_copy(&p.data.vectors, mid);
+        if storage == v.storage { return Some(v.element); }
+        if storage < v.storage { hi = mid; } else { lo = mid + 1; }
+    }
+    return None;
+}
+pub fn vector_storage_id(p: &Types, element: usize) -> Option<usize> { return find_vector(&p.data, element); }
+pub fn vector_callee(p: &Types, i: usize) -> bound::VectorCall { return bound::bound_vector_call(&p.bound, i); }
+pub fn vector_of(p: &VectorTypes, element: usize) -> Option<usize> { return vector_storage_id(&p.model, element); }
 pub fn vector_call_count(p: &VectorTypes) -> usize { return bound::bound_vector_count(&p.model.bound); }
-pub fn vector_call(p: &VectorTypes, i: usize) -> bound::VectorCall { return bound::bound_vector_call(&p.model.bound, i); }
+pub fn vector_call(p: &VectorTypes, i: usize) -> bound::VectorCall { return vector_callee(&p.model, i); }
 pub fn analyze_data_instances(source: text::Source) -> result::Result<Types, Diagnostic> {
     return data_model(source, false);
 }
