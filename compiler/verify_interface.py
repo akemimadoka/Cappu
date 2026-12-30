@@ -1828,6 +1828,174 @@ def accept(recorder, binary, cc):
         if s0_obj.get("status") != "error" or s0_obj.get("category") != category or s0_obj.get("code") != code:
             raise LexerFailure("outcome_mismatch", f"{label}: Stage 0 returned {s0_obj}, expected {category}/{code}")
 
+    # A5.5 Slice 3d: EMIT cross-module DEP_INTERFACE imports (FOREIGN_EMITS + TWO_HOP + extra edge cases).
+    from compiler.verify_interface_stage0 import EMIT_DEP, FOREIGN_EMITS, TWO_HOP, TWO_HOP_DEP, TWO_HOP_OTHER, _with_dep
+    slice3d_extra = (
+        ("emit-foreign-call-storage-param", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(h: &mut d::Hold, t: d::Ticket +d::Live) -> d::Ticket +d::Live"
+         " ensures ownership { return <- h.t; h.t <- t; } { return d::swap(h, t); }\n",
+         ['"dest":{"kind":"storage","param":0,"path":[{"i":0,"k":"field"}]}']),
+        ("emit-foreign-brace-call", ("root", "root", "root::dep"),
+         "import root::dep::{C, set, g};\npub fn f(c: &mut C) -> i32 { set(c, g()); return c.v; }\n",
+         ['"params":["&mut root::dep::C"]', '"writes":[{"kind":"default"}]']),
+        ("emit-foreign-private-assign", ("root", "root", "root::dep"),
+         "import root::dep as d;\npub fn f(c: &mut d::C) { c.w.x = 1; }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-private-borrow", ("root", "root", "root::dep"),
+         "import root::dep as d;\npub fn f(c: &d::C) -> i32 { let p = &c.w; return p.x; }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-private-ctor", ("root", "root", "root::dep"),
+         "import root::dep as d;\npub fn f() -> d::C { return d::C { v: 1, w: d::P { x: 1, y: 2 } }; }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-writes-private", ("root", "root", "root::dep"),
+         "import root::dep as d;\npub fn f(c: &mut d::C) writes(c.w) { }\n",
+         "semantic_mismatch"),
+    )
+    dep_cache = {}
+    slice3d_count = 0
+    for entry in FOREIGN_EMITS + slice3d_extra:
+        label, dep_spec, source, expected = entry[:4]
+        mutation = entry[4] if len(entry) > 4 else None
+        alias_name, dep_pkg, dep_mod = dep_spec
+        if dep_spec not in dep_cache:
+            ddir = root / f"s3d-dep-{alias_name}"
+            ddir.mkdir()
+            dep_ctx = {**v2_s0_ctx, "package": dep_pkg, "module": dep_mod, "trust_binding": "linear-cap-v1", "deps": []}
+            dep_in = ddir / "s0-dep.bundle"
+            dep_in.write_bytes(build_bundle("emit", dep_ctx, source=EMIT_DEP))
+            dep_res = _parse_strict_json(
+                recorder.run([binary, "interface", dep_in], expected=0, kind="decision_mismatch", separate_stderr=True).encode("utf-8"),
+                f"s3d-dep-{alias_name}",
+            )
+            dep_cache[dep_spec] = dep_res["cappui"]
+        dep_cappui = dep_cache[dep_spec]
+        if mutation is not None:
+            if dep_cappui.count(mutation[0]) != 1:
+                raise LexerFailure("outcome_mismatch", f"{label}: dep mutation anchor is not unique")
+            dep_cappui = dep_cappui.replace(mutation[0], mutation[1], 1)
+        dep_block = dep_cappui.encode("utf-8")
+        dep_sha = digest_bytes(dep_block)
+        alias_pair = None if alias_name == "root" else (alias_name, dep_pkg)
+        f0_ctx = {**v2_base_ctx, "deps": [{"module": dep_mod, "sha256": dep_sha}]}
+        s0_ctx = {**v2_s0_ctx, "deps": [{"module": dep_mod, "sha256": dep_sha}]}
+        pdir = root / f"s3d-{label}"
+        pdir.mkdir()
+        f0_in = pdir / "f0-emit.bundle"
+        f0_in.write_bytes(_with_dep(build_bundle("emit", f0_ctx, source=source), dep_mod, dep_sha, dep_block, alias_pair))
+        s0_in = pdir / "s0-emit.bundle"
+        s0_in.write_bytes(_with_dep(build_bundle("emit", s0_ctx, source=source), dep_mod, dep_sha, dep_block, alias_pair))
+        f0_out = pdir / "f0-emit.json"
+        if isinstance(expected, str):
+            exp_exit = 2 if expected == "unsupported_feature" else 1
+            exp_code = "E0002" if expected == "unsupported_feature" else "E1012"
+            f0_res = _parse_driver_stdout(recorder.run(
+                [copied, "--input", f0_in, "--output", f0_out, "--fuel", "50000000"],
+                expected=exp_exit, kind="execution_failure", cwd=standalone, env={**os.environ, "PATH": ""},
+            ), f"s3d-{label}:f0")
+            f0_err = check_case_output(
+                {"id": f"s3d-{label}", "mode": "emit", "expected": {"status": "error", "category": expected, "code": exp_code}},
+                f0_res, f0_out.read_bytes(),
+            )
+            if "cappui" in f0_err or "check" in f0_err:
+                raise LexerFailure("outcome_mismatch", f"s3d-{label}: rejected F0 emit must not mint cappui/check")
+            s0_err = _parse_strict_json(
+                recorder.run([binary, "interface", s0_in], expected=exp_exit, kind="decision_mismatch", separate_stderr=True).encode("utf-8"),
+                f"s3d-{label}:s0",
+            )
+            if s0_err.get("status") != "error" or s0_err.get("category") != expected or s0_err.get("code") != exp_code:
+                raise LexerFailure("outcome_mismatch", f"s3d-{label}: Stage 0 returned {s0_err}, expected {expected}/{exp_code}")
+        else:
+            f0_res = _parse_driver_stdout(recorder.run(
+                [copied, "--input", f0_in, "--output", f0_out, "--fuel", "50000000"],
+                expected=0, kind="execution_failure", cwd=standalone, env={**os.environ, "PATH": ""},
+            ), f"s3d-{label}:f0")
+            if f0_res.get("status") != "returned" or not f0_res["value"]["ok"]:
+                raise LexerFailure("outcome_mismatch", f"s3d-{label}: unexpected F0 stdout {f0_res}")
+            f0_payload = _parse_strict_json(f0_out.read_bytes(), f"s3d-{label}:f0")
+            if f0_payload.get("status") != "ok" or f0_payload.get("mode") != "emit":
+                raise LexerFailure("outcome_mismatch", f"s3d-{label}: unexpected F0 emit payload {f0_payload}")
+            s0_payload = _parse_strict_json(
+                recorder.run([binary, "interface", s0_in], expected=0, kind="decision_mismatch", separate_stderr=True).encode("utf-8"),
+                f"s3d-{label}:s0",
+            )
+            if f0_payload["cappui"] != s0_payload["cappui"]:
+                raise LexerFailure("outcome_mismatch", f"s3d-{label}: F0 cappui differs from Stage 0")
+            for needle in expected:
+                if needle not in f0_payload["cappui"]:
+                    raise LexerFailure("outcome_mismatch", f"s3d-{label}: missing {needle!r} in cappui")
+            # Cross-tool round-trip CHECK with DEP_INTERFACE attached
+            f0_chk_in = pdir / "f0-check-s0.bundle"
+            f0_chk_in.write_bytes(_with_dep(
+                build_bundle("check", {**s0_ctx, "source_sha256": s0_payload["source_sha256"]}, cappui=s0_payload["cappui"], check=s0_payload["check"]),
+                dep_mod, dep_sha, dep_block, alias_pair,
+            ))
+            f0_chk_out = pdir / "f0-check-s0.json"
+            f0_chk_res = _parse_driver_stdout(recorder.run(
+                [copied, "--input", f0_chk_in, "--output", f0_chk_out, "--fuel", "50000000"],
+                expected=0, kind="execution_failure", cwd=standalone, env={**os.environ, "PATH": ""},
+            ), f"s3d-{label}:f0-check")
+            f0_chk_obj = _parse_strict_json(f0_chk_out.read_bytes(), f"s3d-{label}:f0-check")
+            if f0_chk_res.get("status") != "returned" or not f0_chk_res["value"]["ok"] or f0_chk_obj.get("status") != "ok":
+                raise LexerFailure("outcome_mismatch", f"s3d-{label}: F0 rejected Stage 0 interface: {f0_chk_obj}")
+            s0_chk_in = pdir / "s0-check-f0.bundle"
+            s0_chk_in.write_bytes(_with_dep(
+                build_bundle("check", {**f0_ctx, "source_sha256": f0_payload["source_sha256"]}, cappui=f0_payload["cappui"], check=f0_payload["check"]),
+                dep_mod, dep_sha, dep_block, alias_pair,
+            ))
+            s0_chk = _parse_strict_json(
+                recorder.run([binary, "interface", s0_chk_in], expected=0, kind="decision_mismatch", separate_stderr=True).encode("utf-8"),
+                f"s3d-{label}:s0-check",
+            )
+            if s0_chk.get("status") != "ok":
+                raise LexerFailure("outcome_mismatch", f"s3d-{label}: Stage 0 rejected F0 interface: {s0_chk}")
+        slice3d_count += 1
+
+    # TWO_HOP probes: direct dep whose DEP_INTERFACE names a 3rd module's class -> E0002 whether used or unused.
+    th_dir = root / "s3d-two-hop"
+    th_dir.mkdir()
+    th_other_ctx = {**v2_s0_ctx, "module": "root::other", "deps": []}
+    th_other_in = th_dir / "other.bundle"
+    th_other_in.write_bytes(build_bundle("emit", th_other_ctx, source=TWO_HOP_OTHER))
+    th_other_res = _parse_strict_json(
+        recorder.run([binary, "interface", th_other_in], expected=0, kind="decision_mismatch", separate_stderr=True).encode("utf-8"),
+        "s3d-two-hop-other",
+    )
+    th_other_block = th_other_res["cappui"].encode("utf-8")
+    th_other_sha = digest_bytes(th_other_block)
+    th_dep_ctx = {**v2_s0_ctx, "module": "root::dep", "deps": [{"module": "root::other", "sha256": th_other_sha}]}
+    th_dep_in = th_dir / "dep.bundle"
+    th_dep_in.write_bytes(_with_dep(build_bundle("emit", th_dep_ctx, source=TWO_HOP_DEP), "root::other", th_other_sha, th_other_block))
+    th_dep_res = _parse_strict_json(
+        recorder.run([binary, "interface", th_dep_in], expected=0, kind="decision_mismatch", separate_stderr=True).encode("utf-8"),
+        "s3d-two-hop-dep",
+    )
+    th_dep_block = th_dep_res["cappui"].encode("utf-8")
+    th_dep_sha = digest_bytes(th_dep_block)
+    for label, source in TWO_HOP:
+        f0_ctx = {**v2_base_ctx, "deps": [{"module": "root::dep", "sha256": th_dep_sha}]}
+        s0_ctx = {**v2_s0_ctx, "deps": [{"module": "root::dep", "sha256": th_dep_sha}]}
+        f0_in = th_dir / f"{label}-f0.bundle"
+        f0_in.write_bytes(_with_dep(build_bundle("emit", f0_ctx, source=source), "root::dep", th_dep_sha, th_dep_block))
+        f0_out = th_dir / f"{label}-f0.json"
+        f0_res = _parse_driver_stdout(recorder.run(
+            [copied, "--input", f0_in, "--output", f0_out, "--fuel", "50000000"],
+            expected=2, kind="execution_failure", cwd=standalone, env={**os.environ, "PATH": ""},
+        ), f"s3d-{label}:f0")
+        check_case_output(
+            {"id": f"s3d-{label}", "mode": "emit", "expected": {"status": "error", "category": "unsupported_feature", "code": "E0002"}},
+            f0_res, f0_out.read_bytes(),
+        )
+        s0_in = th_dir / f"{label}-s0.bundle"
+        s0_in.write_bytes(_with_dep(build_bundle("emit", s0_ctx, source=source), "root::dep", th_dep_sha, th_dep_block))
+        s0_err = _parse_strict_json(
+            recorder.run([binary, "interface", s0_in], expected=2, kind="decision_mismatch", separate_stderr=True).encode("utf-8"),
+            f"s3d-{label}:s0",
+        )
+        if s0_err.get("status") != "error" or s0_err.get("category") != "unsupported_feature" or s0_err.get("code") != "E0002":
+            raise LexerFailure("outcome_mismatch", f"s3d-{label}: Stage 0 returned {s0_err}")
+        slice3d_count += 1
+
     return {
         "status": "passed",
         "binary": copied.relative_to(recorder.directory).as_posix(),
@@ -1846,6 +2014,7 @@ def accept(recorder, binary, cc):
         "slice3c_probes": len(slice3c_probes),
         "slice3c_emit_neg": len(slice3c_emit_neg),
         "slice3c_check_neg": len(slice3c_check_neg),
+        "slice3d_probes": slice3d_count,
     }
 
 
