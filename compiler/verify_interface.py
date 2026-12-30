@@ -1943,6 +1943,26 @@ def accept(recorder, binary, cc):
          "pub fn f(h: &mut d::Hold, t: d::Ticket +d::Live) -> d::Ticket +d::Live"
          " ensures ownership { return <- t; } { return t; }\n",
          ['"ownership":[{"consumed":[],"dest":{"kind":"return","path":[]},"input_param":1,"input_path":[]}]']),
+        # Claude 6a39b76 same-call argument ancestor lock, exclusive weakening (both orders), and moving &mut while derived borrow is live
+        ("emit-foreign-samecall-weak-first", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "fn use2(a: &i32, b: &i32) -> i32 { return *a + *b; }\n"
+         "pub fn f(a: &d::C, b0: d::C) -> i32 { let mut b = b0; return use2(d::pick(a, &mut b), &b.v); }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-samecall-weak-second", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "fn use2(a: &i32, b: &i32) -> i32 { return *a + *b; }\n"
+         "pub fn f(a: &d::C, b0: d::C) -> i32 { let mut b = b0; return use2(d::at(&b), d::pick(a, &mut b)); }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-samecall-ancestor-split", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "fn use2(a: &mut i32, b: &u8) -> i32 { *a = 1; return 0; }\n"
+         "pub fn f(p0: d::P) -> i32 { let mut p = p0; let r = d::split(&mut p); return use2(r.n, &p.y); }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-move-mut-while-derived-live", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(a: &d::C, b0: d::C) -> i32 { let mut b = b0; let r = &mut b; let q = d::pick(a, r); let z = r; return *q; }\n",
+         "semantic_mismatch"),
     )
     dep_cache = {}
     slice3d_count = 0
