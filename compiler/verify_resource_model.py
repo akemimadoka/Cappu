@@ -204,9 +204,11 @@ def accept(recorder, compiler, cc, result, *, cases=None, directory='resource-mo
     reference_directory = 'reference-model' if directory == 'resource-model' else directory + '-references'
     verify_reference_model.accept(recorder, compiler, cc, result['reference_model'], directory=reference_directory)
     if directory == 'resource-model':
-        from compiler import verify_instance_storage
+        from compiler import verify_instance_storage, verify_vector_storage
         result['instance_storage'] = {}
         verify_instance_storage.accept(recorder, compiler, cc, result['instance_storage'])
+        result['vector_storage'] = {}
+        verify_vector_storage.accept(recorder, compiler, cc, result['vector_storage'])
     result.update(status='passed', complete_type_identities=True)
 
 

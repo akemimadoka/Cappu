@@ -645,8 +645,13 @@ pub fn analyze_vectors(source: text::Source) -> result::Result<VectorBindings, D
     };
 }
 pub fn vector_view(p: &VectorBindings) -> &Bound ensures borrows { return <- p.program; } { return &p.program; }
-pub fn vector_call_count(p: &VectorBindings) -> usize { return vec_len(&p.program.data.vector_calls); }
-pub fn vector_call(p: &VectorBindings, i: usize) -> VectorCall { return vec_get_copy(&p.program.data.vector_calls, i); }
+// Move the complete program into the vector storage factory. Its nonempty
+// instance table still closes both ordinary model builders (4/10).
+pub fn into_vector_program(p: VectorBindings) -> Bound { return p.program; }
+pub fn bound_vector_count(p: &Bound) -> usize { return vec_len(&p.data.vector_calls); }
+pub fn bound_vector_call(p: &Bound, i: usize) -> VectorCall { return vec_get_copy(&p.data.vector_calls, i); }
+pub fn vector_call_count(p: &VectorBindings) -> usize { return bound_vector_count(&p.program); }
+pub fn vector_call(p: &VectorBindings, i: usize) -> VectorCall { return bound_vector_call(&p.program, i); }
 pub fn instance_count(p: &Bound) -> usize { return resource::instance_count(&p.signatures); }
 pub fn instance_type(p: &Bound, i: usize) -> instances::Type { return resource::instance_type(&p.signatures, i); }
 pub fn instance_field_count(p: &Bound) -> usize { return resource::instance_field_count(&p.signatures); }
