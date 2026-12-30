@@ -439,6 +439,23 @@ MATCH_MUTATION = ('match-binding-field', re.compile(r'(if\(cap_v\[[0-9]+\]\.t[0-
 # Tag dispatch is load-bearing: testing the other tag value skips the active
 # member's cleanup in tagged-whole-a.
 TAG_MUTATION = ('tagged-whole-a', re.compile(r'(if\(\(\*cap_o\)\.f[0-9]+==UINT8_C\()0\)'), r'\g<1>1)', [7])
+# Stage 0 distinguishes opaque resource handles from empty records and
+# ordinary classes with a destructor. The markers are in the original source.
+HANDLE_REFUSALS = (
+    ('handle-constructor', 'class H{}fn main()->i32{let a=H{};return 1;}', 'H{};', 'E1003'),
+    ('handle-nested', 'class H{}type R={h:H};fn main(){let r=R{h:H{}};}', 'H{}}', 'E1003'),
+    ('handle-copy', 'class H{pub copy}fn main(){}', 'H{', 'E0002'),
+    ('handle-hidden-copy', 'class H{copy}fn main(){}', 'H{', 'E0002'),
+    ('handle-cold', 'class H{}fn f(){let h=H{};}fn main(){}', 'H{};', 'E1003'),
+    ('handle-in-generic', 'class H{}fn id<T>(x:T)->T{return x;}fn main(){let h=id::<H>(H{});}', 'H{})', 'E1003'),
+    ('handle-in-definition', 'class H{}fn f<T>(x:T)->T{let h=H{};return x;}fn main(){}', 'H{};', 'E1003'),
+)
+HANDLE_CONTROLS = (
+    ('handle-destructor', 'class H{drop(&mut self){}}fn main()->i32{let h=H{};return 1;}', 1),
+    ('handle-parameter', 'class H{}fn f(x:H)->H{return x;}fn main()->i32{return 2;}', 2),
+    ('empty-record', 'type R={};fn main()->i32{let r=R{};let t=r;return 3;}', 3),
+    ('copy-fields', 'class H{pub copy,v:i32}fn main()->i32{let a=H{v:2};let b=a;return a.v+b.v;}', 4),
+)
 # A union needing cleanup that is not a tagged payload has no active-member
 # witness, even when no value of it is created.
 UNION_SCOPE = ('bare-union-field', NOTE + 'type U = union {a:Note,b:usize};type S = {u:U};fn main(){observe(7);}')
@@ -593,6 +610,23 @@ def accept(recorder, compiler, cc, result):
         folder, outcome, _ = emit(case['id'], case['source'])
         require(outcome['stage'] in (3, 4), f"{case['id']}: must be rejected by the frontend: {outcome}")
         result['cases'].append(dict(id=case['id'], status='rejected', input_sha256=digest(folder / 'input.bin')))
+    for name, source, marker, code in HANDLE_REFUSALS:
+        folder, outcome, _ = emit(name, source, ('vm', 'native'))
+        check = recorder.run([compiler, 'check', folder / 'input.cappu'], expected=2 if code == 'E0002' else 1)
+        require(re.findall(r'error\[(E[0-9]+)\]', check) == [code], f'{name}: Stage 0 changed: {check}')
+        at = position(source.encode(), source.encode().index(marker.encode()))
+        require(protocol.exact(outcome, dict(stage=4, code=10, position={'Some': at})),
+                f'{name}: expected a handle refusal at {at}, got {outcome}')
+        result['controls'].append(name)
+    for name, source, value in HANDLE_CONTROLS:
+        folder, outcome, target = emit(name, source, ('vm', 'native'))
+        require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')
+        _, generated, ref = execute(name, folder, target, source, {})
+        expected_value = dict(status='returned', value=value, **EMPTY_LEDGER)
+        for stdout, stderr, code in (generated, ref):
+            require(code == 0 and not stderr and protocol.exact(protocol.decode(stdout), expected_value),
+                    f'{name}: expected {expected_value}, got {stdout} {stderr}')
+        result['controls'].append(name)
     for name, source in (SCALE_PROBE, VOID_PROBE):
         folder, outcome, target = emit(name, source)
         require(outcome['stage'] == 0, f'{name}: emitter failed: {outcome}')

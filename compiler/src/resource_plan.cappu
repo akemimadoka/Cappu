@@ -7,6 +7,31 @@ import root::parser as parser;
 import root::source as text;
 import std::result as result;
 
+// Stage 0 treats a fieldless class without a destructor as an opaque
+// resource handle. It may be passed around, but has no source constructor
+// or Copy declaration. Check even unused definitions before erasing them.
+pub fn handle_boundary(p: &checked::Checked) -> Option<usize> {
+    let mut i = 7usize;
+    while i < checked::type_count(p) {
+        let t = checked::type_info(p, i);
+        if t.kind == 2 && t.opaque && t.copyable { return Some(checked::type_name(p, i).start); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < checked::constructor_count(p) {
+        let c = checked::constructor(p, i);
+        let t = checked::type_info(p, c.type_id);
+        if t.kind == 2 && t.opaque {
+            match checked::destructor_of(p, c.type_id) {
+                None => { return Some(checked::node(p, c.expression).start); },
+                Some(_) => {},
+            };
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
 // The Checked owner and its plan cannot be replaced or paired externally.
 // Consumers may borrow checked read-only to inspect identities and snapshots.
 // This is a cleanup input, not executable IR and not an ir::Program upgrade.
@@ -21,6 +46,10 @@ pub fn lower(p: checked::Checked) -> result::Result<Program, typed::Diagnostic> 
         if checked::type_info(&p, t).kind == 6 { return result::err(typed::Diagnostic { phase: 10, code: 10, position: checked::position(&p, 0) }); }
         t = t + 1;
     }
+    match handle_boundary(&p) {
+        Some(at) => { return result::err(typed::Diagnostic { phase: 10, code: 10, position: checked::position(&p, at) }); },
+        None => {},
+    };
     match input::from_checked(&p) {
         Err(e) => { return result::err(typed::Diagnostic { phase: 10, code: e.code, position: checked::position(&p, e.at) }); },
         Ok(normalized) => {
