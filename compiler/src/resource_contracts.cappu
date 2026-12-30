@@ -436,6 +436,7 @@ pub fn resolve(p: model::Types, bits: u8) -> result::Result<Contracts,Diagnostic
     return resolve_value(p, bits, false);
 }
 pub fn has_data_instances(p: &Contracts) -> bool { return storage::has_data_instances(&p.prepared); }
+pub fn function_type_parameters(p: &Contracts, f: usize) -> parser::Range { return storage::function_type_parameters(&p.prepared, f); }
 pub fn analyze_data_instances(source: text::Source, bits: u8) -> result::Result<Contracts,Diagnostic> {
     match model::analyze_data_instances(source) {
         Err(e) => { return result::err(Diagnostic { phase:e.phase,code:e.code,position:e.position }); },
@@ -605,6 +606,7 @@ pub fn capability(p: &Contracts,i:usize) -> usize { return storage::capability(&
 pub fn concept_count(p: &Contracts) -> usize { return storage::concept_count(&p.prepared); }
 pub fn concept_name(p: &Contracts,i:usize) -> lex::Token { return storage::concept_name(&p.prepared,i); }
 pub fn type_name(p: &Contracts,i:usize) -> lex::Token { return storage::type_name(&p.prepared,i); }
+pub fn class_type_parameters(p: &Contracts,i:usize) -> parser::Range { return storage::class_type_parameters(&p.prepared,i); }
 pub fn source_byte(p: &Contracts,i:usize) -> u8 { return storage::source_byte(&p.prepared,i); }
 pub fn byte_literal(p: &Contracts,i:usize) -> u8 { return storage::byte_literal(&p.prepared,i); }
 pub fn match_count(p: &Contracts) -> usize { return storage::match_count(&p.prepared); }

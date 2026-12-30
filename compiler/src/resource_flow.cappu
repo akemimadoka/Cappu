@@ -1064,7 +1064,7 @@ fn inflight_roots(p:&input::Contracts,data:&Data) -> bool {
     }return true;
 }
 // Data instances use the same contract, move and identity checks, but an
-// execution owner must not escape before lowering supports these types.
+// execution owner only leaves through `executable`.
 pub class DataChecked { priv checked: Checked }
 pub fn data_moves(p: &DataChecked) -> &moves::Moves ensures borrows { return <- p.checked.moved; } {
     return &p.checked.moved;
@@ -1101,6 +1101,65 @@ fn check_data_contracts(owner: result::Result<input::Contracts,input::Diagnostic
         }; },
     };
 }
+// Types that name an opaque type parameter at any depth: the shapes of the
+// data templates themselves (and of generic definitions). They have no layout.
+pub fn template_types(p: &Checked) -> Option<Vec<bool>> {
+    let mut found = vec_new::<bool>(); let mut i = 0usize; let mut changed = true;
+    while i < type_count(p) {
+        match vec_try_push(&mut found, type_info(p, i).kind == 6) { None => {}, Some(_) => { return None; }, };
+        i = i + 1;
+    }
+    while changed {
+        changed = false; i = 0;
+        while i < type_count(p) {
+            if !vec_get_copy(&found, i) {
+                let t = type_info(p, i); let mut open = vec_get_copy(&found, t.base); let mut j = 0usize;
+                while !open && j < t.fields.count {
+                    open = vec_get_copy(&found, field(p, t.fields.start + j).type_id); j = j + 1;
+                }
+                if open { vec_set_copy(&mut found, i, true); changed = true; }
+            }
+            i = i + 1;
+        }
+    }
+    return Some(found);
+}
+// The only way from a data instance program to an execution owner. Generic
+// definitions have no concrete body here (10); without them no stored root
+// can have a template type (9 if one does). Unused template shapes remain in
+// the type table, and code generation skips them.
+pub fn executable(p: DataChecked) -> result::Result<Checked,Diagnostic> {
+    let checked = p.checked; let mut i = 0usize;
+    while i < function_count(&checked) {
+        if moves::function_type_parameters(&checked.moved, i).count != 0 {
+            return result::err(Diagnostic { phase:10,code:10,position:position(&checked,signature(&checked,i).name.start) });
+        }
+        i = i + 1;
+    }
+    // An empty class template has no agreed storage yet (Stage 0 E0002).
+    i = 0;
+    while i < type_count(&checked) {
+        let t = type_info(&checked, i);
+        if t.kind == 2 && t.fields.count == 0 && moves::class_type_parameters(&checked.moved, i).count != 0 {
+            return result::err(Diagnostic { phase:10,code:10,position:position(&checked,type_name(&checked,i).start) });
+        }
+        i = i + 1;
+    }
+    match template_types(&checked) {
+        None => { return result::err(Diagnostic { phase:10,code:7,position:position(&checked,0) }); },
+        Some(open) => {
+            i = 0;
+            while i < root_count(&checked) {
+                if vec_get_copy(&open, root_info(&checked, i).type_id) {
+                    return result::err(Diagnostic { phase:10,code:9,position:position(&checked,0) });
+                }
+                i = i + 1;
+            }
+        },
+    };
+    return result::ok(checked);
+}
+pub fn has_data_instances(p: &Checked) -> bool { return moves::has_data_instances(&p.moved); }
 pub fn check(source:input::Contracts,grants:&Vec<Grant>) -> result::Result<Checked,Diagnostic> {
     if input::has_data_instances(&source) {
         return result::err(Diagnostic { phase:9,code:10,position:input::position(&source,0) });

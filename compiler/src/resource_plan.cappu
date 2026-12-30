@@ -15,8 +15,10 @@ import std::result as result;
 pub class Program { pub read checked: checked::Checked, priv data: plan::Plan }
 pub fn lower(p: checked::Checked) -> result::Result<Program, typed::Diagnostic> {
     // Generic definitions are checked with opaque parameter types (kind 6)
-    // but have no layout; planning waits for instantiation (F04 G3).
-    let mut t = 0usize;
+    // but have no layout; planning waits for instantiation (F04 G3). A data
+    // instance owner exists only through checked::executable, which admits
+    // template shapes that no function stores.
+    let mut t = 0usize; if checked::has_data_instances(&p) { t = checked::type_count(&p); }
     while t < checked::type_count(&p) {
         if checked::type_info(&p, t).kind == 6 { return result::err(typed::Diagnostic { phase: 10, code: 10, position: checked::position(&p, 0) }); }
         t = t + 1;
@@ -54,6 +56,16 @@ pub fn analyze_references(source: text::Source, bits: u8, grants: &Vec<checked::
     match contracts::analyze_references(source, bits) {
         Err(e) => { return result::err(typed::Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(c) => { match checked::check_inflight(c, grants) {
+            Err(e) => { return result::err(typed::Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+            Ok(p) => { return lower(p); },
+        }; },
+    };
+}
+// By-value data instances (F04 G5), already checked with in-flight positions.
+pub fn analyze_data_instances(source: text::Source, bits: u8, grants: &Vec<checked::Grant>) -> result::Result<Program, typed::Diagnostic> {
+    match checked::analyze_data_instances(source, bits, grants) {
+        Err(e) => { return result::err(typed::Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(data) => { match checked::executable(data) {
             Err(e) => { return result::err(typed::Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
             Ok(p) => { return lower(p); },
         }; },

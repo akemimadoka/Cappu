@@ -231,6 +231,11 @@ fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token:
         i = i + 1;
     }
     if instances::table_count(&b.data.table) != 0 {
+        // A destructor receiver has no written type: its token is the class
+        // name in the declaration, so it views that declaration's own instance.
+        if kind == 2 && parser::aggregate(ast, index).name.start == token.start {
+            instance = instances::table_declaration(&b.data.table, index);
+        }
         match instance {
             None => { let _ = fail(b, 2, 9, token.start); return None; },
             Some(t) => { if !push(&mut b.data.use_types, t) { let _ = fail(b, 2, 7, token.start); return None; } },

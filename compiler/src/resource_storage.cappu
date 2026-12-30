@@ -465,6 +465,7 @@ pub fn analyze_references(source: text::Source, bits: u8) -> result::Result<Prep
     };
 }
 pub fn has_data_instances(p: &Prepared) -> bool { return typed::has_data_instances(&p.body); }
+pub fn function_type_parameters(p: &Prepared, f: usize) -> parser::Range { return typed::function_type_parameters(&p.body, f); }
 pub fn references(p: &Prepared) -> bool { match &p.references { Ok(_) => { return true; }, Err(_) => { return false; }, }; }
 pub fn loan_count(p: &Prepared) -> usize { match &p.references { Ok(r) => { return calls::loan_count(&r.accesses); }, Err(_) => { return 0; }, }; }
 pub fn loan(p: &Prepared, i: usize) -> Option<calls::Loan> {
@@ -619,5 +620,6 @@ pub fn capability(p: &Prepared, i: usize) -> usize { return typed::capability(&p
 pub fn concept_count(p: &Prepared) -> usize { return typed::concept_count(&p.body); }
 pub fn concept_name(p: &Prepared, i: usize) -> lex::Token { return typed::concept_name(&p.body, i); }
 pub fn type_name(p: &Prepared, i: usize) -> lex::Token { return typed::type_name(&p.body, i); }
+pub fn class_type_parameters(p: &Prepared, i: usize) -> parser::Range { return typed::class_type_parameters(&p.body, i); }
 pub fn source_byte(p: &Prepared, i: usize) -> u8 { return typed::source_byte(&p.body, i); }
 pub fn byte_literal(p: &Prepared, i: usize) -> u8 { return typed::byte_literal(&p.body, i); }

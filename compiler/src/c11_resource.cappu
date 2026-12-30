@@ -74,6 +74,14 @@ fn needs(s: &mut Slots, p: &checked::Checked) -> bool {
             i = i + 1;
         }
     }
+    // A template shape has no values, so it gets no cleanup body.
+    match checked::template_types(p) {
+        None => { return false; },
+        Some(open) => {
+            i = 0;
+            while i < checked::type_count(p) { if vec_get_copy(&open, i) { vec_set_copy(&mut s.needs, i, false); } i = i + 1; }
+        },
+    };
     return true;
 }
 fn make_slots(q: &plan::Program) -> result::Result<Slots, u8> {
@@ -1054,6 +1062,8 @@ fn wrapper(w: &mut out::Buffer, p: &checked::Checked, entry: usize) -> bool {
 fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     let mut done = vec_new::<bool>(); let mut i = 0usize;
     let mut left = checked::type_count(p) - 7;
+    // Template shapes have no storage and no C type.
+    let mut open = vec_new::<bool>(); match checked::template_types(p) { Some(found) => { open = found; }, None => { return false; }, };
     // A4c-R4c: a descriptor stored in a record field is declared before the
     // record, once its referent is; other descriptors follow all aggregates.
     let mut field_reference = vec_new::<bool>();
@@ -1066,7 +1076,7 @@ fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     }
     i = 0;
     while i < checked::type_count(p) {
-        let skip = i < 7 || (reference_type(p, i) && !vec_get_copy(&field_reference, i)); if i >= 7 && skip { left = left - 1; }
+        let skip = i < 7 || vec_get_copy(&open, i) || (reference_type(p, i) && !vec_get_copy(&field_reference, i)); if i >= 7 && skip { left = left - 1; }
         if !push(&mut done, skip) { return false; } i = i + 1;
     }
     let mut progress = true;
@@ -1123,7 +1133,10 @@ fn declarations(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     c::aggregate_value_union_begin(&mut *w);
     i = 7;
     while i < checked::type_count(p) {
-        if !c_type(&mut *w, i) { return false; } c::aggregate_value_union_member(&mut *w); out::number(&mut *w, i); end_statement(&mut *w); i = i + 1;
+        if !vec_get_copy(&open, i) {
+            if !c_type(&mut *w, i) { return false; } c::aggregate_value_union_member(&mut *w); out::number(&mut *w, i); end_statement(&mut *w);
+        }
+        i = i + 1;
     }
     c::aggregate_value_union_end(&mut *w); return true;
 }
@@ -1148,9 +1161,10 @@ fn reference_holders(p: &checked::Checked) -> Option<Vec<bool>> {
 fn json_functions(w: &mut out::Buffer, p: &checked::Checked) -> bool {
     let mut i = 0usize; let mut holds = vec_new::<bool>();
     match reference_holders(p) { Some(found) => { holds = found; }, None => { return false; }, };
+    let mut open = vec_new::<bool>(); match checked::template_types(p) { Some(found) => { open = found; }, None => { return false; }, };
     while i < checked::type_count(p) {
         // A record holding references is never a main result (A4c-R4c).
-        if i != 6 && !reference_type(p, i) && !vec_get_copy(&holds, i) {
+        if i != 6 && !vec_get_copy(&open, i) && !reference_type(p, i) && !vec_get_copy(&holds, i) {
             c::aggregate_json_function(&mut *w); json_name(&mut *w, i); out::byte(&mut *w, 40);
             if stored(i) {
                 if i >= 7 { c::aggregate_const_type(&mut *w); }
@@ -1241,10 +1255,11 @@ fn unsupported(k: &clean::Cleanup) -> Option<usize> {
     // effects is completed by exactly one Core step, every Boundary with effects
     // has a plan Action, and every case with effects is reachable and has a B12.
     if !effects_placed(k) { return Some(0); }
+    let mut open = vec_new::<bool>(); match checked::template_types(p) { Some(found) => { open = found; }, None => { return Some(0); }, };
     let mut i = 7usize;
     while i < checked::type_count(p) {
         let t = checked::type_info(p, i);
-        if (t.capabilities.count != 0 || t.base != i) && !t.opaque && !reference_type(p, i) { return Some(0); }
+        if !vec_get_copy(&open, i) && (t.capabilities.count != 0 || t.base != i) && !t.opaque && !reference_type(p, i) { return Some(0); }
         i = i + 1;
     }
     i = 0;
@@ -1273,6 +1288,7 @@ fn uses_ledger(p: &checked::Checked) -> bool {
 // First such position, or None.
 fn union_scope(k: &clean::Cleanup, s: &Slots) -> Option<usize> {
     let p = &k.program.checked; let q = &k.program; let mut i = 0usize;
+    let mut open = vec_new::<bool>(); match checked::template_types(p) { Some(found) => { open = found; }, None => { return Some(0); }, };
     while i < plan::step_count(q) {
         let st = plan::instruction(q, i);
         if st.op == 7 && st.node < checked::value_count(p) {
@@ -1286,7 +1302,7 @@ fn union_scope(k: &clean::Cleanup, s: &Slots) -> Option<usize> {
         let t = checked::type_info(p, i); let mut j = 0usize;
         while j < t.fields.count {
             let id = t.fields.start + j; let ty = checked::field(p, id).type_id;
-            if ty >= 7 && checked::type_info(p, ty).kind == 3 && vec_get_copy(&s.needs, ty) {
+            if !vec_get_copy(&open, i) && ty >= 7 && checked::type_info(p, ty).kind == 3 && vec_get_copy(&s.needs, ty) {
                 if t.kind == 3 { return Some(checked::field(p, id).name.start); }
                 match tagged_payload(p, i, id) { None => { return Some(checked::field(p, id).name.start); }, Some(_) => {}, };
             }

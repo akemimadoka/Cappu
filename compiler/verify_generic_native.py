@@ -42,8 +42,14 @@ def validate(doc, scope='f0-generic-native', prefix='GN'):
         if e['status'] == 'ok':
             require(set(e) == {'status', 'exit', 'output'} and e['output']['status'] in ('returned', 'trapped'),
                     f"{c['id']}: incomplete run prior")
+        elif e['status'] == 'trapped':
+            require(set(e) == {'status', 'code', 'line', 'column'}, f"{c['id']}: incomplete trap prior")
+        elif e['status'] == 'unsupported':
+            # Stage 0 accepts the program; F0 refuses it at a documented boundary.
+            require(set(e) == {'status', 'f0'} and set(e['f0']) == {'stage', 'code', 'line', 'column'}
+                    and e['f0']['code'] == 10, f"{c['id']}: incomplete boundary prior")
         else:
-            require(e['status'] == 'rejected' and set(e['stage0']) == {'code', 'line', 'column'}
+            require(e['status'] == 'rejected' and set(e.get('stage0', ())) == {'code', 'line', 'column'}
                     and set(e['f0']) == {'stage', 'code', 'line', 'column'}, f"{c['id']}: incomplete rejection prior")
     require(any(c['expected']['status'] == 'ok' for c in cases)
             and any(c['expected']['status'] == 'rejected' for c in cases), 'outcome matrix incomplete')
@@ -96,6 +102,12 @@ def refusal(case):
     return dict(stage=f0['stage'], code=f0['code'], position={'Some': at})
 
 
+def check_trap(cid, text, expected):
+    found = DIAGNOSTIC.search(text)
+    require(found is not None and (found.group(3), int(found.group(1)), int(found.group(2)))
+            == (expected['code'], expected['line'], expected['column']), f'{cid}: wrong trap: {text}')
+
+
 def accept(recorder, compiler, cc, result):
     run_cases(recorder, compiler, cc, result, fixtures(), 'generic-native', VM, 'generic_native_verified')
 
@@ -126,6 +138,7 @@ def run_cases(recorder, compiler, cc, result, cases, name, vm, verified):
         result['cases'].append(row)
         expected = case['expected']
         rejected = expected['status'] == 'rejected'
+        refused = rejected or expected['status'] == 'unsupported'
         # Unsupported syntax has a distinct Stage 0 exit from semantic errors.
         check_exit = 0
         if rejected:
@@ -136,12 +149,14 @@ def run_cases(recorder, compiler, cc, result, cases, name, vm, verified):
             s0 = expected['stage0']
             require(found is not None and (int(found.group(1)), int(found.group(2)), found.group(3))
                     == (s0['line'], s0['column'], s0['code']), f'{cid}: Stage 0 diagnostic changed: {text}')
+        flags = [a for n, op in case['bindings'].items() for a in ('--bind', n + '=' + op)]
         if 'combination' in case:
             row['combination'] = case['combination']
             if not rejected:
-                flags = [a for n, op in case['bindings'].items() for a in ('--bind', n + '=' + op)]
                 actual = recorder.run([compiler, 'run', source, *flags], separate_stderr=True)
                 protocol.require_equal(case, protocol.decode(actual), expected['output'], 'vm_mismatch')
+        if expected['status'] == 'trapped':
+            check_trap(cid, recorder.run([compiler, 'run', source, *flags], expected=3), expected)
         modes = ('vm', 'native') if cid in vm or 'combination' in case else ('native',)
         outcomes, targets = [], []
         for mode in modes:
@@ -152,10 +167,10 @@ def run_cases(recorder, compiler, cc, result, cases, name, vm, verified):
             outcomes.append(outcome(text))
             targets.append(target)
         require(all(protocol.exact(o, outcomes[0]) for o in outcomes), f'{cid}: VM/native emitter outcomes differ')
-        if rejected:
+        if refused:
             require(protocol.exact(outcomes[0], refusal(case)), f'{cid}: wrong refusal {outcomes[0]}')
             require(not any(t.exists() for t in targets), f'{cid}: refused program wrote C')
-            row['status'] = 'rejected'
+            row['status'] = expected['status']
             continue
         require(outcomes[0]['stage'] == 0, f'{cid}: emitter failed: {outcomes[0]}')
         require(all(t.read_bytes() == targets[0].read_bytes() for t in targets), f'{cid}: VM/native generated C differs')
@@ -164,6 +179,11 @@ def run_cases(recorder, compiler, cc, result, cases, name, vm, verified):
                      kind='generated_c_build_failure')
         program = standalone / (cid + suffix)
         shutil.copy2(binary, program)
+        if expected['status'] == 'trapped':
+            check_trap(cid, recorder.run([program], expected=3, cwd=standalone, env=empty_path,
+                                         kind='generated_execution_failure'), expected)
+            row.update(status='passed', c_sha256=digest(targets[-1]), binary_sha256=digest(program))
+            continue
         stdout = recorder.run([program], expected=expected['exit'], cwd=standalone, env=empty_path,
                               separate_stderr=True, kind='generated_execution_failure')
         require(protocol.exact(protocol.decode(stdout), expected['output']), f'{cid}: native output differs: {stdout}')
