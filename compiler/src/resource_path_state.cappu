@@ -372,8 +372,39 @@ fn require_access(c:&mut Context,p:&input::Prepared,cell:usize,at:usize) -> bool
     },};}
     if vec_get_copy(&c.presence,cell)!=2{return fail(c,1,at);}return true;
 }
+// Without unions, live/saved have one byte per cell and no separate
+// presence rows. Keep two kinds of incomplete, but still present, owner
+// in that byte: 3 = no live children, 4 = partial. A whole move sets 0;
+// 1 may include an absent owner. Only 2 permits reading the entire value.
+// Publish the original 0/1/2 cleanup flags, including after loop joins.
+fn live_parts(status: u8) -> u8 {
+    if status >= 3 { return status - 3; }
+    return status;
+}
+fn join_live(a: u8, b: u8) -> u8 {
+    if a == b { return a; }
+    if a < 3 && b < 3 { return 1; }
+    if a >= 2 && b >= 2 { return 4; }
+    return join(live_parts(a), live_parts(b));
+}
 fn valid_store(c:&mut Context,p:&input::Prepared,cell:usize,at:usize) -> bool {
-    if vec_len(&c.presence)==0{return true;}let root=root_cell(&*c,cell);
+    if vec_len(&c.presence)==0 {
+        // The target itself may be refilled. Its strict ancestors must
+        // still exist on every reaching path after evaluating the RHS.
+        let mut cursor = cell;
+        while true {
+            match vec_get_copy(&c.data.cells, cursor).parent {
+                None => { return true; },
+                Some(parent) => {
+                    if vec_get_copy(&c.live, parent) < 2 { return fail(c, 1, at); }
+                    cursor = parent;
+                },
+            };
+        }
+    }
+    let root=root_cell(&*c,cell);
+    // Parentheses may route a whole assignment through this place path.
+    if root==cell {return true;}
     if vec_get_copy(&c.presence,root)!=2{return fail(c,1,at);}let mut child=cell;let mut more=true;
     while more{let x=vec_get_copy(&c.data.cells,child);match x.parent{None=>{more=false;},Some(parent)=>{
         let ty=vec_get_copy(&c.data.cells,parent).type_id;
@@ -756,12 +787,15 @@ fn propagate(c:&mut Context,p:&input::Prepared,index:usize) {
         match parent {
             None=>{return;},Some(id)=>{
                 let children=vec_get_copy(&c.data.cells,id).children;let mut j=0usize;let mut all=true;let mut any=false;
-                while j<children.count {let value=vec_get_copy(&c.live,children.start+j);all=all && value==2;any=any || value!=0;j=j+1;}
+                while j<children.count {let value=live_parts(vec_get_copy(&c.live,children.start+j));all=all && value==2;any=any || value!=0;j=j+1;}
                 let mut value=0u8;if all {value=2;}else if any {value=1;}
                 if union_type(p,vec_get_copy(&c.data.cells,id).type_id){
                     value=0;
                     match fact_cell(&*c,p,id){Some(f)=>{let single=single_member(&*c,f);match single{Some(member)=>{value=vec_get_copy(&c.live,children.start+member);},None=>{if any{value=1;}},}},None=>{},};
                 }
+                // Moving the last field can empty its host without moving
+                // the host itself. Preserve that distinction up the path.
+                if vec_len(&c.presence)==0 && value!=2 && vec_get_copy(&c.live,id)>=2 { value=value+3; }
                 vec_set_copy(&mut c.live,id,value);parent=vec_get_copy(&c.data.cells,id).parent;
             },
         };
@@ -795,6 +829,7 @@ fn emit_anchor(c:&mut Context,p:&input::Prepared,anchor:usize) -> bool {
     let mut b=vec_get_copy(&c.data.boundaries,anchor);let mut i=0usize;
     while i<b.states.count {
         let mut value=vec_get_copy(&c.live,c.active.start+i);
+        if value>=3 {value=live_parts(value);}
         if b.reachable {value=join(value,vec_get_copy(&c.data.states,b.states.start+i));}
         vec_set_copy(&mut c.data.states,b.states.start+i,value);i=i+1;
     }
@@ -821,7 +856,7 @@ fn restore(c:&mut Context,mark:usize) {
 fn trim(c:&mut Context,mark:usize){let at=extra_mark(&*c,mark);while vec_len(&c.saved)>mark{let _=vec_pop(&mut c.saved);}while vec_len(&c.saved_extra)>at{let _=vec_pop(&mut c.saved_extra);}}
 fn merge(c:&mut Context,mark:usize) -> bool {
     let mut changed=false;let mut i=0usize;
-    while i<c.active.count{let old=vec_get_copy(&c.saved,mark+i);let next=join(old,vec_get_copy(&c.live,c.active.start+i));
+    while i<c.active.count{let old=vec_get_copy(&c.saved,mark+i);let next=join_live(old,vec_get_copy(&c.live,c.active.start+i));
         if next!=old {changed=true;}vec_set_copy(&mut c.live,c.active.start+i,next);i=i+1;}
     let at=extra_mark(&*c,mark);i=0;while i<c.active_saves.count{let id=vec_get_copy(&c.save_ids,c.active_saves.start+i);let old=vec_get_copy(&c.saved_extra,at+i);let next=extra_join(&*c,id,old,extra_at(&*c,id));if next!=old{changed=true;}extra_set(c,id,next);i=i+1;}return changed;
 }

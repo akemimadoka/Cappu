@@ -9,7 +9,7 @@ class ResourceMoveTests(unittest.TestCase):
     def test_fixed_source_oracles_and_positions(self):
         rows=v.fixtures()
         self.assertEqual(len(rows),31)
-        self.assertEqual(sum('error' in c['expected'] for c in rows),9)
+        self.assertEqual(sum('error' in c['expected'] for c in rows),10)
         for c in rows:
             self.assertEqual(v.check(c,json.dumps(v.protocol.returned(v.expected_value(c)))),v.expected_value(c))
             if 'error' in c['expected']:
@@ -54,7 +54,22 @@ class ResourceMoveTests(unittest.TestCase):
     def test_partial_temporary_and_field_refill_queries_cover_distinct_parts(self):
         rows=v.fixtures()
         self.assertEqual([q['flag'] for q in rows[22]['expected']['queries']],[1,0,2])
-        self.assertEqual([q['flag'] for q in rows[7]['expected']['queries']],[0,1,2])
+        self.assertEqual(rows[7]['expected']['error'],
+                         dict(phase=8, code=1, byte_offset=rows[7]['source'].index('p.a=')))
+
+    def test_whole_move_and_empty_host_are_distinct(self):
+        rows = v.moved_host_cases()
+        self.assertEqual(len(rows), 23)
+        for i, row in enumerate(rows, 1):
+            self.assertEqual(row['id'], f'MH-{i:02}')
+            self.assertEqual('error' in row['expected'], i <= 12)
+            value = v.expected_value(row)
+            self.assertEqual(v.check(row, json.dumps(v.protocol.returned(value))), value)
+        for i, flags in [(12, [0, 1, 2]), (13, [1, 1, 2]), (14, [1, 1, 2])]:
+            self.assertEqual([q['flag'] for q in rows[i]['expected']['queries']], flags)
+        self.assertIn('let old=p;', rows[10]['source'])
+        self.assertIn('let l=p.a;let r=p.b;', rows[12]['source'])
+        self.assertEqual(rows[10]['source'].split('p.a=')[1], rows[12]['source'].split('p.a=')[1])
 
     def test_identity_conservation_is_not_claimed_by_move_success(self):
         case=v.fixtures()[28]
