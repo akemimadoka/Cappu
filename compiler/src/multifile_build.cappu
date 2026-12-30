@@ -969,37 +969,26 @@ fn put_c_type(out: &mut Vec<u8>, types: &Vec<TypeRec>, pool: &Vec<u8>, ty: usize
     return put_lit(out, b"void");
 }
 
-fn types_equal(st: &State, a_in: usize, b_in: usize) -> bool {
-    if a_in == b_in { return true; }
-    if a_in < 9 || b_in < 9 { return false; }
-    let mut qa = vec_new::<usize>();
-    let mut qb = vec_new::<usize>();
-    if !push_usize(&mut qa, a_in) || !push_usize(&mut qb, b_in) { return false; }
-    while vec_len(&qa) > 0 {
-        let mut a = 0usize;
-        let mut b = 0usize;
-        match vec_pop(&mut qa) { Some(v) => { a = v; }, None => { return false; } };
-        match vec_pop(&mut qb) { Some(v) => { b = v; }, None => { return false; } };
-        if a == b {
-            // equal
-        } else if a < 9 || b < 9 {
+fn types_equal(st: &State, a: usize, b: usize) -> bool {
+    if a == b { return true; }
+    if a < 9 || b < 9 { return false; }
+    let ta = vec_get_copy(&st.types, a - 9);
+    let tb = vec_get_copy(&st.types, b - 9);
+    return !ta.is_class && !tb.is_class && ta.canon_c_id == tb.canon_c_id;
+}
+
+fn records_struct_equal_shallow(st: &State, a_tid: usize, b_tid: usize) -> bool {
+    let ta = vec_get_copy(&st.types, a_tid);
+    let tb = vec_get_copy(&st.types, b_tid);
+    if ta.is_class || tb.is_class || ta.field_count != tb.field_count { return false; }
+    let mut k = 0usize;
+    while k < ta.field_count {
+        let fa = vec_get_copy(&st.fields, ta.field_start + k);
+        let fb = vec_get_copy(&st.fields, tb.field_start + k);
+        if !pool_eq(&st.pool, fa.name_s, fb.name_s) || !types_equal(st, fa.ty, fb.ty) {
             return false;
-        } else {
-            let ta = vec_get_copy(&st.types, a - 9);
-            let tb = vec_get_copy(&st.types, b - 9);
-            if ta.is_class || tb.is_class { return false; }
-            if ta.field_count != tb.field_count { return false; }
-            let mut k = 0usize;
-            while k < ta.field_count {
-                let fa = vec_get_copy(&st.fields, ta.field_start + k);
-                let fb = vec_get_copy(&st.fields, tb.field_start + k);
-                if !pool_eq(&st.pool, fa.name_s, fb.name_s) { return false; }
-                if fa.ty != fb.ty {
-                    if !push_usize(&mut qa, fa.ty) || !push_usize(&mut qb, fb.ty) { return false; }
-                }
-                k = k + 1;
-            }
         }
+        k = k + 1;
     }
     return true;
 }
@@ -1536,6 +1525,7 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                                     i = i + 1;
                                     let tp = parse_type_ref(&mut *st, &src, &tokens, i, count, mod_idx, true, fp.line, fp.column);
                                     if !tp.ok { return false; }
+                                    if tp.ty == 6 { return fail(st, 2, 22, fp.line, fp.column); } // void field unsupported in Slice 1
                                     i = tp.next;
                                     if tp.ty != 6 { has_stored = true; }
                                     if !push_field(&mut st.fields, FieldRec { name_s: fn_s, ty: tp.ty, is_priv: false }) { return fail(st, 1, 99, 0, 0); }
@@ -1565,7 +1555,7 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                                 let mut matched_c = false;
                                 while ci < new_tid && !matched_c {
                                     let existing = vec_get_copy(&st.types, ci);
-                                    if !existing.is_class && types_equal(&*st, ci + 9, new_tid + 9) {
+                                    if !existing.is_class && records_struct_equal_shallow(&*st, ci, new_tid) {
                                         let mut cur_t = vec_get_copy(&st.types, new_tid);
                                         cur_t.canon_c_id = existing.canon_c_id;
                                         vec_set_copy(&mut st.types, new_tid, cur_t);
@@ -1609,26 +1599,24 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                                         if i < count && tok_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
                                     } else {
                                         let mut is_priv = true;
-                                        let mut saw_vis = false;
+                                        let mut handled_copy = false;
                                         if ft0.kind == 1 && tok_lit(&src, ft0, b"pub") {
                                             is_priv = false;
-                                            saw_vis = true;
                                             i = i + 1;
                                             if i >= count { return fail(st, 1, 12, fp.line, fp.column); }
                                             if lex::get(&tokens, i).kind == 1 && tok_lit(&src, lex::get(&tokens, i), b"copy") {
                                                 is_copy = true;
+                                                handled_copy = true;
                                                 i = i + 1;
                                                 if i < count && tok_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
-                                                saw_vis = false;
                                             } else if lex::get(&tokens, i).kind == 1 && tok_lit(&src, lex::get(&tokens, i), b"match") {
                                                 return fail(st, 2, 20, fp.line, fp.column);
                                             }
                                         } else if ft0.kind == 1 && tok_lit(&src, ft0, b"priv") {
                                             is_priv = true;
-                                            saw_vis = true;
                                             i = i + 1;
                                         }
-                                        if saw_vis || (!is_copy && i < count && !tok_byte(&src, lex::get(&tokens, i), 125)) {
+                                        if !handled_copy {
                                             if i >= count { return fail(st, 1, 12, fp.line, fp.column); }
                                             let fn_t = lex::get(&tokens, i);
                                             if fn_t.kind == 1 && (tok_lit(&src, fn_t, b"drop") || tok_lit(&src, fn_t, b"invariant")) {
@@ -1642,6 +1630,7 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                                             i = i + 1;
                                             let tp = parse_type_ref(&mut *st, &src, &tokens, i, count, mod_idx, true, fp.line, fp.column);
                                             if !tp.ok { return false; }
+                                            if tp.ty == 6 { return fail(st, 2, 22, fp.line, fp.column); } // void field unsupported in Slice 1
                                             i = tp.next;
                                             if tp.ty != 6 { has_stored = true; }
                                             if !push_field(&mut st.fields, FieldRec { name_s: fn_s, ty: tp.ty, is_priv: is_priv }) { return fail(st, 1, 99, 0, 0); }
@@ -3206,6 +3195,16 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
             }
             i = er.next + 1;
         } else {
+            // Detect field assignment `name.f1.f2 = expr;` -> E0002 (unsupported in Slice 1)
+            if t.kind == 1 && i + 2 < limit && tok_byte(src, lex::get(tokens, i + 1), 46) {
+                let mut pk = i + 1;
+                while pk + 1 < limit && tok_byte(src, lex::get(tokens, pk), 46) && lex::get(tokens, pk + 1).kind == 1 {
+                    pk = pk + 2;
+                }
+                if pk < limit && tok_byte(src, lex::get(tokens, pk), 61) {
+                    return fail(st, 2, 50, pos.line, pos.column);
+                }
+            }
             // expression statement: expr;
             let er = parse_expr_until(&mut *st, src, tokens, i, limit, 59, f.mod_idx, &locals, 0);
             if !er.ok { return false; }

@@ -254,7 +254,7 @@ def build_project(
     cc_args=(),
     emit_c_path=None,
     artifacts_dir=None,
-    fuel=50000000,
+    fuel=200000000,
     timeout=120,
 ):
     """Execute a full J2-compliant multi-file F0 build and return a structured result dict."""

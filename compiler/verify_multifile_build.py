@@ -577,6 +577,57 @@ def accept(recorder, binary, cc):
             },
             "expected": {"status": "error", "category": "unsupported_feature", "exit_code": 2, "code": "E0002"},
         },
+        {
+            "id": "s1-class-copy-before-bare-field",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\napi = \"api.cappu\"\n",
+                "api.cappu": (
+                    "pub class C { pub copy, v: i32 }\n"
+                    "pub fn make(n: i32) -> C { return C { v: n }; }\n"
+                    "pub fn sum2(c: C) -> i32 { return c.v + c.v; }\n"
+                ),
+                "main.cappu": "import root::api as api;\nfn main() -> i32 { let c = api::make(21); return api::sum2(c); }\n",
+            },
+            "expected": {"status": "ok", "value": 42},
+        },
+        {
+            "id": "s1-field-assign-unsup",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+                "main.cappu": "type R = { x: i32 };\nfn main() -> i32 { let mut r = R { x: 1 }; r.x = 2; return r.x; }\n",
+            },
+            "expected": {"status": "error", "category": "unsupported_feature", "exit_code": 2, "code": "E0002"},
+        },
+        {
+            "id": "s1-void-field-unsup",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+                "main.cappu": "type R = { a: i32, u: void };\nfn main() -> i32 { return 0; }\n",
+            },
+            "expected": {"status": "error", "category": "unsupported_feature", "exit_code": 2, "code": "E0002"},
+        },
+        {
+            "id": "s1-deep-nested-record-structural-eq",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\na = \"a.cappu\"\nb = \"b.cappu\"\n",
+                "a.cappu": (
+                    "pub type T0 = { x: i32 };\n"
+                    "pub type T1 = { a: T0, b: T0 };\n"
+                    "pub type T2 = { a: T1, b: T1 };\n"
+                    "pub type T3 = { a: T2, b: T2 };\n"
+                    "pub fn make(n: i32) -> T3 { let t0 = T0 { x: n }; let t1 = T1 { a: t0, b: t0 }; let t2 = T2 { a: t1, b: t1 }; return T3 { a: t2, b: t2 }; }\n"
+                ),
+                "b.cappu": (
+                    "pub type T0 = { x: i32 };\n"
+                    "pub type T1 = { a: T0, b: T0 };\n"
+                    "pub type T2 = { a: T1, b: T1 };\n"
+                    "pub type T3 = { a: T2, b: T2 };\n"
+                    "pub fn get(t: T3) -> i32 { return t.a.a.a.x + t.b.b.b.x; }\n"
+                ),
+                "main.cappu": "import root::a as a;\nimport root::b as b;\nfn main() -> i32 { return b::get(a::make(21)); }\n",
+            },
+            "expected": {"status": "ok", "value": 42},
+        },
     ]
 
     s1_records = []
