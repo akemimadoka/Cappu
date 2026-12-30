@@ -6812,14 +6812,14 @@ fn finalize_lit_leaves(st: &mut State, owner_lit: usize, rv: ChkVal) -> Option<C
     i = 0;
     while i < cnt {
         let a = vec_get_copy(&st.body_leaves, start_out + i);
-        let a_mut = type_ref_kind(&*st, a.leaf_ty) == 3;
+        let a_mut = type_ref_kind(&*st, a.leaf_ty) == 3 || a.lock_mut;
         let mut j = i + 1;
         while j < cnt {
             let b = vec_get_copy(&st.body_leaves, start_out + j);
-            let b_mut = type_ref_kind(&*st, b.leaf_ty) == 3;
+            let b_mut = type_ref_kind(&*st, b.leaf_ty) == 3 || b.lock_mut;
             if (a_mut || b_mut) && (a.orig_kind == 2 || a.orig_kind == 3)
                 && a.orig_kind == b.orig_kind && a.orig_param == b.orig_param
-                && paths_overlap(&st.body_steps, a.src_start, a.src_len, b.src_start, b.src_len) {
+                && paths_overlap(&st.body_steps, a.src_start, a.lock_len, b.src_start, b.lock_len) {
                 let _ = fail_sem(st, 26, 0, 0);
                 return None;
             }
