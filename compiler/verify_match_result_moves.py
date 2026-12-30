@@ -27,7 +27,7 @@ def fixtures():
     data=protocol.decode(FIXTURES.read_text(encoding='utf8'))
     require(type(data.get('schema')) is int and data['schema']==1 and data.get('component')=='match-result-moves'
             and data.get('scope')=='path-initialization-and-moves-not-capability-flow-or-execution','wrong result move fixture')
-    rows=data['cases'];require([c['id'] for c in rows]==[f'C{i}' for i in range(4000,4040)],'wrong result move registry')
+    rows=data['cases'];require([c['id'] for c in rows]==[f'C{i}' for i in range(4000,4042)],'wrong result move registry')
     originals={c['id']:c for c in storage.fixtures()}
     for c in rows:
         require(hashlib.sha256(c['source'].encode()).hexdigest()==c['source_sha256'],'frozen move Source changed')

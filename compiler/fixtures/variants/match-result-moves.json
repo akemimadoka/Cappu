@@ -434,72 +434,15 @@
     },
     {
       "id": "C4010",
-      "name": "unreachable trailing wildcard cannot reserve a result",
+      "name": "incompatible explicit tail after nested returns blocks moves",
       "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(a)=>{return 1;},Right(b)=>{return 2;},_=>{}};true},Right(_)=>3};}",
       "source_sha256": "a5ddf89db51aba08d8e3a8436a9f5344441247c2325a084f5de309fb146fef54",
       "expected": {
-        "matches": [
-          {
-            "at": 223,
-            "transfer": true,
-            "join": true,
-            "result": 2
-          },
-          {
-            "at": 241,
-            "transfer": true,
-            "join": false,
-            "result": null
-          }
-        ],
-        "arms": [
-          {
-            "at": 231,
-            "reserve": false,
-            "reserve_reachable": false,
-            "exit": false,
-            "result_at_reserve": null,
-            "result_at_exit": 0,
-            "tail_at_reserve": null
-          },
-          {
-            "at": 305,
-            "reserve": true,
-            "reserve_reachable": true,
-            "exit": true,
-            "result_at_reserve": 2,
-            "result_at_exit": 2,
-            "tail_at_reserve": 2
-          },
-          {
-            "at": 249,
-            "reserve": false,
-            "reserve_reachable": false,
-            "exit": false,
-            "result_at_reserve": null,
-            "result_at_exit": null,
-            "tail_at_reserve": null
-          },
-          {
-            "at": 270,
-            "reserve": false,
-            "reserve_reachable": false,
-            "exit": false,
-            "result_at_reserve": null,
-            "result_at_exit": null,
-            "tail_at_reserve": null
-          },
-          {
-            "at": 292,
-            "reserve": false,
-            "reserve_reachable": false,
-            "exit": false,
-            "result_at_reserve": null,
-            "result_at_exit": null,
-            "tail_at_reserve": null
-          }
-        ],
-        "points": []
+        "error": {
+          "phase": 5,
+          "code": 19,
+          "byte_offset": 231
+        }
       },
       "reference_id": "C3910"
     },
@@ -552,39 +495,15 @@
     },
     {
       "id": "C4012",
-      "name": "dead tail still has a source value without a result transfer",
+      "name": "incompatible explicit tail after a return blocks moves",
       "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;true},Right(_)=>2};}",
       "source_sha256": "0e34b0a67e1901867b669b6dbb71ffc449a4b6e213e05e6034b7b16e6b49481d",
       "expected": {
-        "matches": [
-          {
-            "at": 219,
-            "transfer": true,
-            "join": true,
-            "result": 2
-          }
-        ],
-        "arms": [
-          {
-            "at": 227,
-            "reserve": false,
-            "reserve_reachable": false,
-            "exit": false,
-            "result_at_reserve": null,
-            "result_at_exit": 0,
-            "tail_at_reserve": null
-          },
-          {
-            "at": 252,
-            "reserve": true,
-            "reserve_reachable": true,
-            "exit": true,
-            "result_at_reserve": 2,
-            "result_at_exit": 2,
-            "tail_at_reserve": 2
-          }
-        ],
-        "points": []
+        "error": {
+          "phase": 5,
+          "code": 19,
+          "byte_offset": 227
+        }
       },
       "reference_id": "C3912"
     },
@@ -1613,6 +1532,115 @@
           }
         ]
       }
+    },
+    {
+      "id": "C4040",
+      "name": "unreachable trailing wildcard cannot reserve a result",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(a)=>{return 1;},Right(b)=>{return 2;},_=>{}};0},Right(_)=>3};}",
+      "source_sha256": "74c9e8679314d1407aced2c5e7f3f478a98719606c96bb8a81c654237c57b8fb",
+      "expected": {
+        "matches": [
+          {
+            "at": 223,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          },
+          {
+            "at": 241,
+            "transfer": true,
+            "join": false,
+            "result": null
+          }
+        ],
+        "arms": [
+          {
+            "at": 231,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": 0,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 302,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          },
+          {
+            "at": 249,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 270,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 292,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": null,
+            "tail_at_reserve": null
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3918"
+    },
+    {
+      "id": "C4041",
+      "name": "dead tail still has a source value without a result transfer",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;0},Right(_)=>2};}",
+      "source_sha256": "ca8c89b537d7fa94f99b6b77ecbc50999a1159b89b306f8f3ea443830ca6d220",
+      "expected": {
+        "matches": [
+          {
+            "at": 219,
+            "transfer": true,
+            "join": true,
+            "result": 2
+          }
+        ],
+        "arms": [
+          {
+            "at": 227,
+            "reserve": false,
+            "reserve_reachable": false,
+            "exit": false,
+            "result_at_reserve": null,
+            "result_at_exit": 0,
+            "tail_at_reserve": null
+          },
+          {
+            "at": 249,
+            "reserve": true,
+            "reserve_reachable": true,
+            "exit": true,
+            "result_at_reserve": 2,
+            "result_at_exit": 2,
+            "tail_at_reserve": 2
+          }
+        ],
+        "points": []
+      },
+      "reference_id": "C3919"
     }
   ]
 }

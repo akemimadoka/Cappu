@@ -31,7 +31,7 @@ def fixtures():
             and data.get('implementation_status') == 'implemented-storage-preparation',
             'wrong result storage fixture schema')
     rows = data['cases']
-    require([c['id'] for c in rows] == [f'C{i}' for i in range(3900, 3918)], 'wrong result storage registry')
+    require([c['id'] for c in rows] == [f'C{i}' for i in range(3900, 3920)], 'wrong result storage registry')
     for c in rows:
         require(hashlib.sha256(c['source'].encode()).hexdigest() == c['source_sha256'], c['id'] + ' frozen Source changed')
     return rows

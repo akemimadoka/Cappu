@@ -140,7 +140,11 @@ Prepared 本身不证明移动或能力义务；后续逐臂移动及最终能�
 
 结果位置及 B14 本身不证明初始化、移动、能力归宿或清理。正常源码与显式模型入口均须逐层建立 Contracts / Moves / Checked；支持范围见后续各节。`Moves` 和 `Checked` 的只读 `match_result` / `arm_result` / `scope_tail` 从各自保留的同一个 owner 转发，消费者可直接取得结果槽、原臂尾 Value 与词法块尾值，无须重新解析源码。Prepared 或 Moves 不能升格为 Checked；资源计划对操作数位置的产值 match 仍以 phase10/code10 拒绝。
 
-[C3900–C3917](../../compiler/fixtures/variants/match-result-storage.json)及[结果存储专项](../../compiler/verify_match_result_storage.py)对 Prepared / Moves / Checked 分别比较同一组正常 / 无正常 / void、臂局部与载荷、嵌套、投影、构造中断、覆盖和 UTF-8 位置的独立先验，并核对 `scope_tail` 与原臂尾 Value 一致及工厂边界；原存储专项强制调用。VM 与实际空 PATH 本机查询对照的是位置与锚点，不是用户 match 的 C11 执行。
+C3910 / C3912 和对应的 C4010 / C4012 保留原源码。普通臂要求 `u8`，另一臂在直接或嵌套返回后写了 `true`，
+因此在准备存储前报 5/19。C3918 / C3919 和 C4040 / C4041 只将尾值改为 `0`，仍保留尾值来源，
+仅正常臂预留并初始化结果槽。
+
+[C3900–C3919](../../compiler/fixtures/variants/match-result-storage.json)及[结果存储专项](../../compiler/verify_match_result_storage.py)对 Prepared / Moves / Checked 分别比较同一组正常 / 无正常 / void、臂局部与载荷、嵌套、投影、构造中断、覆盖和 UTF-8 位置的独立先验，并核对 `scope_tail` 与原臂尾 Value 一致及工厂边界；原存储专项强制调用。VM 与实际空 PATH 本机查询对照的是位置与锚点，不是用户 match 的 C11 执行。
 
 ## match 的逐成员初始化与移动
 
@@ -148,7 +152,7 @@ Prepared 本身不证明移动或能力义务；后续逐臂移动及最终能�
 
 嵌套 return 会停止后续实参、构造字段和投影；未知短路的未求值路径仍可正常继续。臂内语句只退休本词法范围的求值临时值，保留外层较早实参及部分构造的余项；操作数 B12 之后则只退休本次操作数树及其内部臂作用域的临时拥有者，不清掉同一外层作用域中较早实参的包装余项。这些是路径状态及清理候选边界，实际清理执行与 Trap 顺序仍由后续消费者实现。
 
-[C4000–C4039](../../compiler/fixtures/variants/match-result-moves.json)及[结果移动专项](../../compiler/verify_match_result_moves.py)由原 named-match-moves 入口调用，比较 B14 / B2 / B13 的初始化、尾值移动、无正常后继、结果成员候选和指定真实根的余项状态，并覆盖非 Copy 二次读取反例。VM 与实际空 PATH 本机检查的是 F0 路径算法；Moves 本身不证明能力归宿，该职责由 Checked 承担，也不表示用户 match 已经生成或执行。
+[C4000–C4041](../../compiler/fixtures/variants/match-result-moves.json)及[结果移动专项](../../compiler/verify_match_result_moves.py)由原 named-match-moves 入口调用，比较 B14 / B2 / B13 的初始化、尾值移动、无正常后继、结果成员候选和指定真实根的余项状态，并覆盖非 Copy 二次读取反例。VM 与实际空 PATH 本机检查的是 F0 路径算法；Moves 本身不证明能力归宿，该职责由 Checked 承担，也不表示用户 match 已经生成或执行。
 
 共享路径状态引擎为真实载荷根和独立判别根建立普通初始化、存在性、union 选择及候选成员记录，并继续按函数分组；原参数 / 局部 / Value 的逻辑根编号保留，新根追加。Node.kind15 是对载荷存储的别名读取，与普通局部一样检查当前路径是否完整，不创建另一份值。别名 Value 的候选缓存仍与真实存储分开，不作为独立拥有者保存。
 
