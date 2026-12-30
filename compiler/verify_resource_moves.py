@@ -38,6 +38,59 @@ def fixtures():
             require(set(q)=={'kind','at','root_kind','root','path'} and len(q['path'])<=8,'bad query fields')
     return rows
 
+def moved_host_cases():
+    """Stage 0 controls for projected writes after a whole or partial move."""
+    head = 'class A{n:i32}type T={a:A,n:i32};'
+    new = 'T{a:A{n:1},n:2}'
+    start = 'fn f(c:bool){let mut p=' + new + ';'
+    wrapped = head + 'type W={p:T};' + start + 'let mut w=W{p:p};'
+    pair = ('class T{x:i32}type Pair={a:T,b:T};fn f(c:bool)->Pair{'
+            'let mut p=Pair{a:T{x:1},b:T{x:1}};')
+    fill = 'p.a=T{x:1};p.b=T{x:1};return p;}'
+    empty = 'let l=p.a;let r=p.b;'
+    root = head + 'fn f(c:bool)->i32{let mut p=' + new + ';let q=p;p.n=3;return p.n;}'
+    checks = [
+        (root, 'p.n='),
+        (head + start + 'let q=p;p.a=A{n:2};}', 'p.a='),
+        (head + start + 'if c{let q=p;}p.n=3;}', 'p.n='),
+        (head + start + 'if c{let q=p;}else{let a=p.a;}p.a=A{n:2};}', 'p.a='),
+        (head + start + 'let q=p.a;p.a.n=2;}', 'p.a.n='),
+        (head + 'fn take(p:T)->i32{return p.n;}' + start + 'p.n=take(p);}', 'p.n='),
+        (head + start + 'while c{p.n=3;let q=p;}}', 'p.n='),
+        (wrapped + 'let z=w.p;w.p.a=A{n:2};}', 'w.p.a='),
+        ('class A{n:i32,drop(&mut self){}}fn f(){let mut a=A{n:1};let b=a;a.n=2;}', 'a.n='),
+        ('type U=union{a:i32,b:i32};' + root.replace('let q=p;', 'let u=U{a:0};let q=p;'), 'p.n='),
+        (pair + 'let old=p;' + fill, 'p.a='),
+        (pair + 'if c{let q=p;}else{' + empty + '}' + fill, 'p.a='),
+        (pair + empty + fill, None),
+        (pair + 'if c{' + empty + '}' + fill, None),
+        (pair + 'if c{let l=p.a;}else{let r=p.b;}' + fill, None),
+        (head + start + 'if c{let q=p.a;}p.n=3;p.a=A{n:2};let z=p;}', None),
+        (head + start + 'let q=p;p=' + new + ';p.n=3;}', None),
+        (head + start + 'if c{let q=p;return;}p.n=3;}', None),
+        (head + start + 'while c{p.n=3;let q=p;p=' + new + ';}}', None),
+        (wrapped + 'let z=w.p;w.p=z;w.p.n=3;}', None),
+        (wrapped + 'let z=w.p.a;w.p.n=3;w.p.a=z;let new=w;}', None),
+        (head + start + 'let q=p;(p)=' + new + ';p.n=3;}', None),
+        ('type U=union{a:i32,b:i32};' + head + start + 'let u=U{a:0};let q=p;(p)=' + new + ';p.n=3;}', None),
+    ]
+    rows = []
+    for i, (source, bad) in enumerate(checks, 1):
+        queries, flags = [], []
+        if bad:
+            expected = dict(error=dict(phase=8, code=1, byte_offset=source.index(bad)))
+        else:
+            if source.startswith(pair):
+                # Both paths retain the host. Check the published cleanup
+                # flags as fields are refilled, including the empty host.
+                for action, marker, flag in [(4, 'p.a=', int(empty + fill not in source)), (5, 'p.a=', 1), (5, 'p.b=', 2)]:
+                    queries.append(dict(kind=action, at=source.index(marker), root_kind=2, root=0, path=[]))
+                    flags.append(dict(found=True, reachable=True, flag=flag))
+            expected = dict(queries=flags)
+        rows.append(dict(id=f'MH-{i:02}', source=source, queries=queries, expected=expected))
+    return rows
+
+
 def encode(case):
     header=bytearray([len(case['queries'])])
     for q in case['queries']:
@@ -112,8 +165,16 @@ def accept(recorder,compiler,cc,result):
     probes=protocol.decode(FIXTURES.read_text(encoding='utf8'))['probes']
     require([p['id'] for p in probes]==['witness-capacity'],'missing state witness bound probe')
     prepared=[]
-    for case in [*fixtures(),*probes]:
+    hosts = moved_host_cases()
+    result['moved_hosts'] = []
+    for case in [*fixtures(), *probes, *hosts]:
         folder=root/case['id'];folder.mkdir();source=folder/'input.bin';source.write_bytes(encode(case))
+        if case in hosts:
+            program = folder / 'input.cappu'
+            program.write_bytes(case['source'].encode())
+            rejected = 'error' in case['expected']
+            out = recorder.run([compiler, 'check', program], expected=int(rejected))
+            require(('error[E3001]' in out) == rejected, case['id'] + ': Stage 0 move verdict changed')
         prepared.append((case,source))
     vm_outputs=vm_queries(recorder,compiler,manifest,standalone,
                           [['--input',source,'--fuel','50000000'] for _,source in prepared])
@@ -125,7 +186,8 @@ def accept(recorder,compiler,cc,result):
             value=check(case,out);outputs.append(protocol.decode(out))
             if mode=='native':result['mutations']+=negative_controls(case,value)
         require(protocol.exact(outputs[0],outputs[1]),'VM/native moves differ')
-        result['probes' if case in probes else 'cases'].append(dict(id=case['id'],status='passed',input_sha256=digest(source)))
+        group = 'moved_hosts' if case in hosts else 'probes' if case in probes else 'cases'
+        result[group].append(dict(id=case['id'],status='passed',input_sha256=digest(source)))
     for name,imports,body,code in [
         ('scalar-backend','import compiler::c11 as c;','fn bad(p:r::Moves){let _=c::emit(&p);}','E2001'),
         ('aggregate-backend','import compiler::c11_aggregate as c;','fn bad(p:r::Moves){let _=c::emit(&p);}','E2001'),

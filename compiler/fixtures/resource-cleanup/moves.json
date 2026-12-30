@@ -255,50 +255,16 @@
     },
     {
       "id": "C876",
-      "name": "all-fields-refill-moved-owner",
+      "name": "field-write-requires-present-owner",
       "source": "class T{}type Pair = {a:T,b:T};fn f()->Pair{let mut p=Pair{a:T{},b:T{}};let old=p;p.a=T{};p.b=T{};return p;}",
       "bits": 64,
-      "queries": [
-        {
-          "kind": 4,
-          "at": 82,
-          "root_kind": 2,
-          "root": 0,
-          "path": []
-        },
-        {
-          "kind": 5,
-          "at": 82,
-          "root_kind": 2,
-          "root": 0,
-          "path": []
-        },
-        {
-          "kind": 5,
-          "at": 90,
-          "root_kind": 2,
-          "root": 0,
-          "path": []
-        }
-      ],
+      "queries": [],
       "expected": {
-        "queries": [
-          {
-            "found": true,
-            "reachable": true,
-            "flag": 0
-          },
-          {
-            "found": true,
-            "reachable": true,
-            "flag": 1
-          },
-          {
-            "found": true,
-            "reachable": true,
-            "flag": 2
-          }
-        ]
+        "error": {
+          "phase": 8,
+          "code": 1,
+          "byte_offset": 82
+        }
       }
     },
     {
