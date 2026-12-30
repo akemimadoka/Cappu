@@ -71,7 +71,7 @@ class LocalReferences(unittest.TestCase):
 
     def test_match_operand_contexts(self):
         cases = v.operand_contexts()
-        self.assertEqual(len(cases), 31)
+        self.assertEqual(len(cases), 43)
         refusals = set()
         for case in cases:
             expected = case['expected']
@@ -80,9 +80,11 @@ class LocalReferences(unittest.TestCase):
                 self.assertEqual(d['code'], 'E2003')
                 self.assertTrue(case['source'].splitlines()[d['line'] - 1][d['column'] - 1:].startswith('match '))
                 refusals.add(case['id'])
-        self.assertEqual(len(refusals), 16)
-        self.assertTrue({'MC-01', 'MC-02', 'MC-05', 'MC-12', 'MC-18', 'MC-30'} <= refusals)
-        self.assertTrue({'MC-03', 'MC-04', 'MC-06', 'MC-13', 'MC-14', 'MC-31'}.isdisjoint(refusals))
+        self.assertEqual(len(refusals), 20)
+        self.assertTrue({'MC-01', 'MC-02', 'MC-05', 'MC-12', 'MC-18', 'MC-30',
+                         'MC-37', 'MC-40', 'MC-42', 'MC-43'} <= refusals)
+        self.assertTrue({'MC-03', 'MC-04', 'MC-06', 'MC-13', 'MC-14', 'MC-31', 'MC-32', 'MC-33', 'MC-34',
+                         'MC-35', 'MC-36', 'MC-38', 'MC-39', 'MC-41'}.isdisjoint(refusals))
         cases[0]['expected']['f0']['column'] += 1
         with self.assertRaises(v.native.protocol.ReferenceFailure):
             v.parity(cases, {'E2003': 9}, {}, v.CONTEXT_VM, 'match_operand_context_mismatch')
