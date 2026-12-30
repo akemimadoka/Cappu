@@ -9,6 +9,8 @@ from compiler.verify_lexer import digest
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/locals.json'
 TAILS = FIXTURES.with_name('match-tails.json')
+CONTEXTS = FIXTURES.parents[1] / 'variants/match-operand-context.json'
+CONTEXT_VM = ('MC-01', 'MC-03', 'MC-12', 'MC-13', 'MC-25', 'MC-31')
 TAIL_VM = ('MT-01', 'MT-04', 'MT-09', 'MT-12', 'MT-14', 'MT-19',
            'MT-21', 'MT-25', 'MT-40', 'MT-44', 'MT-50', 'MT-51',
            'MT-56', 'MT-62', 'MT-63', 'MT-67')
@@ -59,9 +61,16 @@ def outer_references():
     return parity(cases, EXACT, CODED, OUTER_VM, 'outer_references_mismatch')
 
 
+def operand_contexts():
+    cases = native.validate(json.loads(CONTEXTS.read_text(encoding='utf-8')),
+                            scope='f0-match-operand-context', prefix='MC')
+    return parity(cases, {'E2003': 9}, {}, CONTEXT_VM, 'match_operand_context_mismatch')
+
+
 def accept(recorder, compiler, cc, result):
-    native.run_cases(recorder, compiler, cc, result, fixtures() + match_tails() + outer_references(),
-                     'local-references', VM + TAIL_VM + OUTER_VM, 'local_references_verified')
+    # Share the native resource emitter with the other match operand checks.
+    native.run_cases(recorder, compiler, cc, result, fixtures() + match_tails() + outer_references() + operand_contexts(),
+                     'local-references', VM + TAIL_VM + OUTER_VM + CONTEXT_VM, 'local_references_verified')
 
 
 def main(argv=None):
