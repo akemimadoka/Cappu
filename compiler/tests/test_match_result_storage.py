@@ -22,6 +22,18 @@ class MatchResultStorageProtocolTests(unittest.TestCase):
         self.assertFalse(any(a['reserve'] for a in absent['arms']))
         self.assertTrue(all(a['reserve'] for a in void['arms']))
 
+    def test_dead_tail_must_type_check_before_preparation(self):
+        rows = {c['id']: c for c in v.fixtures()}
+        for rejected, accepted in [('C3910', 'C3918'), ('C3912', 'C3919')]:
+            bad, good = rows[rejected], rows[accepted]
+            self.assertEqual(bad['source'].replace(';true}', ';0}'), good['source'])
+            at = bad['source'].encode().index(b'Left(_)=>')
+            self.assertEqual(bad['expected'], {'error': dict(phase=5, code=19, byte_offset=at)})
+            arms = good['expected']['matches'][0]['arms']
+            self.assertEqual([a['reserve'] for a in arms], [False, True])
+            self.assertEqual(arms[0]['source']['at'], good['source'].encode().index(b';0}') + 1)
+            self.assertEqual(arms[0]['tail_at'], arms[0]['source']['at'])
+
     def test_forged_storage_facts_and_duplicates_are_rejected(self):
         case = v.fixtures()[0]; raw = encode(case['expected'])
         self.assertEqual(v.normalize(raw), v.expected_data(case))

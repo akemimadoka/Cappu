@@ -11,6 +11,19 @@ def encode(case):
 
 
 class MatchResultMoveProtocolTests(unittest.TestCase):
+    def test_only_the_normal_arm_initializes_the_result(self):
+        rows = {c['id']: c for c in v.fixtures()}
+        for rejected, accepted in [('C4010', 'C4040'), ('C4012', 'C4041')]:
+            bad, good = rows[rejected], rows[accepted]
+            self.assertEqual(bad['source'].replace(';true}', ';0}'), good['source'])
+            at = bad['source'].encode().index(b'Left(_)=>')
+            self.assertEqual(bad['expected'], {'error': dict(phase=5, code=19, byte_offset=at)})
+            arms = {a['at']: a for a in v.normalize(encode(good))['arms']}
+            normal = good['source'].encode().index(b'Right(_)=>')
+            self.assertEqual([k for k, a in arms.items() if a['reserve_reachable']], [normal])
+            self.assertIsNone(arms[at]['result_at_reserve'])
+            self.assertEqual(arms[normal]['result_at_reserve'], 2)
+
     def test_changed_result_and_arm_state_facts_are_rejected(self):
         c=v.fixtures()[0];raw=encode(c)
         self.assertEqual(len(v.controls(c,raw)),13)

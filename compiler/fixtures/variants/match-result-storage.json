@@ -442,67 +442,15 @@
     },
     {
       "id": "C3910",
-      "name": "unreachable trailing wildcard cannot reserve a result",
+      "name": "incompatible explicit tail after nested returns blocks storage",
       "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(a)=>{return 1;},Right(b)=>{return 2;},_=>{}};true},Right(_)=>3};}",
       "source_sha256": "a5ddf89db51aba08d8e3a8436a9f5344441247c2325a084f5de309fb146fef54",
       "expected": {
-        "matches": [
-          {
-            "at": 223,
-            "type_id": 3,
-            "normal": true,
-            "slot_at": 223,
-            "scope_at": 201,
-            "arms": [
-              {
-                "at": 231,
-                "tail_at": 299,
-                "source": {
-                  "kind": 3,
-                  "at": 299
-                },
-                "reserve": false
-              },
-              {
-                "at": 305,
-                "tail_at": 315,
-                "source": {
-                  "kind": 3,
-                  "at": 315
-                },
-                "reserve": true
-              }
-            ]
-          },
-          {
-            "at": 241,
-            "type_id": 0,
-            "normal": false,
-            "slot_at": null,
-            "scope_at": 231,
-            "arms": [
-              {
-                "at": 249,
-                "tail_at": null,
-                "source": null,
-                "reserve": false
-              },
-              {
-                "at": 270,
-                "tail_at": null,
-                "source": null,
-                "reserve": false
-              },
-              {
-                "at": 292,
-                "tail_at": null,
-                "source": null,
-                "reserve": false
-              }
-            ]
-          }
-        ],
-        "projections": []
+        "error": {
+          "phase": 5,
+          "code": 19,
+          "byte_offset": 231
+        }
       }
     },
     {
@@ -554,40 +502,15 @@
     },
     {
       "id": "C3912",
-      "name": "dead tail still has a source value without a result transfer",
+      "name": "incompatible explicit tail after a return blocks storage",
       "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;true},Right(_)=>2};}",
       "source_sha256": "0e34b0a67e1901867b669b6dbb71ffc449a4b6e213e05e6034b7b16e6b49481d",
       "expected": {
-        "matches": [
-          {
-            "at": 219,
-            "type_id": 3,
-            "normal": true,
-            "slot_at": 219,
-            "scope_at": 201,
-            "arms": [
-              {
-                "at": 227,
-                "tail_at": 246,
-                "source": {
-                  "kind": 3,
-                  "at": 246
-                },
-                "reserve": false
-              },
-              {
-                "at": 252,
-                "tail_at": 262,
-                "source": {
-                  "kind": 3,
-                  "at": 262
-                },
-                "reserve": true
-              }
-            ]
-          }
-        ],
-        "projections": []
+        "error": {
+          "phase": 5,
+          "code": 19,
+          "byte_offset": 227
+        }
       }
     },
     {
@@ -728,6 +651,109 @@
           "code": 10,
           "byte_offset": 220
         }
+      }
+    },
+    {
+      "id": "C3918",
+      "name": "unreachable trailing wildcard cannot reserve a result",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(a)=>{return 1;},Right(b)=>{return 2;},_=>{}};0},Right(_)=>3};}",
+      "source_sha256": "74c9e8679314d1407aced2c5e7f3f478a98719606c96bb8a81c654237c57b8fb",
+      "expected": {
+        "matches": [
+          {
+            "at": 223,
+            "type_id": 3,
+            "normal": true,
+            "slot_at": 223,
+            "scope_at": 201,
+            "arms": [
+              {
+                "at": 231,
+                "tail_at": 299,
+                "source": {
+                  "kind": 3,
+                  "at": 299
+                },
+                "reserve": false
+              },
+              {
+                "at": 302,
+                "tail_at": 312,
+                "source": {
+                  "kind": 3,
+                  "at": 312
+                },
+                "reserve": true
+              }
+            ]
+          },
+          {
+            "at": 241,
+            "type_id": 0,
+            "normal": false,
+            "slot_at": null,
+            "scope_at": 231,
+            "arms": [
+              {
+                "at": 249,
+                "tail_at": null,
+                "source": null,
+                "reserve": false
+              },
+              {
+                "at": 270,
+                "tail_at": null,
+                "source": null,
+                "reserve": false
+              },
+              {
+                "at": 292,
+                "tail_at": null,
+                "source": null,
+                "reserve": false
+              }
+            ]
+          }
+        ],
+        "projections": []
+      }
+    },
+    {
+      "id": "C3919",
+      "name": "dead tail still has a source value without a result transfer",
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;0},Right(_)=>2};}",
+      "source_sha256": "ca8c89b537d7fa94f99b6b77ecbc50999a1159b89b306f8f3ea443830ca6d220",
+      "expected": {
+        "matches": [
+          {
+            "at": 219,
+            "type_id": 3,
+            "normal": true,
+            "slot_at": 219,
+            "scope_at": 201,
+            "arms": [
+              {
+                "at": 227,
+                "tail_at": 246,
+                "source": {
+                  "kind": 3,
+                  "at": 246
+                },
+                "reserve": false
+              },
+              {
+                "at": 249,
+                "tail_at": 259,
+                "source": {
+                  "kind": 3,
+                  "at": 259
+                },
+                "reserve": true
+              }
+            ]
+          }
+        ],
+        "projections": []
       }
     }
   ]
