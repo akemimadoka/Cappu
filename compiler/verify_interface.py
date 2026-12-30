@@ -1671,7 +1671,8 @@ def accept(recorder, binary, cc):
          "pub fn match_both_leaf_ok(t: Ticket ~Live, u: Ticket ~Live, v: V) { let z = Two { a: t, b: u }; match v { A(x) => { kill(z.a); }, B(y) => { kill(z.a); } }; kill(z.b); }\n"
          "pub fn while_leaf_ret_ok(t: Ticket ~Live, u: Ticket ~Live, c: bool) { let z = Two { a: t, b: u }; while c { let a = z.a; kill(a); kill(z.b); return; } kill(z.a); kill(z.b); }\n"
          "pub fn while_leaf_putback_ok(t: Ticket ~Live, u: Ticket ~Live, c: bool) { let mut z = Two { a: t, b: u }; while c { let a = z.a; z.a = a; } kill(z.a); kill(z.b); }\n"
-         "pub fn while_false_leaf_move_ok(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; while false { let a = z.a; } kill(z.a); kill(z.b); }\n"),
+         "pub fn while_false_leaf_move_ok(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; while false { let a = z.a; } kill(z.a); kill(z.b); }\n"
+         "pub fn swap_both_arms_ok(t: Ticket +Live, u: Ticket +Live, c: bool) -> Two ensures ownership { return.a <- u; return.b <- t; } { let mut z = Two { a: t, b: u }; if c { let a = z.a; let b = z.b; z.a = b; z.b = a; } else { let a = z.a; let b = z.b; z.a = b; z.b = a; } return z; }\n"),
     )
     s3c_emitted = {}
     for label, trust_b, src_t in slice3c_probes:
@@ -1752,6 +1753,10 @@ def accept(recorder, binary, cc):
         ("slice3c-while-false-rec-leaf-only", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub type Two = { a: Ticket +Live, b: Ticket +Live };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\npub fn f(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; while false { kill(z.a); } kill(z.b); }\n", "semantic_mismatch", "E1012"),
         ("slice3c-while-cond-ret-only-consume", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub fn f(t: Ticket ~Live, c: bool) { while c { unsafe { burn(t); } return; } }\n", "semantic_mismatch", "E1012"),
         ("slice3c-while-backedge-leaf-move", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub type Two = { a: Ticket +Live, b: Ticket +Live };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\npub fn f(t: Ticket ~Live, u: Ticket ~Live, b: bool) { let z = Two { a: t, b: u }; while b { let a = z.a; } kill(z.a); kill(z.b); }\n", "semantic_mismatch", "E1012"),
+        # PR #354 Lane A one-branch leaf-identity swap regressions (5599f64 review)
+        ("slice3c-if-one-branch-swap", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub type Two = { a: Ticket +Live, b: Ticket +Live };\npub fn f(t: Ticket +Live, u: Ticket +Live, c: bool) -> Two ensures ownership { return.a <- u; return.b <- t; } { let mut z = Two { a: t, b: u }; if c { let a = z.a; let b = z.b; z.a = b; z.b = a; } return z; }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-match-one-branch-swap", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub type Two = { a: Ticket +Live, b: Ticket +Live };\ntype U = union { a: i32, b: i32 };\npub class V { priv tag: u8, priv payload: U, invariant((self.tag == 0 && active(self.payload.a)) || (self.tag == 1 && active(self.payload.b))) pub match { A: a, B: b } }\npub fn f(t: Ticket +Live, u: Ticket +Live, v: V) -> Two ensures ownership { return.a <- u; return.b <- t; } { let mut z = Two { a: t, b: u }; match v { A(x) => { let a = z.a; let b = z.b; z.a = b; z.b = a; }, B(y) => {} }; return z; }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-while-swap-backedge", "none-v1", "pub linear concept Live {}\npub class Ticket {}\npub type Two = { a: Ticket +Live, b: Ticket +Live };\npub fn f(t: Ticket +Live, u: Ticket +Live, c: bool) -> Two ensures ownership { return.a <- u; return.b <- t; } { let mut z = Two { a: t, b: u }; while c { let a = z.a; let b = z.b; z.a = b; z.b = a; } return z; }\n", "semantic_mismatch", "E1012"),
     )
     for label, trust_b, src_t, category, code in slice3c_emit_neg:
         rdir = root / label

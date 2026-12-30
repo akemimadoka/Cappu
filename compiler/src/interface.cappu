@@ -8153,34 +8153,39 @@ fn own_push_tok_snapshot(st: &State, snaps: &mut Vec<u8>) -> Option<usize> {
     return Some(s);
 }
 
-fn own_push_val_moved_snapshot(st: &State, snaps: &mut Vec<u8>) -> Option<usize> {
+fn own_push_val_moved_snapshot(st: &State, snaps: &mut Vec<u8>, tok_snaps: &mut Vec<usize>) -> Option<usize> {
     let s = vec_len(snaps);
     let mut i = 0usize;
     while i < vec_len(&st.val_own_leaves) {
+        let vl = vec_get_copy(&st.val_own_leaves, i);
         let mut b = 0u8;
-        if vec_get_copy(&st.val_own_leaves, i).moved { b = 1; }
-        if !push_u8(snaps, b) { return None; }
+        if vl.moved { b = 1; }
+        if !push_u8(snaps, b) || !push_usize(tok_snaps, vl.tok_id) { return None; }
         i = i + 1;
     }
     return Some(s);
 }
 
-fn own_restore_val_moved_snapshot(st: &mut State, snaps: &Vec<u8>, start: usize, count: usize) {
+fn own_restore_val_moved_snapshot(st: &mut State, snaps: &Vec<u8>, tok_snaps: &Vec<usize>, start: usize, count: usize) {
     let mut i = 0usize;
     while i < count && i < vec_len(&st.val_own_leaves) {
         let mut vl = vec_get_copy(&st.val_own_leaves, i);
         vl.moved = vec_get_copy(snaps, start + i) != 0;
+        vl.tok_id = vec_get_copy(tok_snaps, start + i);
         vec_set_copy(&mut st.val_own_leaves, i, vl);
         i = i + 1;
     }
 }
 
-fn own_val_moved_match_snapshot(st: &State, snaps: &Vec<u8>, start: usize, count: usize) -> bool {
+fn own_val_moved_match_snapshot(st: &State, snaps: &Vec<u8>, tok_snaps: &Vec<usize>, start: usize, count: usize) -> bool {
     let mut i = 0usize;
     while i < count && i < vec_len(&st.val_own_leaves) {
+        let vl = vec_get_copy(&st.val_own_leaves, i);
         let mut cur_b = 0u8;
-        if vec_get_copy(&st.val_own_leaves, i).moved { cur_b = 1; }
-        if cur_b != vec_get_copy(snaps, start + i) { return false; }
+        if vl.moved { cur_b = 1; }
+        let snap_b = vec_get_copy(snaps, start + i);
+        if cur_b != snap_b { return false; }
+        if cur_b == 0 && vl.tok_id != vec_get_copy(tok_snaps, start + i) { return false; }
         i = i + 1;
     }
     return true;
@@ -9538,6 +9543,7 @@ fn check_fn_body(
     let mut moved_stack = vec_new::<u8>();
     let mut own_snaps = vec_new::<u8>();
     let mut val_moved_snaps = vec_new::<u8>();
+    let mut val_tok_snaps = vec_new::<usize>();
     if !push_chk_blk(&mut blocks, ChkBlock { kind: 1, saved_locals: vec_len(&locals), saved_moved_start: 0, then_moved_start: 0, own_snap_start: 0, then_own_snap_start: 0, val_moved_snap_start: 0, then_val_moved_snap_start: 0, always_returns: false, then_returns: false, cond_known: 0, start_tok: 0 }) {
         return fail_fmt(st, 99, 0, 0);
     }
@@ -9563,8 +9569,8 @@ fn check_fn_body(
                 own_restore_tok_snapshot_len(&mut *st, &own_snaps, popped.own_snap_start, pre_own_cnt);
                 let pre_vm_cnt = vec_len(&val_moved_snaps) - popped.val_moved_snap_start;
                 let mut then_vmsnap = 0usize;
-                match own_push_val_moved_snapshot(&*st, &mut val_moved_snaps) { Some(s) => { then_vmsnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
-                own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, popped.val_moved_snap_start, pre_vm_cnt);
+                match own_push_val_moved_snapshot(&*st, &mut val_moved_snaps, &mut val_tok_snaps) { Some(s) => { then_vmsnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
+                own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, &val_tok_snaps, popped.val_moved_snap_start, pre_vm_cnt);
                 let mut k = 0usize;
                 while k < popped.saved_locals {
                     let sb = vec_get_copy(&moved_stack, popped.saved_moved_start + k);
@@ -9609,15 +9615,15 @@ fn check_fn_body(
                 let pre_vm_cnt = vec_len(&val_moved_snaps) - popped.val_moved_snap_start;
                 if popped.always_returns {
                     own_restore_tok_snapshot_len(&mut *st, &own_snaps, popped.own_snap_start, pre_own_cnt);
-                    own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, popped.val_moved_snap_start, pre_vm_cnt);
+                    own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, &val_tok_snaps, popped.val_moved_snap_start, pre_vm_cnt);
                 } else if popped.cond_known != 2 {
-                    if !own_toks_match_snapshot(&*st, &own_snaps, popped.own_snap_start, pre_own_cnt) {
+                    if !own_toks_match_snapshot(&*st, &own_snaps, popped.own_snap_start, pre_own_cnt)
+                        || !own_val_moved_match_snapshot(&*st, &val_moved_snaps, &val_tok_snaps, popped.val_moved_snap_start, pre_vm_cnt) {
                         return fail_sem(st, 29, pos.line, pos.column);
                     }
-                    own_join_val_moved_snapshot(&mut *st, &val_moved_snaps, popped.val_moved_snap_start, pre_vm_cnt);
                 }
                 while vec_len(&own_snaps) > popped.own_snap_start { let _ = vec_pop(&mut own_snaps); }
-                while vec_len(&val_moved_snaps) > popped.val_moved_snap_start { let _ = vec_pop(&mut val_moved_snaps); }
+                while vec_len(&val_moved_snaps) > popped.val_moved_snap_start { let _ = vec_pop(&mut val_moved_snaps); let _ = vec_pop(&mut val_tok_snaps); }
                 if popped.cond_known == 2 && popped.always_returns && vec_len(&blocks) > 0 {
                     let parent_idx = vec_len(&blocks) - 1;
                     let mut pbf = vec_get_copy(&blocks, parent_idx);
@@ -9653,16 +9659,16 @@ fn check_fn_body(
                 let w_vm_cnt = vec_len(&val_moved_snaps) - popped.val_moved_snap_start;
                 if !popped.always_returns && popped.cond_known != 1 {
                     if !own_toks_match_snapshot(&*st, &own_snaps, popped.own_snap_start, w_own_cnt)
-                        || !own_val_moved_match_snapshot(&*st, &val_moved_snaps, popped.val_moved_snap_start, w_vm_cnt) {
+                        || !own_val_moved_match_snapshot(&*st, &val_moved_snaps, &val_tok_snaps, popped.val_moved_snap_start, w_vm_cnt) {
                         return fail_sem(st, 29, pos.line, pos.column);
                     }
                 }
                 if popped.cond_known != 2 {
                     own_restore_tok_snapshot_len(&mut *st, &own_snaps, popped.own_snap_start, w_own_cnt);
-                    own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, popped.val_moved_snap_start, w_vm_cnt);
+                    own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, &val_tok_snaps, popped.val_moved_snap_start, w_vm_cnt);
                 }
                 while vec_len(&own_snaps) > popped.own_snap_start { let _ = vec_pop(&mut own_snaps); }
-                while vec_len(&val_moved_snaps) > popped.val_moved_snap_start { let _ = vec_pop(&mut val_moved_snaps); }
+                while vec_len(&val_moved_snaps) > popped.val_moved_snap_start { let _ = vec_pop(&mut val_moved_snaps); let _ = vec_pop(&mut val_tok_snaps); }
                 if popped.cond_known == 2 && vec_len(&blocks) > 0 {
                     let parent_idx = vec_len(&blocks) - 1;
                     let mut pbf = vec_get_copy(&blocks, parent_idx);
@@ -9688,22 +9694,17 @@ fn check_fn_body(
                         let vm_start = vec_len(&val_moved_snaps);
                         let mut vi_o = 0usize;
                         while vi_o < mf.cont_vm_count {
+                            let vl = vec_get_copy(&st.val_own_leaves, vi_o);
                             let mut vb = 0u8;
-                            if vec_get_copy(&st.val_own_leaves, vi_o).moved { vb = 1; }
-                            if !push_u8(&mut val_moved_snaps, vb) { return fail_fmt(st, 99, 0, 0); }
+                            if vl.moved { vb = 1; }
+                            if !push_u8(&mut val_moved_snaps, vb) || !push_usize(&mut val_tok_snaps, vl.tok_id) { return fail_fmt(st, 99, 0, 0); }
                             vi_o = vi_o + 1;
                         }
                         mf.cont_vm_start = vm_start;
                     } else {
-                        if !own_toks_match_snapshot(&*st, &own_snaps, mf.cont_own_start, mf.cont_own_count) {
+                        if !own_toks_match_snapshot(&*st, &own_snaps, mf.cont_own_start, mf.cont_own_count)
+                            || !own_val_moved_match_snapshot(&*st, &val_moved_snaps, &val_tok_snaps, mf.cont_vm_start, mf.cont_vm_count) {
                             return fail_sem(st, 29, pos.line, pos.column);
-                        }
-                        let mut vi_o = 0usize;
-                        while vi_o < mf.cont_vm_count {
-                            if vec_get_copy(&st.val_own_leaves, vi_o).moved {
-                                vec_set_copy(&mut val_moved_snaps, mf.cont_vm_start + vi_o, 1);
-                            }
-                            vi_o = vi_o + 1;
                         }
                     }
                 }
@@ -9736,10 +9737,10 @@ fn check_fn_body(
                     own_restore_match_active(&mut *st, mf);
                     if mf.has_cont_own {
                         own_restore_tok_snapshot_len(&mut *st, &own_snaps, mf.cont_own_start, mf.cont_own_count);
-                        own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, mf.cont_vm_start, mf.cont_vm_count);
+                        own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, &val_tok_snaps, mf.cont_vm_start, mf.cont_vm_count);
                     }
                     while vec_len(&own_snaps) > popped.own_snap_start { let _ = vec_pop(&mut own_snaps); }
-                    while vec_len(&val_moved_snaps) > popped.val_moved_snap_start { let _ = vec_pop(&mut val_moved_snaps); }
+                    while vec_len(&val_moved_snaps) > popped.val_moved_snap_start { let _ = vec_pop(&mut val_moved_snaps); let _ = vec_pop(&mut val_tok_snaps); }
                     let mut ci = 0usize;
                     while ci < mf.cov_count {
                         if !vec_get_copy(&mcov, mf.cov_start + ci) { return fail_sem(st, 22, pos.line, pos.column); }
@@ -9770,7 +9771,7 @@ fn check_fn_body(
                     vec_set_copy(&mut mcov, mf.cov_start + ah.mem_idx, true);
                     let saved = vec_len(&locals);
                     own_restore_tok_snapshot_len(&mut *st, &own_snaps, popped.own_snap_start, mf.cont_own_count);
-                    own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, popped.val_moved_snap_start, mf.cont_vm_count);
+                    own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, &val_tok_snaps, popped.val_moved_snap_start, mf.cont_vm_count);
                     let mut arm_own = OwnCasePath { path_start: 0, path_len: 0 };
                     match own_setup_match_arm(&mut *st, mf, ah.mem_idx) {
                         Some(ao) => { arm_own = ao; },
@@ -9797,22 +9798,22 @@ fn check_fn_body(
                 let then_vm_cnt = vec_len(&val_moved_snaps) - popped.then_val_moved_snap_start;
                 if popped.cond_known == 2 {
                     own_restore_tok_snapshot_len(&mut *st, &own_snaps, popped.then_own_snap_start, then_own_cnt);
-                    own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, popped.then_val_moved_snap_start, then_vm_cnt);
+                    own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, &val_tok_snaps, popped.then_val_moved_snap_start, then_vm_cnt);
                 } else if popped.cond_known == 1 {
                     // else only
                 } else if popped.then_returns && !popped.always_returns {
                     // else continues
                 } else if !popped.then_returns && popped.always_returns {
                     own_restore_tok_snapshot_len(&mut *st, &own_snaps, popped.then_own_snap_start, then_own_cnt);
-                    own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, popped.then_val_moved_snap_start, then_vm_cnt);
+                    own_restore_val_moved_snapshot(&mut *st, &val_moved_snaps, &val_tok_snaps, popped.then_val_moved_snap_start, then_vm_cnt);
                 } else if !popped.then_returns && !popped.always_returns {
-                    if !own_toks_match_snapshot(&*st, &own_snaps, popped.then_own_snap_start, then_own_cnt) {
+                    if !own_toks_match_snapshot(&*st, &own_snaps, popped.then_own_snap_start, then_own_cnt)
+                        || !own_val_moved_match_snapshot(&*st, &val_moved_snaps, &val_tok_snaps, popped.then_val_moved_snap_start, then_vm_cnt) {
                         return fail_sem(st, 29, pos.line, pos.column);
                     }
-                    own_join_val_moved_snapshot(&mut *st, &val_moved_snaps, popped.then_val_moved_snap_start, then_vm_cnt);
                 }
                 while vec_len(&own_snaps) > popped.own_snap_start { let _ = vec_pop(&mut own_snaps); }
-                while vec_len(&val_moved_snaps) > popped.val_moved_snap_start { let _ = vec_pop(&mut val_moved_snaps); }
+                while vec_len(&val_moved_snaps) > popped.val_moved_snap_start { let _ = vec_pop(&mut val_moved_snaps); let _ = vec_pop(&mut val_tok_snaps); }
                 let mut k = 0usize;
                 while k < popped.saved_locals {
                     let tb = vec_get_copy(&moved_stack, popped.then_moved_start + k);
@@ -10033,7 +10034,7 @@ fn check_fn_body(
             let mut osnap = 0usize;
             match own_push_tok_snapshot(&*st, &mut own_snaps) { Some(s) => { osnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
             let mut vmsnap = 0usize;
-            match own_push_val_moved_snapshot(&*st, &mut val_moved_snaps) { Some(s) => { vmsnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
+            match own_push_val_moved_snapshot(&*st, &mut val_moved_snaps, &mut val_tok_snaps) { Some(s) => { vmsnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
             if !push_chk_blk(&mut blocks, ChkBlock { kind: 2, saved_locals: vec_len(&locals), saved_moved_start: mstart, then_moved_start: 0, own_snap_start: osnap, then_own_snap_start: 0, val_moved_snap_start: vmsnap, then_val_moved_snap_start: 0, always_returns: false, then_returns: false, cond_known: er.val.const_bool, start_tok: 0 }) {
                 return fail_fmt(st, 99, 0, 0);
             }
@@ -10067,7 +10068,7 @@ fn check_fn_body(
             match own_push_tok_snapshot(&*st, &mut own_snaps) { Some(s) => { m_osnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
             let m_vmcnt = vec_len(&st.val_own_leaves);
             let mut m_vmsnap = 0usize;
-            match own_push_val_moved_snapshot(&*st, &mut val_moved_snaps) { Some(s) => { m_vmsnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
+            match own_push_val_moved_snapshot(&*st, &mut val_moved_snaps, &mut val_tok_snaps) { Some(s) => { m_vmsnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
             let mfr = MatchFrame {
                 scrut_ty: scrut_ty,
                 pay_ty: pay_ty,
@@ -10131,7 +10132,7 @@ fn check_fn_body(
             let mut w_osnap = 0usize;
             match own_push_tok_snapshot(&*st, &mut own_snaps) { Some(s) => { w_osnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
             let mut w_vmsnap = 0usize;
-            match own_push_val_moved_snapshot(&*st, &mut val_moved_snaps) { Some(s) => { w_vmsnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
+            match own_push_val_moved_snapshot(&*st, &mut val_moved_snaps, &mut val_tok_snaps) { Some(s) => { w_vmsnap = s; }, None => { return fail_fmt(st, 99, 0, 0); } };
             if !push_chk_blk(&mut blocks, ChkBlock { kind: 4, saved_locals: vec_len(&locals), saved_moved_start: pre_cond, then_moved_start: post_cond, own_snap_start: w_osnap, then_own_snap_start: 0, val_moved_snap_start: w_vmsnap, then_val_moved_snap_start: 0, always_returns: false, then_returns: false, cond_known: er.val.const_bool, start_tok: while_tok }) {
                 return fail_fmt(st, 99, 0, 0);
             }
