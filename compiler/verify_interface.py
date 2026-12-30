@@ -1963,6 +1963,19 @@ def accept(recorder, binary, cc):
          "import root::dep as d;\n"
          "pub fn f(a: &d::C, b0: d::C) -> i32 { let mut b = b0; let r = &mut b; let q = d::pick(a, r); let z = r; return *q; }\n",
          "semantic_mismatch"),
+        # Issue #368: weakened exclusive borrow inside a record literal conflicting with sibling borrow
+        ("emit-lit-weakened-mut-sibling-a", ("root", "root", "root::dep"),
+         "type R2 = { a: &i32, b: &i32 };\nfn rd(p: &i32) -> i32 { return *p; }\n"
+         "pub fn f(q: &i32) -> i32 { let mut m = 0; let mut x = 1; let r = &mut x; let v = R2 { a: r, b: &x }; m = rd(v.a); return m; }\n",
+         "semantic_mismatch"),
+        ("emit-lit-weakened-mut-sibling-b", ("root", "root", "root::dep"),
+         "type R2 = { a: &i32, b: &i32 };\nfn rd(p: &i32) -> i32 { return *p; }\n"
+         "pub fn f(q: &i32) -> i32 { let mut m = 0; let mut x = 1; let r = &mut x; let v = R2 { a: &x, b: r }; m = rd(v.a); return m; }\n",
+         "semantic_mismatch"),
+        ("emit-lit-foreign-weakened-sibling", ("root", "root", "root::dep"),
+         "import root::dep as d;\ntype R2 = { a: &i32, b: &i32 };\n"
+         "pub fn f(a: &d::C, b0: d::C) -> i32 { let mut b = b0; let v = R2 { a: d::pick(a, &mut b), b: &b.v }; return *v.a + *v.b; }\n",
+         "semantic_mismatch"),
     )
     dep_cache = {}
     slice3d_count = 0
