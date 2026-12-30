@@ -12,7 +12,7 @@ TAILS = FIXTURES.with_name('match-tails.json')
 CONTEXTS = FIXTURES.parents[1] / 'variants/match-operand-context.json'
 NESTED = CONTEXTS.with_name('nested-match-tails.json')
 NESTED_VM = ('NC-01', 'NC-05', 'NC-11', 'NC-13', 'NC-18', 'NC-21', 'NC-25', 'NC-27', 'NC-36')
-CONTEXT_VM = ('MC-01', 'MC-03', 'MC-12', 'MC-13', 'MC-25', 'MC-31', 'MC-32', 'MC-38', 'MC-42')
+CONTEXT_VM = ('MC-01', 'MC-03', 'MC-12', 'MC-13', 'MC-25', 'MC-31', 'MC-32', 'MC-38', 'MC-42', 'MC-44')
 TAIL_VM = ('MT-01', 'MT-04', 'MT-09', 'MT-12', 'MT-14', 'MT-19',
            'MT-21', 'MT-25', 'MT-40', 'MT-44', 'MT-50', 'MT-51',
            'MT-56', 'MT-62', 'MT-63', 'MT-67')

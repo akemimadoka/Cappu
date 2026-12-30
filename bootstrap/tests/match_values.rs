@@ -747,6 +747,50 @@ fn assignment_targets_give_context() {
 }
 
 #[test]
+fn assigned_match_values_may_rebuild_a_moved_host() {
+    // §2.3.1 evaluates the value first (#374). Resolving the target's type
+    // must not require the local; the store requires every host.
+    let source = |body: &str| {
+        format!(
+            "{NOTE}
+            type Pair = {{ a: Note, b: usize }};
+            fn pair(tag: usize) -> Pair {{ return Pair {{ a: note(tag), b: 0 }}; }}
+            fn f(o: Option<usize>) -> usize {{
+                let mut p = pair(1);
+                {{ let gone = p; }}
+                {body}
+            }}
+            fn main() -> usize {{ return f(Some(3usize)) * 10 + f(None); }}"
+        )
+    };
+    run(
+        &source(
+            "p.b = match o { Some(n) => { p = pair(2); n }, None => { p = pair(4); 5 } };
+            return p.b;",
+        ),
+        Value::Integer(35, IntTy::Usize),
+        &[1, 2, 1, 4],
+    );
+    // The rebuilt host's old field is cleaned after the value is reserved.
+    run(
+        &source(
+            "p.a = match o { Some(n) => { p = pair(2); note(n) }, None => { return 9; } };
+            return p.a.tag;",
+        ),
+        Value::Integer(39, IntTy::Usize),
+        &[1, 2, 3, 1],
+    );
+    for body in [
+        "p.b = match o { Some(n) => { p = pair(2); n }, None => 5 }; return 0;",
+        "p.b = match o { Some(n) => n, None => 5 }; return 0;",
+        "p.a = match o { Some(n) => note(n), None => note(5) }; return 0;",
+        "p.b = match o { Some(n) => { p = pair(2); let q = p; n }, None => { p = pair(4); 5 } }; return 0;",
+    ] {
+        rejects(&source(body), "E3001");
+    }
+}
+
+#[test]
 fn coq_projection_reports_value_matches_out_of_scope() {
     let text = "linear concept Live {} class A {}
         extern fn acquire() -> Option<A +Live>;

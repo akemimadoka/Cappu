@@ -1,7 +1,7 @@
 {
  "schema": 1,
  "scope": "f0-match-operand-context",
- "note": "ME06 and #356. Stage 0 supplies ordinary diagnostics or complete run records. The resource emitter must reject at the same match keyword without C output, or compile and execute with the recorded result.",
+ "note": "ME06 and #356. Stage 0 supplies ordinary diagnostics or complete run records. The resource emitter must reject at the same match keyword without C output, or compile and execute with the recorded result. MC-44 through MC-49 (#374) rebuild a moved assignment host inside the match value; the host must be present when the field is stored.",
  "cases": [
   {
    "id": "MC-01",
@@ -814,6 +814,120 @@
      "code": 9,
      "line": 6,
      "column": 8
+    }
+   }
+  },
+  {
+   "id": "MC-44",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nclass A { n: i32 }\ntype T = { a: A, n: i32 };\ntype W = { t: T, k: i32 };\nfn mk() -> T { return T { a: A { n: 1 }, n: 2 }; }\nfn f(o: V) -> i32 {\n let mut p = mk(); let q = p;\n p.n = match o { Left(v) => { p = mk(); v }, Right(v) => { p = mk(); v } };\n return p.n;\n}\nfn main() -> i32 { return f(V{tag:0,payload:U{left:3}}) * 10 + f(V{tag:1,payload:U{right:4}}); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 34,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "MC-45",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nclass A { n: i32 }\ntype T = { a: A, n: i32 };\ntype W = { t: T, k: i32 };\nfn mk() -> T { return T { a: A { n: 1 }, n: 2 }; }\nfn f(o: V) -> i32 {\n let mut w = W { t: mk(), k: 0 }; let q = w.t;\n w.t.n = match o { Left(v) => { w.t = mk(); v }, Right(v) => { w.t = mk(); v } };\n return w.t.n;\n}\nfn main() -> i32 { return f(V{tag:0,payload:U{left:3}}) * 10 + f(V{tag:1,payload:U{right:4}}); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 34,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "MC-46",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nclass A { n: i32 }\ntype T = { a: A, n: i32 };\ntype W = { t: T, k: i32 };\nfn mk() -> T { return T { a: A { n: 1 }, n: 2 }; }\nfn f(o: V) -> i32 {\n let mut p = mk(); let q = p;\n p.a = match o { Left(v) => { p = mk(); A { n: v } }, Right(v) => { return v; } };\n return p.a.n;\n}\nfn main() -> i32 { return f(V{tag:0,payload:U{left:3}}) * 10 + f(V{tag:1,payload:U{right:4}}); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "ok",
+    "exit": 0,
+    "output": {
+     "status": "returned",
+     "value": 34,
+     "issued": [],
+     "consumed": [],
+     "capabilities_consumed": [],
+     "choices_used": 0
+    }
+   }
+  },
+  {
+   "id": "MC-47",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nclass A { n: i32 }\ntype T = { a: A, n: i32 };\ntype W = { t: T, k: i32 };\nfn mk() -> T { return T { a: A { n: 1 }, n: 2 }; }\nfn f(o: V) -> i32 {\n let mut p = mk(); let q = p;\n p.n = match o { Left(v) => { p = mk(); v }, Right(v) => v };\n return 1;\n}\nfn main() -> i32 { return f(V{tag:0,payload:U{left:3}}) * 10 + f(V{tag:1,payload:U{right:4}}); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3001",
+     "line": 8,
+     "column": 2
+    },
+    "f0": {
+     "stage": 4,
+     "code": 1,
+     "line": 8,
+     "column": 2
+    }
+   }
+  },
+  {
+   "id": "MC-48",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nclass A { n: i32 }\ntype T = { a: A, n: i32 };\ntype W = { t: T, k: i32 };\nfn mk() -> T { return T { a: A { n: 1 }, n: 2 }; }\nfn f(o: V) -> i32 {\n let mut w = W { t: mk(), k: 0 }; let q = w.t;\n w.t.n = match o { Left(v) => { w.t = mk(); v }, Right(v) => v };\n return 1;\n}\nfn main() -> i32 { return f(V{tag:0,payload:U{left:3}}) * 10 + f(V{tag:1,payload:U{right:4}}); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3001",
+     "line": 8,
+     "column": 2
+    },
+    "f0": {
+     "stage": 4,
+     "code": 1,
+     "line": 8,
+     "column": 2
+    }
+   }
+  },
+  {
+   "id": "MC-49",
+   "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}\nclass A { n: i32 }\ntype T = { a: A, n: i32 };\ntype W = { t: T, k: i32 };\nfn mk() -> T { return T { a: A { n: 1 }, n: 2 }; }\nfn f(o: V) -> i32 {\n let mut p = mk(); let q = p;\n p.n = match o { Left(v) => { p = mk(); let z = p; v }, Right(v) => { p = mk(); v } };\n return 1;\n}\nfn main() -> i32 { return f(V{tag:0,payload:U{left:3}}) * 10 + f(V{tag:1,payload:U{right:4}}); }\n",
+   "bindings": {},
+   "grants": [],
+   "expected": {
+    "status": "rejected",
+    "stage0": {
+     "code": "E3001",
+     "line": 8,
+     "column": 2
+    },
+    "f0": {
+     "stage": 4,
+     "code": 1,
+     "line": 8,
+     "column": 2
     }
    }
   }

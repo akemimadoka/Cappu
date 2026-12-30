@@ -3754,9 +3754,35 @@ impl Checker<'_> {
                 .or_else(|| self.result_types.get(&local).cloned())
         }
     }
+    /// The declared storage type of a mutable local or of a field path directly
+    /// below it. It exists even while the local's value is moved out.
+    fn declared_storage(&self, target: &Expr) -> Option<&Ty> {
+        match &target.kind {
+            ExprKind::Read { local, .. } => self.mutable_storage.get(local),
+            ExprKind::Field { value, name, .. } => {
+                let mut ty = self.declared_storage(value)?;
+                let Ty::Record(record) = ty else {
+                    return None;
+                };
+                for index in record.projections.get(name)? {
+                    let Ty::Record(record) = ty else {
+                        return None;
+                    };
+                    ty = &record.fields[*index].ty;
+                }
+                Some(ty)
+            }
+            _ => None,
+        }
+    }
     /// The storage type an assignment to `target` accepts, without
     /// evaluating or accessing the place; the assignment checks that later.
     fn target_storage(&self, target: &Expr) -> Result<Ty, Diagnostic> {
+        // The value may rebuild a moved local (§2.3.1 evaluates it first).
+        // Only its type is needed here; the store checks that it is present.
+        if let Some(ty) = self.declared_storage(target) {
+            return Ok(ty.clone());
+        }
         let place = self.place(target)?.ok_or_else(|| {
             Diagnostic::unsupported(
                 target.span,
