@@ -91,7 +91,7 @@ class LocalReferences(unittest.TestCase):
 
     def test_nested_match_tail_constraints(self):
         cases = v.nested_tails()
-        self.assertEqual(len(cases), 20)
+        self.assertEqual(len(cases), 36)
         errors = {}
         for case in cases:
             expected = case['expected']
@@ -102,12 +102,17 @@ class LocalReferences(unittest.TestCase):
                 if f0['code'] == 9:
                     self.assertTrue(where.startswith('match '))
                 else:
-                    self.assertTrue(where.startswith(('Left(v)', 'Right(w)')))
+                    self.assertTrue(where.startswith(('Left(v)', 'Right(w)', 'Left(_)')))
         self.assertEqual({k for k, code in errors.items() if code == 'E2003'}, {'NC-11', 'NC-12', 'NC-14'})
         self.assertEqual({k for k, code in errors.items() if code == 'E2005'}, {'NC-08'})
         self.assertEqual({k for k, code in errors.items() if code == 'E2001'},
-                         {'NC-05', 'NC-06', 'NC-07', 'NC-16', 'NC-18', 'NC-19'})
-        self.assertEqual(len(errors), 10)
+                         {'NC-05', 'NC-06', 'NC-07', 'NC-16', 'NC-18', 'NC-19',
+                          'NC-21', 'NC-26', 'NC-29', 'NC-30', 'NC-31', 'NC-32', 'NC-33', 'NC-35'})
+        self.assertEqual(len(errors), 18)
+        # Removing the type conflict must not make a dead tail executable.
+        for name, result in [('NC-25', 2), ('NC-34', 1), ('NC-36', 0)]:
+            case = next(c for c in cases if c['id'] == name)
+            self.assertEqual(case['expected']['output']['value'], result)
 
     def test_borrow_refusal_must_match_stage0_position(self):
         doc = self.doc()

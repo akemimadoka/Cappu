@@ -885,36 +885,30 @@ fn activate_results(c: &mut Context, program: &bind::Types) -> bool {
             let id = bind::match_link(program, m.arms.start + a); let arm = bind::match_arm(program, id);
             let normal = block_state(&*c, arm.body);
             if normal != 1 { absent = false; }
-            // Ordinary result compatibility applies to excluded arms too.
-            if normal == 2 && !vec_get_copy(&c.arm_constraints, id) {
+            // An explicit tail is type-checked even after a return or in
+            // an excluded arm. Only normal completion contributes a value
+            // (or implicit void) to the result.
+            if normal != 0 && !vec_get_copy(&c.arm_constraints, id) {
                 match bind::block_tail(program, arm.body) {
-                    Some(value) => { if !result_link(&mut *c, m.expression, value, arm.pattern.start) { return false; } },
-                    None => { let root = representative(&mut *c, m.expression); if !narrow_result(&mut *c, root, domain::exact(0), arm.pattern.start) { return false; } },
+                    Some(value) => {
+                        if !result_link(&mut *c, m.expression, value, arm.pattern.start) { return false; }
+                        vec_set_copy(&mut c.arm_constraints, id, true);
+                    },
+                    None => {
+                        if normal == 2 {
+                            let root = representative(&mut *c, m.expression);
+                            if !narrow_result(&mut *c, root, domain::exact(0), arm.pattern.start) { return false; }
+                            vec_set_copy(&mut c.arm_constraints, id, true);
+                        }
+                    },
                 };
-                vec_set_copy(&mut c.result_values, i, true); vec_set_copy(&mut c.arm_constraints, id, true);
+                if normal == 2 { vec_set_copy(&mut c.result_values, i, true); }
             }
             a = a + 1;
         }
         if absent {
-            // No result reaches the join. Still check the ordinary types of
-            // explicit tails against each other and the enclosing operand.
-            // A bare return supplies no type, including no implicit void.
             let root = representative(&mut *c, m.expression);
             vec_set_copy(&mut c.unvalued_roots, root, true);
-            a = 0;
-            while a < m.arms.count {
-                let id = bind::match_link(program, m.arms.start + a);
-                if !vec_get_copy(&c.arm_constraints, id) {
-                    let arm = bind::match_arm(program, id);
-                    match bind::block_tail(program, arm.body) {
-                        Some(value) => {
-                            if !result_link(&mut *c, m.expression, value, arm.pattern.start) { return false; }
-                        }, None => {},
-                    };
-                    vec_set_copy(&mut c.arm_constraints, id, true);
-                }
-                a = a + 1;
-            }
         }
         i = i + 1;
     }

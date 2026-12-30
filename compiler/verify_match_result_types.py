@@ -29,7 +29,7 @@ def fixtures():
             and data.get('component') == 'match-result-types' and data.get('scope') == SCOPE,
             'wrong match result fixture schema')
     rows = data['cases']
-    require([c['id'] for c in rows] == [f'C{i}' for i in range(3800, 3840)], 'wrong result type case registry')
+    require([c['id'] for c in rows] == [f'C{i}' for i in range(3800, 3842)], 'wrong result type case registry')
     for case in rows:
         require(hashlib.sha256(case['source'].encode()).hexdigest() == case['source_sha256'],
                 case['id'] + ' frozen Source changed')

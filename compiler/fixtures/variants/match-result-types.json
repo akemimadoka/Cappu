@@ -319,7 +319,7 @@
     },
     {
       "id": "C3815",
-      "name": "dead tail after return is not a normal result",
+      "name": "incompatible tail after return still fails ordinary type checking",
       "language_cases": [
         "ME05",
         "ME07"
@@ -327,15 +327,11 @@
       "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;true},Right(_)=>2};}",
       "source_sha256": "0e34b0a67e1901867b669b6dbb71ffc449a4b6e213e05e6034b7b16e6b49481d",
       "expected": {
-        "matches": [
-          {
-            "keyword_byte_offset": 219,
-            "receiver_type": 8,
-            "result_type": 3,
-            "normal": true
-          }
-        ],
-        "locals": []
+        "error": {
+          "phase": 5,
+          "code": 19,
+          "byte_offset": 227
+        }
       }
     },
     {
@@ -817,7 +813,7 @@
     },
     {
       "id": "C3839",
-      "name": "resolved exhaustive inner match excludes trailing wildcard from normal flow",
+      "name": "incompatible tail after exhaustive inner match still fails ordinary type checking",
       "language_cases": [
         "ME04",
         "ME05",
@@ -825,6 +821,45 @@
       ],
       "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(_)=>{return 1;},Right(_)=>{return 2;},_=>{}};true},Right(_)=>3};}",
       "source_sha256": "72f4f0f7a532dca9fb4b20489a1f26cedc1c4103f836a162c7a628b9506b7803",
+      "expected": {
+        "error": {
+          "phase": 5,
+          "code": 19,
+          "byte_offset": 231
+        }
+      }
+    },
+    {
+      "id": "C3840",
+      "name": "dead tail after return is not a normal result",
+      "language_cases": [
+        "ME05",
+        "ME07"
+      ],
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V)->u8{return match v{Left(_)=>{return 5;0},Right(_)=>2};}",
+      "source_sha256": "ca8c89b537d7fa94f99b6b77ecbc50999a1159b89b306f8f3ea443830ca6d220",
+      "expected": {
+        "matches": [
+          {
+            "keyword_byte_offset": 219,
+            "receiver_type": 8,
+            "result_type": 3,
+            "normal": true
+          }
+        ],
+        "locals": []
+      }
+    },
+    {
+      "id": "C3841",
+      "name": "resolved exhaustive inner match excludes trailing wildcard from normal flow",
+      "language_cases": [
+        "ME04",
+        "ME05",
+        "ME07"
+      ],
+      "source": "type U = union {left:i32,right:i32};class V{priv tag:u8,priv payload:U,invariant((self.tag==0&&active(self.payload.left))||(self.tag==1&&active(self.payload.right)))pub match{Left:left,Right:right}}fn f(v:V,w:V)->u8{return match v{Left(_)=>{match w{Left(_)=>{return 1;},Right(_)=>{return 2;},_=>{}};0},Right(_)=>3};}",
+      "source_sha256": "df18182425e1dd58264a8cef74dcc6d541ca847b11e87c9dc05a7e37a0f3aa4d",
       "expected": {
         "matches": [
           {

@@ -32,9 +32,17 @@ class MatchResultProtocolTests(unittest.TestCase):
         self.assertFalse(rows['C3809']['expected']['matches'][0]['normal'])
         self.assertEqual(rows['C3827']['expected']['matches'][0]['result_type'], 8)
         self.assertEqual(rows['C3838']['expected']['error']['code'], 19)
+        for bad, good in (('C3815', 'C3840'), ('C3839', 'C3841')):
+            error = rows[bad]['expected']['error']
+            source = rows[bad]['source']
+            self.assertEqual(error, dict(phase=5, code=19, byte_offset=source.index('Left(_)')))
+            self.assertEqual(rows[good]['source'], source.replace('true}', '0}'))
+            outer = rows[good]['expected']['matches'][0]
+            self.assertTrue(outer['normal'])
+            self.assertEqual(outer['result_type'], 3)
         # The trailing wildcard still has an ordinary void result, but it
         # cannot create a runtime successor after complete named coverage.
-        inner = rows['C3839']['expected']['matches'][1]
+        inner = rows['C3841']['expected']['matches'][1]
         self.assertEqual(inner['result_type'], 0)
         self.assertFalse(inner['normal'])
 
