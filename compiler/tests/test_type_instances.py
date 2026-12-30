@@ -15,7 +15,7 @@ class TypeInstances(unittest.TestCase):
             v.check(case, json.dumps(v.expected(case)))
 
     def test_identity_and_field_relations_are_checked(self):
-        for index in (0, 3, 7, 13, 19, 20, 24, 26, 27):
+        for index in (0, 3, 7, 13, 19, 20, 24, 26, 27, 33, 35, 38, 40, 41, 42, 48, 54):
             case = v.fixtures()[index]
             output = v.expected(case)
             for field in output['value']['view']:

@@ -633,6 +633,11 @@ pub fn parse_instances(source: text::Source) -> result::Result<Signatures, Diagn
     match instances::analyze(source) {
         Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(p) => {
+            // No vector operations, ownership or cleanup in the data factory yet.
+            match instances::vector_origin(&p) {
+                Some(at) => { return result::err(Diagnostic { phase: 5, code: 10, position: instances::position(&p, at) }); },
+                None => {},
+            };
             let parts = instances::split(p);
             return finish_source(parts.parsed.source, parts.parsed.ast, true, true, parts.table);
         },

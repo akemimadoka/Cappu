@@ -35,6 +35,8 @@ CASES = [
     'type Envelope<T>={x:T};class H{}fn f(x:Envelope<H>)->Envelope<H>{return x;}',
     'class M<T>{x:i32}class N<T>{x:i32}fn f(x:M<u8>)->N<u8>{return x;}',
     'class M<T>{x:i32}fn f(x:M<u8>)->M<u8>{return x;}',
+    'fn f(v:Vec<i32>)->Vec<i32>{return v;}',
+    'type Box<T>={v:Vec<T>};fn f(a:&mut Box<i32>){}',
 ]
 
 DRIVER = """import compiler::resource_typed as t;
@@ -114,6 +116,7 @@ ERRORS = {
     13: ('E2001', 5, 11, 'Cell<i32>='), 18: ('E2001', 5, 13, 'v};return'),
     19: ('E2001', 5, 8, 'Cell::<bool>'), 22: (None, 4, 10, '&Cell'),
     27: ('E2006', 5, 5, '256'), 29: ('E2001', 5, 4, 'return'),
+    31: (None, 5, 10, 'Vec'), 32: (None, 5, 10, 'Vec'),
 }
 
 

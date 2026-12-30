@@ -767,15 +767,429 @@
   {
    "id": "TI-34",
    "source": "fn f(v:Vec<i32>){} fn main()->i32{return 0;}\n",
-   "left": 0,
-   "right": 0,
-   "max_types": 2000,
+   "left": 7,
+   "right": 11,
+   "max_types": 7,
    "stage0": {
     "status": "ok"
    },
    "expected": {
+    "equal": false,
+    "left_kind": 10,
+    "right_kind": 0,
+    "left_identity": 0,
+    "right_identity": 1,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": true
+   },
+   "min_types": 7
+  },
+  {
+   "id": "TI-35",
+   "source": "type Box<T>={x:Vec<T>}; fn main()->i32{return 0;}\n",
+   "left": 15,
+   "right": 19,
+   "max_types": 9,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 10,
+    "right_kind": 1,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": true
+   },
+   "min_types": 9
+  },
+  {
+   "id": "TI-36",
+   "source": "fn f(v:&mut Vec<i32>,x:Vec<i32>){} fn main()->i32{return 0;}\n",
+   "left": 12,
+   "right": 23,
+   "max_types": 8,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 6,
+    "right_kind": 10,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": true
+   },
+   "min_types": 8
+  },
+  {
+   "id": "TI-37",
+   "source": "fn f(a:Vec<i32>,b:Vec<u8>){} fn main()->i32{return 0;}\n",
+   "left": 7,
+   "right": 18,
+   "max_types": 8,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 10,
+    "right_kind": 10,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   },
+   "min_types": 8
+  },
+  {
+   "id": "TI-38",
+   "source": "fn f(a:Vec<Vec<u8>>,b:Vec<u8>){} fn main()->i32{return 0;}\n",
+   "left": 7,
+   "right": 22,
+   "max_types": 8,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 10,
+    "right_kind": 10,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": true
+   },
+   "min_types": 8
+  },
+  {
+   "id": "TI-39",
+   "source": "type A={x:u8};type B={x:u8};fn f(a:Vec<A>,b:Vec<B>){} fn main()->i32{return 0;}\n",
+   "left": 35,
+   "right": 44,
+   "max_types": 8,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": true,
+    "left_kind": 10,
+    "right_kind": 10,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   },
+   "min_types": 8
+  },
+  {
+   "id": "TI-40",
+   "source": "class A{x:u8}class B{x:u8}fn f(a:Vec<A>,b:Vec<B>){} fn main()->i32{return 0;}\n",
+   "left": 33,
+   "right": 42,
+   "max_types": 10,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 10,
+    "right_kind": 10,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   },
+   "min_types": 10
+  },
+  {
+   "id": "TI-41",
+   "source": "type W<T>={x:Vec<T>,y:Vec<T>};fn f(a:W<u8>,b:Vec<u8>){} fn main()->i32{return 0;}\n",
+   "left": 37,
+   "right": 45,
+   "max_types": 20,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 3,
+    "right_kind": 10,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 2,
+    "right_fields": 0,
+    "left_arguments": 0,
+    "right_arguments": 1,
+    "first_equal_right": true,
+    "first_two_equal": true,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-42",
+   "source": "class W<T>{x:Vec<T>}fn f(a:W<u8>,b:Vec<u8>){} fn main()->i32{return 0;}\n",
+   "left": 27,
+   "right": 35,
+   "max_types": 20,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 2,
+    "right_kind": 10,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 1,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": true,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-43",
+   "source": "class Vec<T>{x:T}fn f(a:Vec<u8>,b:u8){} fn main()->i32{return 0;}\n",
+   "left": 24,
+   "right": 34,
+   "max_types": 20,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 2,
+    "right_kind": 0,
+    "left_identity": 0,
+    "right_identity": 3,
+    "left_fields": 1,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 0,
+    "first_equal_right": true,
+    "first_two_equal": false,
+    "argument_equal_right": true
+   }
+  },
+  {
+   "id": "TI-44",
+   "source": "type R={x:&i32};fn f(a:Vec<R>){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
     "error": {
      "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 24
+    }
+   }
+  },
+  {
+   "id": "TI-45",
+   "source": "type W<T>={x:Vec<T>};fn f(a:W<&i32>){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 29
+    }
+   }
+  },
+  {
+   "id": "TI-46",
+   "source": "class W<T>{x:Vec<T>}fn f(a:W<&i32>){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 12
+    }
+   }
+  },
+  {
+   "id": "TI-47",
+   "source": "class W<T>{x:T}fn f(a:&Vec<W<&i32>>){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 24
+    }
+   }
+  },
+  {
+   "id": "TI-48",
+   "source": "type R={x:&mut [u8]};type N={a:R,b:R};fn f(a:&mut Vec<N>){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 51
+    }
+   }
+  },
+  {
+   "id": "TI-49",
+   "source": "class P<T>{x:u8}fn f(a:Vec<P<&i32>>,b:Vec<P<u8>>){} fn main()->i32{return 0;}\n",
+   "left": 23,
+   "right": 38,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 10,
+    "right_kind": 10,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-50",
+   "source": "fn f(){let x=Vec::<i32>{};} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 20,
+   "stage0": {
+    "status": "rejected",
+    "code": "E1003"
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 14,
+     "line": 1,
+     "column": 14
+    }
+   }
+  },
+  {
+   "id": "TI-51",
+   "source": "linear concept Cap{}fn f(a:&Vec<i32> +Cap){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 29
+    }
+   }
+  },
+  {
+   "id": "TI-52",
+   "source": "fn f(a:Vec<&i32>){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
      "code": 10,
      "line": 1,
      "column": 8
@@ -783,38 +1197,151 @@
    }
   },
   {
-   "id": "TI-35",
-   "source": "type Box<T>={x:Vec<T>}; fn main()->i32{return 0;}\n",
+   "id": "TI-53",
+   "source": "type W<T>={x:T};fn f(a:Vec<W<&i32>>){} fn main()->i32{return 0;}\n",
    "left": 0,
    "right": 0,
-   "max_types": 2000,
+   "max_types": 20,
    "stage0": {
-    "status": "ok"
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
    },
    "expected": {
     "error": {
      "phase": 5,
      "code": 10,
      "line": 1,
-     "column": 16
+     "column": 24
     }
    }
   },
   {
-   "id": "TI-36",
-   "source": "fn f(v:&mut Vec<i32>){} fn main()->i32{return 0;}\n",
+   "id": "TI-54",
+   "source": "class W<T>{x:T}class Y<T>{x:W<T>}fn f(a:Vec<Y<&i32>>){} fn main()->i32{return 0;}\n",
    "left": 0,
    "right": 0,
-   "max_types": 2000,
+   "max_types": 20,
    "stage0": {
-    "status": "ok"
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
    },
    "expected": {
     "error": {
      "phase": 5,
      "code": 10,
      "line": 1,
-     "column": 13
+     "column": 41
+    }
+   }
+  },
+  {
+   "id": "TI-55",
+   "source": "fn f(a:&Vec<Vec<i32>>,b:Vec<Vec<i32>>){} fn main()->i32{return 0;}\n",
+   "left": 8,
+   "right": 24,
+   "max_types": 20,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 5,
+    "right_kind": 10,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": true
+   }
+  },
+  {
+   "id": "TI-56",
+   "source": "type P0={v:u8};type P1={a:P0,b:P0};type P2={a:P1,b:P1};type P3={a:P2,b:P2};type P4={a:P3,b:P3};type P5={a:P4,b:P4};type P6={a:P5,b:P5};type P7={a:P6,b:P6};type P8={a:P7,b:P7};type P9={a:P8,b:P8};type P10={a:P9,b:P9};type P11={a:P10,b:P10};type P12={a:P11,b:P11};type P13={a:P12,b:P12};type P14={a:P13,b:P13};type P15={a:P14,b:P14};type P16={a:P15,b:P15};type P17={a:P16,b:P16};type P18={a:P17,b:P17};type P19={a:P18,b:P18};type P20={a:P19,b:P19};fn f(a:Vec<P20>,b:P20){} fn main()->i32{return 0;}\n",
+   "left": 453,
+   "right": 464,
+   "max_types": 28,
+   "min_types": 28,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 10,
+    "right_kind": 3,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 2,
+    "left_arguments": 1,
+    "right_arguments": 0,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": true
+   }
+  },
+  {
+   "id": "TI-57",
+   "source": "linear concept C{}class Ref{x:&i32}fn f(a:Vec<Ref +C>){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 43
+    }
+   }
+  },
+  {
+   "id": "TI-58",
+   "source": "type W<T>={x:Vec<Vec<T>>};fn f(a:W<&i32>){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 34
+    }
+   }
+  },
+  {
+   "id": "TI-59",
+   "source": "type W<T>={x:Vec<T>};fn f(a:W<i32>,b:W<&i32>){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 38
     }
    }
   }

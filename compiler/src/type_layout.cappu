@@ -105,6 +105,9 @@ fn build(p: &instances::Instances) -> result::Result<Data, Diagnostic> {
     return result::ok(d);
 }
 pub fn resolve(p: instances::Instances) -> result::Result<Layouts, Diagnostic> {
+    match instances::vector_origin(&p) {
+        Some(at) => { return result::err(error(&p, 10, at)); }, None => {},
+    };
     match build(&p) {
         Err(e) => { return result::err(e); },
         Ok(data) => { return result::ok(Layouts { instances: p, data: data }); },
