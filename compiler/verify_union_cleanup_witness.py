@@ -16,7 +16,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from compiler import verify_resource_reference as reference
 from compiler import verify_scalar_reference as protocol
-from compiler.verify_lexer import COMPILER_MANIFEST, digest, QUERY_BUILD
+from compiler.verify_lexer import COMPILER_MANIFEST, digest, position, QUERY_BUILD
 
 FIXTURES = ROOT / 'compiler/fixtures/variants/union-cleanup-witness.json'
 NONE = {'None': True}
@@ -59,40 +59,38 @@ fn failure(code:u8)->Output{return Output{error:Some(typed::Diagnostic{phase:255
 fn u32_at(raw:&Vec<u8>,at:usize)->usize{return (vec_get_copy(raw,at) as usize)
  +(vec_get_copy(raw,at+1) as usize)*256+(vec_get_copy(raw,at+2) as usize)*65536
  +(vec_get_copy(raw,at+3) as usize)*16777216;}
-fn invalid(p:&plan::Program)->bool{
+fn invalid(p:&r::Checked)->bool{
  let max=18446744073709551615usize;
- match r::boundary_state(&p.checked,max,max){Some(_)=>{return false;},None=>{},};
- return r::presence_at(&p.checked,max,max)==0 && r::selection_at(&p.checked,max,max)==0
-  && !r::member_possible(&p.checked,max,max,max);
+ match r::boundary_state(p,max,max){Some(_)=>{return false;},None=>{},};
+ return r::presence_at(p,max,max)==0 && r::selection_at(p,max,max)==0
+  && !r::member_possible(p,max,max,max);
 }
-fn observe(p:&plan::Program,raw:&Vec<u8>)->Snapshot{
+fn observe(p:&r::Checked,raw:&Vec<u8>,boundary:&mut usize)->Snapshot{
  let function=u32_at(raw,0);let at=u32_at(raw,4);let local=u32_at(raw,8);
  let mut root:Option<usize>=None;let mut cell:Option<usize>=None;let mut fact:Option<usize>=None;
  let mut i=0usize;
- while i<r::member_root_count(&p.checked){let x=r::member_root(&p.checked,i);
+ while i<r::member_root_count(p){let x=r::member_root(p,i);
   if x.kind==2 && x.index==local{root=Some(i);}i=i+1;}
  match root{None=>{return empty();},Some(root)=>{
-  i=0;while i<r::union_count(&p.checked){let x=r::union_info(&p.checked,i);
+  i=0;while i<r::union_count(p){let x=r::union_info(p,i);
    if x.root==root && x.path.count==0{fact=Some(i);}i=i+1;}
  }};
- i=0;while i<r::cell_count(&p.checked){let x=r::cell(&p.checked,i);match x.parent{None=>{
-  let place=r::place_info(&p.checked,x.place);if place.kind==2 && place.root==local{cell=Some(i);}
+ i=0;while i<r::cell_count(p){let x=r::cell(p,i);match x.parent{None=>{
+  let place=r::place_info(p,x.place);if place.kind==2 && place.root==local{cell=Some(i);}
  },Some(_)=>{},};i=i+1;}
  match cell{None=>{return empty();},Some(cell)=>{match fact{None=>{return empty();},Some(fact)=>{
-  let count=r::union_info(&p.checked,fact).members.count;if count>8{return empty();}
-  i=0;while i<r::boundary_count(&p.checked){let a=r::anchor(&p.checked,i);
+  let count=r::union_info(p,fact).members.count;if count>8{return empty();}
+  i=0;while i<r::boundary_count(p){let a=r::anchor(p,i);
    if a.function==function && a.kind==5 && a.at==at{
-    let b=r::boundary(&p.checked,i);let initialized=r::boundary_state(&p.checked,i,cell);
+    let b=r::boundary(p,i);let initialized=r::boundary_state(p,i,cell);
     let mut belongs=false;let mut complete=false;match initialized{Some(flag)=>{belongs=true;complete=flag==2;},None=>{},};
-    let presence=r::presence_at(&p.checked,i,cell);let selection=r::selection_at(&p.checked,i,fact);let mut mask=0usize;let mut bit=1usize;
+    let presence=r::presence_at(p,i,cell);let selection=r::selection_at(p,i,fact);let mut mask=0usize;let mut bit=1usize;
     let mut candidates=0usize;let mut single:Option<usize>=None;let mut j=0usize;
-    while j<count{if r::member_possible(&p.checked,i,fact,j){mask=mask+bit;candidates=candidates+1;single=Some(j);}j=j+1;bit=bit*2;}
+    while j<count{if r::member_possible(p,i,fact,j){mask=mask+bit;candidates=candidates+1;single=Some(j);}j=j+1;bit=bit*2;}
     if !belongs || !b.reachable || selection!=2 || candidates!=1{single=None;}
     let mut ready=false;match single{Some(_)=>{ready=complete && presence==2;},None=>{},};
-    let mut planned=false;match plan::boundary_action(p,i){Some(index)=>{let action=plan::action(p,index);
-     planned=action.kind==3 && action.index==i && action.function==function && action.byte_offset==at;
-    },None=>{},};
-    return Snapshot{found:true,belongs:belongs,reachable:b.reachable,planned:planned,
+    *boundary=i;
+    return Snapshot{found:true,belongs:belongs,reachable:b.reachable,planned:false,
      initialized:initialized,presence:presence,selection:selection,
      candidates:mask,static_member:single,whole_member_ready:ready};
    }i=i+1;
@@ -104,14 +102,38 @@ fn main()->Output{
  if vec_len(&raw)<12{return failure(253);}let mut bytes=vec_new::<u8>();let mut i=12usize;
  while i<vec_len(&raw){match vec_try_push(&mut bytes,vec_get_copy(&raw,i)){Some(_)=>{return failure(252);},None=>{},};i=i+1;}
  let grants=vec_new::<r::Grant>();match text::from_bytes(bytes){Err(_)=>{return failure(254);},Ok(source)=>{
-  match plan::analyze(source,64,&grants){Err(e)=>{return Output{error:Some(e),invalid:false,snapshot:empty()};},
-   Ok(p)=>{return Output{error:None,invalid:invalid(&p),snapshot:observe(&p,&raw)};},};
+  match r::analyze(source,64,&grants){
+   Err(e)=>{return failure(e.code);},
+   Ok(p)=>{
+    // Snapshot this owner before lowering consumes it. An opaque constructor
+    // still has static move facts, but cannot produce an executable plan.
+    let guarded=invalid(&p);let mut boundary=0usize;
+    let mut snap=observe(&p,&raw,&mut boundary);
+    match plan::lower(p){
+     Err(e)=>{return Output{error:Some(e),invalid:guarded,snapshot:snap};},
+     Ok(program)=>{
+      if snap.found{
+       match plan::boundary_action(&program,boundary){
+        Some(index)=>{let a=plan::action(&program,index);
+         snap.planned=a.kind==3 && a.index==boundary && a.function==u32_at(&raw,0) && a.byte_offset==u32_at(&raw,4);
+        },None=>{},
+       };
+      }
+      return Output{error:None,invalid:guarded,snapshot:snap};
+     },
+    };
+   },
+  };
  }};
 }'''
 
 
 def expected(case):
-    return protocol.returned(dict(error=NONE, invalid=True, snapshot=case['expected']))
+    error = NONE
+    if 'plan_rejection_at' in case:
+        at = case['plan_rejection_at']
+        error = {'Some': dict(phase=10, code=10, position=position(case['source'].encode(), at))}
+    return protocol.returned(dict(error=error, invalid=True, snapshot=case['expected']))
 
 
 def check(case, output):
@@ -192,6 +214,15 @@ def accept(recorder, compiler, cc, result, *, directory='union-cleanup-witness')
                     result['controls'].append(case['id'] + '-' + field + '-' + repr(value))
                 else:
                     raise ValueError('accepted noninteger union witness ' + field)
+        if 'plan_rejection_at' in case:
+            bad = copy.deepcopy(observed[1])
+            bad['value']['error'] = NONE
+            try:
+                check(case, json.dumps(bad))
+            except ValueError:
+                result['controls'].append(case['id'] + '-missing-plan-diagnostic')
+            else:
+                raise ValueError('missing opaque constructor rejection')
         entry = reference_entry(folder)
         output = recorder.run([compiler, 'check', entry], expected=case['seed_exit'], kind='reference_decision_mismatch')
         if 'seed_diagnostics' in case:
@@ -199,6 +230,7 @@ def accept(recorder, compiler, cc, result, *, directory='union-cleanup-witness')
         result['cases'].append(dict(id=case['id'], status='passed', source_sha256=digest(source),
                                    reference_manifest_sha256=digest(entry), input_sha256=digest(path),
                                    output_sha256=digest(folder / 'native.json'), reference_exit=case['seed_exit'],
+                                   plan_error=observed[1]['value']['error'],
                                    reference_scope=case.get('reference_scope', 'same source accepted in Stage 0 project')))
     for case in data['reference_cleanup']:
         folder = root / case['id']
