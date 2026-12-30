@@ -71,16 +71,20 @@ class LocalReferences(unittest.TestCase):
 
     def test_match_operand_contexts(self):
         cases = v.operand_contexts()
-        self.assertEqual(len(cases), 43)
-        refusals = set()
+        self.assertEqual(len(cases), 49)
+        refusals, hosts = set(), set()
         for case in cases:
             expected = case['expected']
             if expected['status'] == 'rejected':
                 d = expected['stage0']
+                if d['code'] == 'E3001':
+                    hosts.add(case['id'])
+                    continue
                 self.assertEqual(d['code'], 'E2003')
                 self.assertTrue(case['source'].splitlines()[d['line'] - 1][d['column'] - 1:].startswith('match '))
                 refusals.add(case['id'])
         self.assertEqual(len(refusals), 20)
+        self.assertEqual(hosts, {'MC-47', 'MC-48', 'MC-49'})
         self.assertTrue({'MC-01', 'MC-02', 'MC-05', 'MC-12', 'MC-18', 'MC-30',
                          'MC-37', 'MC-40', 'MC-42', 'MC-43'} <= refusals)
         self.assertTrue({'MC-03', 'MC-04', 'MC-06', 'MC-13', 'MC-14', 'MC-31', 'MC-32', 'MC-33', 'MC-34',
