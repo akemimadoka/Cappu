@@ -7064,15 +7064,6 @@ fn own_apply_replace(
             has_origin: false,
             origin_idx: 0,
         }) { return None; }
-        if is_param_mut {
-            let mut tk = vec_get_copy(&st.own_toks, avl.tok_id);
-            if tk.tok_state != 0 { let _ = fail_sem(st, 26, line, col); return None; }
-            tk.tok_state = 2;
-            tk.dest_param = arg0.orig_param;
-            tk.dest_path_start = full_s;
-            tk.dest_path_len = full_l;
-            vec_set_copy(&mut st.own_toks, avl.tok_id, tk);
-        }
         ai = ai + 1;
     }
     lv.own_start = new_lv_s;
@@ -7412,13 +7403,6 @@ fn own_apply_call(
                                 vl.tok_id = tid;
                                 vl.moved = false;
                                 vec_set_copy(&mut st.val_own_leaves, lv.own_start + li, vl);
-                                if dst_av.orig_kind == 2 {
-                                    tk.tok_state = 2;
-                                    tk.dest_param = dst_av.orig_param;
-                                    tk.dest_path_start = vl.path_start;
-                                    tk.dest_path_len = vl.path_len;
-                                    vec_set_copy(&mut st.own_toks, tid, tk);
-                                }
                             }
                         }
                         li = li + 1;
@@ -7433,7 +7417,7 @@ fn own_apply_call(
     return Some(rv);
 }
 
-fn own_handle_return(st: &mut State, ret_val: ChkVal, line: usize, col: usize) -> bool {
+fn own_handle_return(st: &mut State, locals: &Vec<LocalSlot>, param_count: usize, ret_val: ChkVal, line: usize, col: usize) -> bool {
     let mut i = 0usize;
     while i < ret_val.own_count {
         let vl = vec_get_copy(&st.val_own_leaves, ret_val.own_start + i);
@@ -7445,18 +7429,35 @@ fn own_handle_return(st: &mut State, ret_val: ChkVal, line: usize, col: usize) -
         vec_set_copy(&mut st.own_toks, vl.tok_id, tk);
         i = i + 1;
     }
-    // Check no active non-mut-param token leaked, and merge every active token's outcome
+    // Route every live leaf still residing in an &mut parameter's storage at function exit.
+    let mut pi = 0usize;
+    while pi < param_count && pi < vec_len(locals) {
+        let lv = vec_get_copy(locals, pi);
+        if type_ref_kind(&*st, lv.ty) == 3 {
+            let mut li = 0usize;
+            while li < lv.own_count {
+                let vl = vec_get_copy(&st.val_own_leaves, lv.own_start + li);
+                if !vl.moved {
+                    let mut tk = vec_get_copy(&st.own_toks, vl.tok_id);
+                    if tk.tok_state != 0 { return fail_sem(st, 29, line, col); }
+                    tk.tok_state = 2;
+                    tk.dest_param = pi;
+                    tk.dest_path_start = vl.path_start;
+                    tk.dest_path_len = vl.path_len;
+                    vec_set_copy(&mut st.own_toks, vl.tok_id, tk);
+                }
+                li = li + 1;
+            }
+        }
+        pi = pi + 1;
+    }
+    // Check no active token leaked, and merge every active token's outcome
     let mut ti = 0usize;
     while ti < vec_len(&st.own_toks) {
         let tk = vec_get_copy(&st.own_toks, ti);
         if tk.active {
             if tk.tok_state == 0 {
-                if !tk.is_mut_param {
-                    return fail_sem(st, 29, line, col);
-                }
-                if !own_merge_tok_outcome(st, ti, 2, tk.orig_param, tk.orig_path_start, tk.orig_path_len, line, col) {
-                    return false;
-                }
+                return fail_sem(st, 29, line, col);
             } else {
                 if !own_merge_tok_outcome(st, ti, tk.tok_state, tk.dest_param, tk.dest_path_start, tk.dest_path_len, line, col) {
                     return false;
@@ -9122,7 +9123,9 @@ fn resolve_own_src_path(
             Some(fi) => { fidx = fi; },
             None => { let _ = fail_sem(st, 22, line, col); return fail_r; },
         };
-        let fty = vec_get_copy(&st.shape_fields, csd.field_start + fidx).ty;
+        let sf_o = vec_get_copy(&st.shape_fields, csd.field_start + fidx);
+        if csd.is_foreign && sf_o.is_priv { let _ = fail_sem(st, 24, line, col); return fail_r; }
+        let fty = sf_o.ty;
         if csd.has_tag && pool_eq(&st.pool, fn_s, csd.tag_payload_s) {
             if i + 3 >= end || !tok_is_byte(src, lex::get(tokens, i + 2), 46) || lex::get(tokens, i + 3).kind != 1 {
                 let _ = fail_sem(st, 22, line, col);
@@ -10462,7 +10465,7 @@ fn check_fn_body(
             i = i + 1;
             if i < limit && tok_is_byte(src, lex::get(tokens, i), 59) {
                 if f.ret_ty != 6 { return fail_sem(st, 29, pos.line, pos.column); }
-                if !own_handle_return(&mut *st, mk_val(6), pos.line, pos.column) { return false; }
+                if !own_handle_return(&mut *st, &locals, f.param_count, mk_val(6), pos.line, pos.column) { return false; }
                 i = i + 1;
             } else {
                 let mut er = ChkExprRes { ok: false, next: i, val: mk_val(0) };
@@ -10473,7 +10476,7 @@ fn check_fn_body(
                 }
                 if !er.ok { return false; }
                 if !types_equal(&*st, er.val.ty, f.ret_ty) { return fail_sem(st, 29, pos.line, pos.column); }
-                if !own_handle_return(&mut *st, er.val, pos.line, pos.column) { return false; }
+                if !own_handle_return(&mut *st, &locals, f.param_count, er.val, pos.line, pos.column) { return false; }
                 if type_holds_ref(&*st, f.ret_ty) {
                     let rrk = type_ref_kind(&*st, f.ret_ty);
                     if rrk != 0 {
@@ -10884,7 +10887,7 @@ fn check_fn_body(
         return fail_sem(st, 32, f.line, f.column);
     }
     if !fn_returns {
-        if !own_handle_return(&mut *st, mk_val(6), f.line, f.column) { return false; }
+        if !own_handle_return(&mut *st, &locals, f.param_count, mk_val(6), f.line, f.column) { return false; }
     }
     let f_line = f.line;
     let f_col = f.column;
@@ -11037,6 +11040,10 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                     }
                                     match copy_tok_to_pool(&mut *st, &src, local_tok) {
                                         Some(sl) => {
+                                            match find_imp_item(&st.pool, &st.imp_items, sl) {
+                                                Some(_) => { return fail_sem(st, 14, pos0.line, pos0.column); },
+                                                None => {},
+                                            };
                                             if !push_imp_item(&mut st.imp_items, ImpItemEntry {
                                                 local_s: sl,
                                                 pkg_seg_s: pkg_seg_s,
@@ -11070,6 +11077,10 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                                 }
                                 match copy_tok_to_pool(&mut *st, &src, alias_tok) {
                                     Some(sl) => {
+                                        match find_imp_mod(&st.pool, &st.imp_mods, sl) {
+                                            Some(_) => { return fail_sem(st, 14, pos0.line, pos0.column); },
+                                            None => {},
+                                        };
                                         if !push_imp_mod(&mut st.imp_mods, ImpModEntry {
                                             alias_s: sl,
                                             pkg_seg_s: pkg_seg_s,
@@ -11870,6 +11881,71 @@ fn extract_scalar_v1_from_source(st: &mut State) -> bool {
                             None => {},
                         };
                         cti = cti + 1;
+                    }
+                    // Reject imported items colliding with local declarations in the same namespace.
+                    let mut ici = 0usize;
+                    while ici < vec_len(&st.imp_items) {
+                        let ie = vec_get_copy(&st.imp_items, ici);
+                        let mut canon_pkg = empty_slice();
+                        let mut has_pkg_c = false;
+                        if pool_eq_lit(&st.pool, ie.pkg_seg_s, b"root") {
+                            canon_pkg = st.exp_pkg;
+                            has_pkg_c = true;
+                        } else {
+                            let mut ai = 0usize;
+                            while ai < vec_len(&st.exp_aliases) && !has_pkg_c {
+                                let ae = vec_get_copy(&st.exp_aliases, ai);
+                                if pool_eq(&st.pool, ae.alias_s, ie.pkg_seg_s) {
+                                    canon_pkg = ae.pkg_s;
+                                    has_pkg_c = true;
+                                }
+                                ai = ai + 1;
+                            }
+                        }
+                        if has_pkg_c && ie.mod_tail_s.start < ie.mod_tail_s.end {
+                            let ms_s = vec_len(&st.pool);
+                            if !append_pool_slice(&mut st.pool, canon_pkg)
+                                || !append_pool_lit(&mut st.pool, b"::")
+                                || !append_pool_slice(&mut st.pool, ie.mod_tail_s) {
+                                return fail_fmt(st, 99, 0, 0);
+                            }
+                            let cmod = Slice { start: ms_s, end: vec_len(&st.pool) };
+                            match find_exp_dep(&st.pool, &st.exp_deps, cmod) {
+                                Some(di) => {
+                                    if vec_get_copy(&st.exp_deps, di).has_iface {
+                                        if find_dep_fn(&*st, cmod, ie.local_s) {
+                                            match resolve_mod_fn(&st.pool, &mod_fns, ie.local_s) {
+                                                Some(fi_c) => {
+                                                    let mfc = vec_get_copy(&mod_fns, fi_c);
+                                                    return fail_sem(st, 14, mfc.line, mfc.column);
+                                                },
+                                                None => {},
+                                            };
+                                        }
+                                        let has_dep_ty = match find_dep_type(&*st, cmod, ie.local_s) { Some(_) => true, None => false };
+                                        let has_dep_cp = match find_dep_concept(&*st, cmod, ie.local_s) { Some(_) => true, None => false };
+                                        if has_dep_ty || has_dep_cp {
+                                            match resolve_mod_type_decl(&st.pool, &mod_types, ie.local_s) {
+                                                Some(ti_c) => {
+                                                    let tdc = vec_get_copy(&mod_types, ti_c);
+                                                    return fail_sem(st, 14, tdc.line, tdc.column);
+                                                },
+                                                None => {},
+                                            };
+                                            match find_mod_concept(&*st, ie.local_s) {
+                                                Some(ci_c) => {
+                                                    let mcc = vec_get_copy(&st.mod_concepts, ci_c);
+                                                    return fail_sem(st, 14, mcc.line, mcc.column);
+                                                },
+                                                None => {},
+                                            };
+                                        }
+                                    }
+                                },
+                                None => {},
+                            };
+                        }
+                        ici = ici + 1;
                     }
                     // Pass 1.5: Resolve transparent type shapes and function signatures.
                     if !resolve_all_mod_types(&mut *st, &mut mod_types, &mod_tfields) {

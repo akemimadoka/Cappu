@@ -1851,6 +1851,34 @@ def accept(recorder, binary, cc):
         ("emit-foreign-writes-private", ("root", "root", "root::dep"),
          "import root::dep as d;\npub fn f(c: &mut d::C) writes(c.w) { }\n",
          "semantic_mismatch"),
+        ("emit-foreign-own-private-path", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(e: d::Either) -> d::Ticket +d::Live"
+         " ensures ownership { return <- e.payload.a; return <- e.payload.b; } { return d::unwrap(e); }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-dup-alias", ("root", "root", "root::dep"),
+         "import root::dep as d;\nimport root::dep as d;\npub fn f() -> i32 { return d::g(); }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-dup-item", ("root", "root", "root::dep"),
+         "import root::dep::{g, g};\npub fn f() -> i32 { return g(); }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-collide-local-fn", ("root", "root", "root::dep"),
+         "import root::dep::{g};\nfn g() -> i32 { return 3; }\npub fn f() -> i32 { return g(); }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-collide-local-type", ("root", "root", "root::dep"),
+         "import root::dep::{P};\ntype P = { z: bool };\npub fn f(a: P) -> bool { return a.z; }\n",
+         "semantic_mismatch"),
+        ("emit-foreign-double-swap-ok", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(h: &mut d::Hold, t: d::Ticket +d::Live) -> d::Ticket +d::Live"
+         " ensures ownership { return <- t; h.t <- h.t; }"
+         " { let x = d::swap(h, t); return d::swap(h, x); }\n",
+         ['"dest":{"kind":"return","path":[]},"input_param":1,"input_path":[]']),
+        ("emit-foreign-swap-leak", ("root", "root", "root::dep"),
+         "import root::dep as d;\n"
+         "pub fn f(h: &mut d::Hold, t: d::Ticket +d::Live)"
+         " { let x = d::swap(h, t); }\n",
+         "semantic_mismatch"),
     )
     dep_cache = {}
     slice3d_count = 0
