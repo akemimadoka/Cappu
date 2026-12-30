@@ -34,6 +34,11 @@ fn evaluate(p: &instances::Instances, d: &mut Data, id: usize) -> result::Result
         if t.kind >= 7 { size = 16; }
         return result::ok(Some(Layout { known: true, size: size, alignment: 8 }));
     }
+    // Global Vec<T> stores a pointer, length and capacity. No element
+    // bytes are inline, even when T is opaque or has zero size.
+    if t.kind == 10 {
+        return result::ok(Some(Layout { known: true, size: 24, alignment: 8 }));
+    }
     if t.kind == 9 {
         let base = instances::argument(p, t.arguments.start);
         if !vec_get_copy(&d.ready, base) { return result::ok(None); }
@@ -105,9 +110,6 @@ fn build(p: &instances::Instances) -> result::Result<Data, Diagnostic> {
     return result::ok(d);
 }
 pub fn resolve(p: instances::Instances) -> result::Result<Layouts, Diagnostic> {
-    match instances::vector_origin(&p) {
-        Some(at) => { return result::err(error(&p, 10, at)); }, None => {},
-    };
     match build(&p) {
         Err(e) => { return result::err(e); },
         Ok(data) => { return result::ok(Layouts { instances: p, data: data }); },

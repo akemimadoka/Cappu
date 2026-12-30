@@ -575,33 +575,181 @@
   {
    "id": "TL-27",
    "source": "fn f(v:Vec<i32>){} fn main()->i32{return 0;}\n",
-   "probe": 0,
+   "probe": 7,
    "stage0": {
     "status": "ok"
    },
    "expected": {
-    "error": {
-     "phase": 6,
-     "code": 10,
-     "line": 1,
-     "column": 8
-    }
+    "known": true,
+    "size": 24,
+    "alignment": 8,
+    "offsets": []
    },
-   "c": null
+   "c": {
+    "declarations": "typedef struct { void *data; size_t len, cap; } V;",
+    "type": "V",
+    "fields": []
+   }
   },
   {
    "id": "TL-28",
    "source": "type Box<T>={v:Vec<T>};fn f(a:&mut Box<i32>){} fn main()->i32{return 0;}\n",
-   "probe": 0,
+   "probe": 15,
    "stage0": {
     "status": "ok"
    },
    "expected": {
+    "known": true,
+    "size": 24,
+    "alignment": 8,
+    "offsets": []
+   },
+   "c": {
+    "declarations": "typedef struct { void *data; size_t len, cap; } V;",
+    "type": "V",
+    "fields": []
+   }
+  },
+  {
+   "id": "TL-29",
+   "source": "fn f(v:Vec<Vec<void>>){} fn main()->i32{return 0;}\n",
+   "probe": 7,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 24,
+    "alignment": 8,
+    "offsets": []
+   },
+   "c": {
+    "declarations": "typedef struct { void *data; size_t len, cap; } V;",
+    "type": "V",
+    "fields": []
+   }
+  },
+  {
+   "id": "TL-30",
+   "source": "type Packet<T>={flag:u8,items:Vec<T>,tag:u32};fn f<T>(p:Packet<T>)->Packet<T>{return p;} fn main()->i32{return 0;}\n",
+   "probe": 56,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 40,
+    "alignment": 8,
+    "offsets": [
+     0,
+     8,
+     32
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct { void *data; size_t len, cap; } V;typedef struct {uint8_t flag; V items; uint32_t tag;} P;",
+    "type": "P",
+    "fields": [
+     "flag",
+     "items",
+     "tag"
+    ]
+   }
+  },
+  {
+   "id": "TL-31",
+   "source": "fn f(v:&mut Vec<i32>){} fn main()->i32{return 0;}\n",
+   "probe": 12,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 8,
+    "alignment": 8,
+    "offsets": []
+   },
+   "c": {
+    "declarations": "typedef struct { void *data; size_t len, cap; } V;",
+    "type": "V *",
+    "fields": []
+   }
+  },
+  {
+   "id": "TL-32",
+   "source": "fn f(v:&[Vec<u8>]){} fn main()->i32{return 0;}\n",
+   "probe": 9,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 16,
+    "alignment": 8,
+    "offsets": []
+   },
+   "c": {
+    "declarations": "typedef struct { void *data; size_t len, cap; } V;typedef struct {const V *data; size_t len;} Slice;",
+    "type": "Slice",
+    "fields": []
+   }
+  },
+  {
+   "id": "TL-33",
+   "source": "class Vec<T>{x:T}fn f(v:Vec<u8>){} fn main()->i32{return 0;}\n",
+   "probe": 24,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": true,
+    "size": 1,
+    "alignment": 1,
+    "offsets": [
+     0
+    ]
+   },
+   "c": {
+    "declarations": "typedef struct {uint8_t x;} P;",
+    "type": "P",
+    "fields": [
+     "x"
+    ]
+   }
+  },
+  {
+   "id": "TL-34",
+   "source": "type Mixed<T>={items:Vec<T>,other:T};fn f<T>(p:Mixed<T>)->Mixed<T>{return p;} fn main()->i32{return 0;}\n",
+   "probe": 47,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "known": false,
+    "size": 0,
+    "alignment": 0,
+    "offsets": [
+     null,
+     null
+    ]
+   },
+   "c": null
+  },
+  {
+   "id": "TL-35",
+   "source": "type R={x:&i32};fn f(a:Vec<R>){} fn main()->i32{return 0;}\n",
+   "probe": 23,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
     "error": {
-     "phase": 6,
+     "phase": 5,
      "code": 10,
      "line": 1,
-     "column": 16
+     "column": 24
     }
    },
    "c": null

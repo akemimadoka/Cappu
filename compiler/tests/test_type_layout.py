@@ -15,7 +15,7 @@ class TypeLayout(unittest.TestCase):
             v.check(case, json.dumps(v.expected(case)))
 
     def test_layout_numbers_and_known_flag_are_checked(self):
-        for index in (0, 3, 9, 13, 20, 24, 25):
+        for index in (0, 3, 9, 13, 20, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33):
             case = v.fixtures()[index]
             output = v.expected(case)
             for field in ('known', 'size', 'alignment'):
@@ -26,7 +26,7 @@ class TypeLayout(unittest.TestCase):
                     v.check(case, json.dumps(bad))
 
     def test_offsets_erasure_and_unknown_are_checked(self):
-        for index in (3, 5, 10, 11, 13, 20):
+        for index in (3, 5, 10, 11, 13, 20, 26, 29, 32, 33):
             case = v.fixtures()[index]
             output = v.expected(case)
             for i in range(4):
