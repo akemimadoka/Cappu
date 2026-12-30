@@ -35,6 +35,20 @@ class TypeProperties(unittest.TestCase):
         with self.assertRaises(ValueError):
             v.check(case, json.dumps(bad))
 
+    def test_vector_ownership_preserves_the_element_drop_requirement(self):
+        cases = {c['id']: c for c in v.fixtures()}
+        for name in ('TP-21', 'TP-22', 'TP-23', 'TP-24', 'TP-25', 'TP-26', 'TP-34'):
+            expected = cases[name]['expected']
+            self.assertFalse(expected['copyable']['possible'])
+        for name, param, holds in (('TP-22', 0, False), ('TP-23', 0, True),
+                                   ('TP-24', 0, True), ('TP-34', 2, False)):
+            drop = cases[name]['expected']['discardable']
+            self.assertEqual(drop, dict(possible=True, holds=holds,
+                                        requirements=[dict(parameter=param, copyable=False)]))
+        self.assertFalse(cases['TP-25']['expected']['discardable']['possible'])
+        for name in ('TP-32', 'TP-35', 'TP-36'):
+            self.assertEqual(cases[name]['stage0'], dict(status='unsupported', code='E0002', exit=2))
+
     def test_diagnostics_are_checked(self):
         for case in v.fixtures():
             if 'error' not in case['expected']:

@@ -22,7 +22,7 @@ def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding='utf-8'))
     require(data.get('schema') == 1 and data.get('scope') == 'f0-type-names', 'wrong type name scope')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'TN-{i:02d}' for i in range(1, 19)], 'missing name cases')
+    require([c['id'] for c in cases] == [f'TN-{i:02d}' for i in range(1, 27)], 'missing name cases')
     return cases
 
 

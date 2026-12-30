@@ -19,6 +19,18 @@ class TypeNames(unittest.TestCase):
             with self.assertRaises(ValueError):
                 v.check(case, json.dumps(bad))
 
+    def test_vector_and_local_type_heads_are_distinct(self):
+        cases = {c['id']: c for c in v.fixtures()}
+        for name, index, kind in (('TN-16', 1, 3), ('TN-19', 2, 3),
+                                  ('TN-20', 2, 2), ('TN-21', 0, 1)):
+            case = cases[name]
+            output = copy.deepcopy(v.expected(case))
+            head = output['value']['rows'][f'h{index}']
+            self.assertEqual(head['kind'], kind)
+            head['kind'] = 2 if kind == 3 else 3
+            with self.assertRaises(ValueError):
+                v.check(case, json.dumps(output))
+
     def test_missing_rows_are_not_a_success(self):
         case = v.fixtures()[0]
         output = v.expected(case)
