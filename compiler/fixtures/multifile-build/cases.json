@@ -197,11 +197,11 @@
     },
     {
       "id": "C1361",
-      "name": "unsupported-pub-class-preserves-artifacts",
+      "name": "unsupported-drop-class-preserves-artifacts",
       "manifest": "cappu.toml",
       "files": {
         "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
-        "main.cappu": "pub class Holder { x: i32 }\nfn main() -> i32 { return 0; }\n"
+        "main.cappu": "pub class Holder { priv x: i32, drop(&mut self) { self.x = 0; } }\nfn main() -> i32 { return 0; }\n"
       },
       "preserve_existing": true,
       "expected": {

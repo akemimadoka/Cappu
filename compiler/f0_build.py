@@ -36,6 +36,7 @@ TARGET_ENDIAN = "little"
 TARGET_LAYOUT = "c11-v1"
 TARGET_PTR_BITS = 64
 TRUST_BINDING = "none-v1"
+DEFAULT_FUEL = 200000000
 
 
 def _loads_strict_json(text):
@@ -254,7 +255,7 @@ def build_project(
     cc_args=(),
     emit_c_path=None,
     artifacts_dir=None,
-    fuel=50000000,
+    fuel=DEFAULT_FUEL,
     timeout=120,
 ):
     """Execute a full J2-compliant multi-file F0 build and return a structured result dict."""
@@ -494,7 +495,7 @@ def main(argv=None):
     parser.add_argument("--cc-arg", action="append", default=[])
     parser.add_argument("--emit-c", type=Path)
     parser.add_argument("--artifacts-dir", type=Path)
-    parser.add_argument("--fuel", type=int, default=50000000)
+    parser.add_argument("--fuel", type=int, default=DEFAULT_FUEL)
     args = parser.parse_args(argv)
     res = build_project(
         args.manifest,

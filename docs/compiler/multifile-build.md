@@ -6,9 +6,10 @@
 
 - **纯 Cappu 构建编译器（`compiler/src/multifile_build.cappu`、`compiler/build-driver/`）**：
   - 复用 A5.1 `module_graph::run_bundle` 完成封闭清单、物理文件身份去重、无加载序号依赖的规范身份（`root` / `dep:<alias_path>`）与拓扑序校验；
-  - 按拓扑序为每个模块生成规范 J1 v1 `.cappui` 与 `.cappui.check`（纯 Cappu FIPS 180-4 SHA-256 绑定 `graph_digest`、源码/清单哈希、目标四元组与依赖接口哈希）；
-  - 严格按已检查依赖模块的 `.cappui` 公开导出表校验跨模块调用（拒收私有函数调用 `E1011`、未知导出 `E1011`、参数个数或标量类型不匹配 `E2001`），遇到非标量/聚合/泛型声明报 `E0002`；
-  - 对单态标量多文件项目生成完整、无 C11 UB 的单一 C11 翻译单元（受检 `i32`/`u32`/`u8`/`usize` 算术、规范模块编号修饰避免跨包重名冲突、Trap 退出码 3）。
+  - 按拓扑序直接调用 A5.5 `interface::run_bundle`（传入上游直接依赖 `.cappui` 作为 `DEP_INTERFACE`）完成模块接口检查并生成规范 J1 v1 / v2 `.cappui` 与 `.cappui.check`（纯标量含 `&[u8]` 切片操作模块保留 v1 回退）；
+  - 严格按已检查依赖模块的 `.cappui` 公开导出表校验跨模块调用与类型可见性（拒收私有函数调用、未知导出、私有类字段跨模块访问 `E1012`、跨模块同名名义类混用、参数个数或类型不匹配）；
+  - 复用 `layout_math.cappu` 计算 64 位结构布局，对单态标量、静态字节串及值语义聚合（公开/私有透明记录、名义类、空 ZST 记录与嵌套记录）生成完整、无 C11 UB 的单一 C11 翻译单元（透明记录按结构去重为共享 C 结构体、名义类按定义模块隔离 C 名称、空结构体补 `uint8_t _zst;` 占位、受检算术 Trap 退出码 3）；
+  - **Slice 1 边界**：`union`、带 `drop` 的类、线性概念 / `+C` / `~C`、`unsafe extern`、普通引用 `&T` / `&mut T`、`ensures` / `writes`、泛型声明、字段赋值（`p.x = ...`）、`void` 字段、入口函数 `main` 返回聚合 / `&[u8]`，以及同模块内函数签名对尚未声明的后续 `type`/`class` 的前向引用，在构建入口均明确报 `E0002`（退出码 2）并保持旧产物不变；聚合/资源与清理留待 Slice 2 接入 `resource_* → resource_cleanup → c11_resource`。根入口 `main` 仅查找 `root::main` 自身定义的函数，不接受经 `import ...::{go as main}` / `{main}` 导入的函数。
 - **薄宿主 J2 调度器（`compiler/f0_build.py`）**：
   - 仅执行 OS 边界工作：项目字节与 `(st_dev, st_ino)` 采集、输出别名校验、隔离暂存目录管理与外部 C 工具链调度；
   - **输出别名防护与无碰撞接口命名**：写任何字节前先通过规范路径、符号链接与硬链接 `(st_dev, st_ino)` 校验输出可执行文件、`.c` 及全部接口产物不得与任何清单/源码互为别名，也不得彼此重复（退出码 `4` / `output_alias`）；规范模块身份到 `.cappui`/`.cappui.check` 文件名采用纯小写 `[a-z0-9_-]` 可逆单射编码（`::` 映射为 `-`，其余非 `[a-z0-9]` 字节逐字节转义为 `_<hex>`，超长身份追加独立 `_h<sha256>` 后缀），确保 `root::lib::util` 与 `root::lib__util`、`root::Foo` 与 `root::foo` 等合法不同模块身份在大小写不敏感文件系统上也永不碰撞；
@@ -24,7 +25,8 @@
 
 ## 当前边界与后续对接
 
-- 本交付覆盖单态标量多文件/多包项目的真实 F0 构建与 J2 调度契约；待主栈 A1–A4（#31 / #33 / #36 / #46）与车道 B 的清理/聚合后端及 B6 全部合入 `main` 后，将在 A6 阶段对接聚合/资源/清理后端与 Stage 0 B6 双向接口核对。
+- Slice 1 已覆盖单态标量、静态字节串与值语义聚合（透明记录与名义类），直接消费 `compiler/fixtures/project-priors/cases.json` 中的 `A6-01`、`A6-04`、`A6-05` 及跨模块结构相等、同名名义类隔离、ZST/嵌套记录与 `E0002` 边界回归；`f0_projects_verified` 在全部 A6 样例接通前保持 `false`。
+- Slice 2（`A6-02`/`06`/`07` 借用与来源、`A6-03`/`08`/`09` 线性票据与析构清理）将按三车道共识对接 `resource_* → resource_cleanup → c11_resource` 路径。
 - 独立运行方式：
 
 ```powershell
