@@ -436,12 +436,181 @@ def accept(recorder, binary, cc):
                 "preserved_existing": bool(case.get("preserve_existing")),
             })
 
+    # A5/J2 Slice 1: aggregate project consumption directly reading frozen A6-01, A6-04, A6-05 priors
+    # plus cross-module structural record equality, nominal class identity isolation, ZST/void fields, and E0002 boundaries.
+    priors_path = COMPILER_MANIFEST.parent / "fixtures" / "project-priors" / "cases.json"
+    priors_data = json.loads(priors_path.read_text(encoding="utf-8"))
+    priors_by_id = {c["id"]: c for c in priors_data["cases"]}
+    s1_cases = [
+        {
+            "id": "A6-01",
+            "files": {
+                "cappu.toml": priors_data["manifest"],
+                "api.cappu": priors_data["providers"][priors_by_id["A6-01"]["provider"]],
+                "main.cappu": priors_by_id["A6-01"]["main"],
+            },
+            "expected": {"status": "ok", "value": priors_by_id["A6-01"]["project_outcome"]},
+        },
+        {
+            "id": "A6-04",
+            "files": {
+                "cappu.toml": priors_data["manifest"],
+                "api.cappu": priors_data["providers"][priors_by_id["A6-04"]["provider"]],
+                "main.cappu": priors_by_id["A6-04"]["main"],
+            },
+            "expected": {"status": "ok", "value": priors_by_id["A6-04"]["project_outcome"]},
+        },
+        {
+            "id": "A6-05",
+            "files": {
+                "cappu.toml": priors_data["manifest"],
+                "api.cappu": priors_data["providers"][priors_by_id["A6-05"]["provider"]],
+                "main.cappu": priors_by_id["A6-05"]["main"],
+            },
+            "expected": {
+                "status": "error",
+                "category": "frontend_error",
+                "exit_code": 1,
+                "code": "E1012",
+                "file": "main",
+                "line": 5,
+            },
+        },
+        {
+            "id": "A6-02-s1-unsup",
+            "files": {
+                "cappu.toml": priors_data["manifest"],
+                "api.cappu": priors_data["providers"][priors_by_id["A6-02"]["provider"]],
+                "main.cappu": priors_by_id["A6-02"]["main"],
+            },
+            "expected": {"status": "error", "category": "unsupported_feature", "exit_code": 2, "code": "E0002"},
+        },
+        {
+            "id": "A6-03-s1-unsup",
+            "files": {
+                "cappu.toml": priors_data["manifest"],
+                "api.cappu": priors_data["providers"][priors_by_id["A6-03"]["provider"]],
+                "main.cappu": priors_by_id["A6-03"]["main"],
+            },
+            "expected": {"status": "error", "category": "unsupported_feature", "exit_code": 2, "code": "E0002"},
+        },
+        {
+            "id": "s1-structural-record-cross-mod",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\na = \"a.cappu\"\nb = \"b.cappu\"\n",
+                "a.cappu": "pub type Pair = { x: i32, y: i32 };\npub fn make(x: i32, y: i32) -> Pair { return Pair { x: x, y: y }; }\n",
+                "b.cappu": "pub type Pair = { x: i32, y: i32 };\npub fn total(p: Pair) -> i32 { return p.x + p.y; }\n",
+                "main.cappu": "import root::a as a;\nimport root::b as b;\nfn main() -> i32 { let p = a::make(17, 25); return b::total(p); }\n",
+            },
+            "expected": {"status": "ok", "value": 42},
+        },
+        {
+            "id": "s1-nominal-class-same-name-ok",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\na = \"a.cappu\"\nb = \"b.cappu\"\n",
+                "a.cappu": "pub class Box { priv v: i32 }\npub fn make(n: i32) -> Box { return Box { v: n }; }\npub fn reveal(b: Box) -> i32 { return b.v; }\n",
+                "b.cappu": "pub class Box { priv v: i32 }\npub fn make(n: i32) -> Box { return Box { v: n }; }\npub fn reveal(b: Box) -> i32 { return b.v; }\n",
+                "main.cappu": "import root::a as a;\nimport root::b as b;\nfn main() -> i32 { return a::reveal(a::make(10)) + b::reveal(b::make(32)); }\n",
+            },
+            "expected": {"status": "ok", "value": 42},
+        },
+        {
+            "id": "s1-nominal-class-mismatch-reject",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\na = \"a.cappu\"\nb = \"b.cappu\"\n",
+                "a.cappu": "pub class Box { pub v: i32 }\npub fn make(n: i32) -> Box { return Box { v: n }; }\n",
+                "b.cappu": "pub class Box { pub v: i32 }\npub fn reveal(b: Box) -> i32 { return b.v; }\n",
+                "main.cappu": "import root::a as a;\nimport root::b as b;\nfn main() -> i32 { return b::reveal(a::make(10)); }\n",
+            },
+            "expected": {"status": "error", "category": "frontend_error", "exit_code": 1},
+        },
+        {
+            "id": "s1-zst-and-nested-record",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\napi = \"api.cappu\"\n",
+                "api.cappu": (
+                    "pub type Empty = {};\n"
+                    "pub type WithEmpty = { a: i32, e: Empty, b: i32 };\n"
+                    "pub fn make_empty() -> Empty { return Empty {}; }\n"
+                    "pub fn make_we(x: i32, y: i32) -> WithEmpty { return WithEmpty { a: x, e: make_empty(), b: y }; }\n"
+                    "pub fn sum_we(e: Empty, w: WithEmpty) -> i32 { let _ = e; return w.a + w.b; }\n"
+                ),
+                "main.cappu": (
+                    "import root::api as api;\n"
+                    "fn main() -> i32 { let e = api::make_empty(); let w = api::make_we(17, 25); return api::sum_we(e, w); }\n"
+                ),
+            },
+            "expected": {"status": "ok", "value": 42},
+        },
+    ]
+
+    s1_records = []
+    for sc in s1_cases:
+        sid = sc["id"]
+        exp = sc["expected"]
+        sdir = root / f"s1-{sid}"
+        pdir = sdir / "project"
+        odir = sdir / "out"
+        adir = odir / "interfaces"
+        odir.mkdir(parents=True, exist_ok=True)
+        for rel, content in sc["files"].items():
+            fp = pdir / rel
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            fp.write_text(content, encoding="utf-8", newline="\n")
+        man = pdir / "cappu.toml"
+        texe = odir / ("app" + suffix)
+        tc = odir / "app.c"
+        if exp["status"] == "ok":
+            res = f0_build.build_project(
+                man, texe, build_driver_exe=driver_exe, cc=cc, emit_c_path=tc, artifacts_dir=adir,
+            )
+            if res["status"] != "ok" or res["exit_code"] != 0:
+                raise LexerFailure("outcome_mismatch", f"{sid}: expected ok, observed {res}")
+            _check_driver_envelope(res["driver_outcome"], sid)
+            run_dir = sdir / "run"
+            run_dir.mkdir()
+            copied_app = run_dir / texe.name
+            shutil.copy2(texe, copied_app)
+            proc = subprocess.run(
+                [str(copied_app)], capture_output=True, text=True, cwd=str(run_dir),
+                env={**os.environ, "PATH": ""}, timeout=30, check=False,
+            )
+            if proc.returncode != 0:
+                raise LexerFailure("outcome_mismatch", f"{sid}: standalone app exited {proc.returncode}: {proc.stderr!r}")
+            got = _loads_strict_json(proc.stdout)
+            if got.get("status") != "returned" or got.get("value") != exp["value"]:
+                raise LexerFailure("outcome_mismatch", f"{sid}: expected value {exp['value']!r}, got {got!r}")
+            s0_out = _loads_strict_json(recorder.run([binary, "run", man], expected=0, kind="decision_mismatch"))
+            if s0_out.get("status") != "returned" or s0_out.get("value") != exp["value"]:
+                raise LexerFailure("outcome_mismatch", f"{sid}: Stage 0 returned {s0_out!r}, expected {exp['value']!r}")
+            s1_records.append({"id": sid, "status": "passed", "value": got["value"], "modules": len(res["modules"])})
+        else:
+            texe.write_bytes(SENTINEL_EXE)
+            tc.write_bytes(SENTINEL_C)
+            res = f0_build.build_project(
+                man, texe, build_driver_exe=driver_exe, cc=cc, emit_c_path=tc, artifacts_dir=adir,
+            )
+            if res["status"] != "error" or res["category"] != exp["category"] or res["exit_code"] != exp["exit_code"]:
+                raise LexerFailure("outcome_mismatch", f"{sid}: expected {exp}, observed {res}")
+            if "code" in exp and res.get("code") != exp["code"]:
+                raise LexerFailure("outcome_mismatch", f"{sid}: expected code {exp['code']}, observed {res}")
+            if "file" in exp and res.get("payload", {}).get("file") != exp["file"]:
+                raise LexerFailure("outcome_mismatch", f"{sid}: expected file {exp['file']}, observed {res.get('payload')}")
+            if "line" in exp and res.get("payload", {}).get("line") != exp["line"]:
+                raise LexerFailure("outcome_mismatch", f"{sid}: expected line {exp['line']}, observed {res.get('payload')}")
+            if texe.read_bytes() != SENTINEL_EXE or tc.read_bytes() != SENTINEL_C:
+                raise LexerFailure("outcome_mismatch", f"{sid}: existing .c or executable was modified on failure")
+            if adir.exists() and any(adir.iterdir()):
+                raise LexerFailure("outcome_mismatch", f"{sid}: interface artifacts emitted on failure")
+            s1_records.append({"id": sid, "status": "passed", "category": res["category"], "code": res.get("code")})
+
     return {
         "status": "passed",
         "driver_binary": driver_exe.relative_to(recorder.directory).as_posix(),
         "driver_binary_sha256": digest(driver_exe),
         "driver_c_sha256": digest(driver_artifact.with_suffix(".c")),
         "cases": records,
+        "slice1_cases": s1_records,
     }
 
 

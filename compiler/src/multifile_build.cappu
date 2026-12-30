@@ -2,6 +2,8 @@ import root::source as text;
 import root::lexer as lex;
 import root::manifest as manifest;
 import root::module_graph as graph;
+import root::interface as iface;
+import root::layout_math as layout_math;
 import root::sha256 as sha256;
 import std::result as result;
 
@@ -47,8 +49,11 @@ type ModRec = {
     src_raw: Slice,
     imp_start: usize,
     imp_count: usize,
+    type_start: usize,
+    type_count: usize,
     fn_start: usize,
     fn_count: usize,
+    uses_v2: bool,
     cappui_s: Slice,
     check_s: Slice,
     iface_sha_s: Slice,
@@ -68,12 +73,34 @@ type ItemImpEdge = {
     target_mod: usize,
     orig_s: Slice,
     target_fn: usize,
+    target_ty: usize,
+    target_is_type: bool,
     resolved: bool,
+};
+
+type FieldRec = {
+    name_s: Slice,
+    ty: usize,
+    is_priv: bool,
+};
+
+type TypeRec = {
+    is_class: bool,
+    is_pub: bool,
+    is_copy: bool,
+    def_mod: usize,
+    name_s: Slice,
+    field_start: usize,
+    field_count: usize,
+    size: usize,
+    align: usize,
+    has_stored_field: bool,
+    canon_c_id: usize,
 };
 
 type ParamRec = {
     name_s: Slice,
-    ty: u8, // 1=bool, 2=i32, 3=u8, 4=u32, 5=usize, 6=void
+    ty: usize, // 1=bool, 2=i32, 3=u8, 4=u32, 5=usize, 6=void, 8=&[u8], >=9=TypeRec(ty-9)
 };
 
 type FnRec = {
@@ -82,7 +109,7 @@ type FnRec = {
     name_s: Slice,
     param_start: usize,
     param_count: usize,
-    ret_ty: u8,
+    ret_ty: usize,
     body_start: usize,
     body_end: usize,
     line: usize,
@@ -91,27 +118,39 @@ type FnRec = {
 
 type LocalVar = {
     name_s: Slice,
-    ty: u8,
+    ty: usize,
     is_mut: bool,
     c_id: usize,
     depth: usize,
 };
 
 type ExprVal = {
-    ty: u8,       // 0 = unsuffixed int literal, 1..6 = concrete scalar
+    ty: usize,    // 0=unsuffixed int, 1..6=scalar, 7=deferred INT32_MIN, 8=&[u8], >=9=TypeRec(ty-9)
     c_s: Slice,   // C11 expression text in st.cpool
     int_val: usize,
     const_bool: u8, // 0=unknown, 1=known_false, 2=known_true
 };
 
 type OpEntry = {
-    kind: u8, // 1=binop, 2=unop, 3=lparen, 4=call
+    kind: u8, // 1=binop, 2=unop, 3=lparen, 4=call, 5=slice_len, 6=slice_get, 7=record_lit
     op: u8,   // binop: 1=||, 2=&&, 3===, 4=!=, 5=<, 6=<=, 7=>, 8=>=, 9=+, 10=-, 11=*, 12=/, 13=%; unop: 1=-, 2=!
     prec: u8,
     fn_idx: usize,
     arg_count: usize,
     args_s: Slice,
     pre_s: Slice,
+};
+
+type LitFrame = {
+    ty: usize,
+    val_start: usize,
+    cur_fidx: usize,
+};
+
+type LitFieldVal = {
+    fidx: usize,
+    temp_id: usize,
+    is_void: bool,
 };
 
 type BlockFrame = {
@@ -141,6 +180,8 @@ class State {
     imps: Vec<ImpEdge>,
     item_imps: Vec<ItemImpEdge>,
     order: Vec<usize>,
+    types: Vec<TypeRec>,
+    fields: Vec<FieldRec>,
     fns: Vec<FnRec>,
     params: Vec<ParamRec>,
     root_idx: usize,
@@ -148,13 +189,16 @@ class State {
     main_fn_idx: usize,
     has_main: bool,
     c_out: Vec<u8>,
-    temps: Vec<u8>,
+    temps: Vec<usize>,
+    cur_mod_idx: usize,
+    has_cur_mod: bool,
     // Error tracking
     failed: bool,
     code: u32,
     reason: u8,
     err_line: usize,
     err_col: usize,
+    err_file_s: Slice,
 }
 
 fn empty_sl() -> Slice { return Slice { start: 0, end: 0 }; }
@@ -208,6 +252,18 @@ fn push_op(v: &mut Vec<OpEntry>, x: OpEntry) -> bool {
 fn push_blk(v: &mut Vec<BlockFrame>, x: BlockFrame) -> bool {
     match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
 }
+fn push_type(v: &mut Vec<TypeRec>, x: TypeRec) -> bool {
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
+}
+fn push_field(v: &mut Vec<FieldRec>, x: FieldRec) -> bool {
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
+}
+fn push_lit_frame(v: &mut Vec<LitFrame>, x: LitFrame) -> bool {
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
+}
+fn push_lit_fval(v: &mut Vec<LitFieldVal>, x: LitFieldVal) -> bool {
+    match vec_try_push(v, x) { Some(_) => { return false; }, None => { return true; } };
+}
 
 fn fail(st: &mut State, code: u32, reason: u8, line: usize, col: usize) -> bool {
     st.failed = true;
@@ -215,6 +271,9 @@ fn fail(st: &mut State, code: u32, reason: u8, line: usize, col: usize) -> bool 
     st.reason = reason;
     st.err_line = line;
     st.err_col = col;
+    if st.has_cur_mod && st.cur_mod_idx < vec_len(&st.mods) {
+        st.err_file_s = vec_get_copy(&st.mods, st.cur_mod_idx).path_s;
+    }
     return false;
 }
 
@@ -287,7 +346,7 @@ fn pool_eq_lit(p: &Vec<u8>, s: Slice, lit: &[u8]) -> bool {
     return true;
 }
 
-fn scalar_tag(pool: &Vec<u8>, s: Slice, allow_void: bool) -> u8 {
+fn scalar_tag(pool: &Vec<u8>, s: Slice, allow_void: bool) -> usize {
     if pool_eq_lit(pool, s, b"bool") { return 1; }      // bool
     if pool_eq_lit(pool, s, b"i32") { return 2; }            // i32
     if pool_eq_lit(pool, s, b"u8") { return 3; }                // u8
@@ -526,7 +585,7 @@ fn load_verified_project_sources(st: &mut State) -> bool {
             match copy_raw_to_pool(&mut *st, p_s, p_e) { Some(sl) => { path_sl = sl; }, None => { return false; } };
             if !push_mod(&mut st.mods, ModRec {
                 pkg_idx: ps, path_s: path_sl, canon_s: empty_sl(), src_raw: Slice { start: s_s, end: s_e },
-                imp_start: 0, imp_count: 0, fn_start: 0, fn_count: 0,
+                imp_start: 0, imp_count: 0, type_start: 0, type_count: 0, fn_start: 0, fn_count: 0, uses_v2: false,
                 cappui_s: empty_sl(), check_s: empty_sl(), iface_sha_s: empty_sl(), src_sha_s: empty_sl(), man_sha_s: empty_sl(),
             }) { return fail(st, 1, 99, 0, 0); }
             at = s_e + 1;
@@ -756,7 +815,8 @@ fn parse_graph_order_and_imports(st: &mut State, gjson: &Vec<u8>) -> bool {
                 match find_mod_by_canon(st, s_from) { Some(id) => { f_idx = id; }, None => { return fail(st, 1, 3, 0, 0); } };
                 match find_mod_by_canon(st, s_to) { Some(id) => { t_idx = id; }, None => { return fail(st, 1, 3, 0, 0); } };
                 if !push_item_imp(&mut st.item_imps, ItemImpEdge {
-                    mod_idx: f_idx, local_s: s_local, target_mod: t_idx, orig_s: s_orig, target_fn: 0, resolved: false,
+                    mod_idx: f_idx, local_s: s_local, target_mod: t_idx, orig_s: s_orig,
+                    target_fn: 0, target_ty: 0, target_is_type: false, resolved: false,
                 }) { return fail(st, 1, 99, 0, 0); }
             }
         },
@@ -868,7 +928,7 @@ fn put_json_esc(out: &mut Vec<u8>, buf: &Vec<u8>, s: usize, e: usize) -> bool {
     return push_u8(out, 34);
 }
 
-fn put_type_json(out: &mut Vec<u8>, ty: u8) -> bool {
+fn put_type_json(out: &mut Vec<u8>, ty: usize) -> bool {
     if !push_u8(out, 34) { return false; }
     if ty == 1 { if !put_lit(out, b"bool") { return false; } }
     else if ty == 2 { if !put_lit(out, b"i32") { return false; } }
@@ -879,32 +939,399 @@ fn put_type_json(out: &mut Vec<u8>, ty: u8) -> bool {
     return push_u8(out, 34);
 }
 
-fn put_c_type(out: &mut Vec<u8>, ty: u8) -> bool {
+fn put_c_type(out: &mut Vec<u8>, types: &Vec<TypeRec>, pool: &Vec<u8>, ty: usize) -> bool {
     if ty == 1 {
-        // bool
         return put_lit(out, b"bool");
     }
     if ty == 2 {
-        // int32_t
         return put_lit(out, b"int32_t");
     }
     if ty == 3 {
-        // uint8_t
         return put_lit(out, b"uint8_t");
     }
     if ty == 4 {
-        // uint32_t
         return put_lit(out, b"uint32_t");
     }
     if ty == 5 {
-        // size_t
         return put_lit(out, b"size_t");
     }
     if ty == 8 {
         return put_lit(out, b"cap_slice_u8");
     }
-    // void
+    if ty >= 9 {
+        let tr = vec_get_copy(types, ty - 9);
+        if tr.is_class {
+            if !put_lit(out, b"cap_cls_") || !put_uint(out, tr.def_mod) || !push_u8(out, 95) { return false; }
+            return append_bytes_to(out, pool, tr.name_s.start, tr.name_s.end);
+        }
+        return put_lit(out, b"cap_rec_") && put_uint(out, tr.canon_c_id);
+    }
     return put_lit(out, b"void");
+}
+
+fn types_equal(st: &State, a_in: usize, b_in: usize) -> bool {
+    if a_in == b_in { return true; }
+    if a_in < 9 || b_in < 9 { return false; }
+    let mut qa = vec_new::<usize>();
+    let mut qb = vec_new::<usize>();
+    if !push_usize(&mut qa, a_in) || !push_usize(&mut qb, b_in) { return false; }
+    while vec_len(&qa) > 0 {
+        let mut a = 0usize;
+        let mut b = 0usize;
+        match vec_pop(&mut qa) { Some(v) => { a = v; }, None => { return false; } };
+        match vec_pop(&mut qb) { Some(v) => { b = v; }, None => { return false; } };
+        if a == b {
+            // equal
+        } else if a < 9 || b < 9 {
+            return false;
+        } else {
+            let ta = vec_get_copy(&st.types, a - 9);
+            let tb = vec_get_copy(&st.types, b - 9);
+            if ta.is_class || tb.is_class { return false; }
+            if ta.field_count != tb.field_count { return false; }
+            let mut k = 0usize;
+            while k < ta.field_count {
+                let fa = vec_get_copy(&st.fields, ta.field_start + k);
+                let fb = vec_get_copy(&st.fields, tb.field_start + k);
+                if !pool_eq(&st.pool, fa.name_s, fb.name_s) { return false; }
+                if fa.ty != fb.ty {
+                    if !push_usize(&mut qa, fa.ty) || !push_usize(&mut qb, fb.ty) { return false; }
+                }
+                k = k + 1;
+            }
+        }
+    }
+    return true;
+}
+
+fn type_storage(st: &State, ty: usize) -> layout_math::Storage {
+    if ty == 1 { return layout_math::scalar(2); } // bool: 1, 1
+    if ty == 2 { return layout_math::scalar(1); } // i32: 4, 4
+    if ty == 3 { return layout_math::scalar(3); } // u8: 1, 1
+    if ty == 4 { return layout_math::scalar(4); } // u32: 4, 4
+    if ty == 5 { return layout_math::scalar(5); } // usize: 8, 8
+    if ty == 6 { return layout_math::scalar(0); } // void: 0, 1
+    if ty == 8 { return layout_math::Storage { size: 16, alignment: 8 }; } // &[u8]
+    let tr = vec_get_copy(&st.types, ty - 9);
+    return layout_math::Storage { size: tr.size, alignment: tr.align };
+}
+
+fn compute_type_layout(st: &State, f_start: usize, f_count: usize) -> Option<layout_math::Storage> {
+    let mut cur = layout_math::Storage { size: 0, alignment: 1 };
+    let mut i = 0usize;
+    while i < f_count {
+        let f = vec_get_copy(&st.fields, f_start + i);
+        let cs = type_storage(st, f.ty);
+        match layout_math::append(cur, cs, false) {
+            None => { return None; },
+            Some(step) => { cur = step.storage; },
+        };
+        i = i + 1;
+    }
+    return layout_math::finish(cur);
+}
+
+fn resolve_local_type(st: &State, mod_idx: usize, name_s: Slice) -> Option<usize> {
+    let m = vec_get_copy(&st.mods, mod_idx);
+    let mut i = 0usize;
+    while i < m.type_count {
+        let tid = m.type_start + i;
+        if pool_eq(&st.pool, vec_get_copy(&st.types, tid).name_s, name_s) {
+            return Some(tid + 9);
+        }
+        i = i + 1;
+    }
+    let mut j = 0usize;
+    while j < vec_len(&st.item_imps) {
+        let edge = vec_get_copy(&st.item_imps, j);
+        if edge.mod_idx == mod_idx && edge.resolved && edge.target_is_type && pool_eq(&st.pool, edge.local_s, name_s) {
+            return Some(edge.target_ty);
+        }
+        j = j + 1;
+    }
+    return None;
+}
+
+fn resolve_qualified_type(st: &State, mod_idx: usize, alias_s: Slice, name_s: Slice) -> Option<usize> {
+    let mut target_mod = vec_len(&st.mods);
+    let mut i = 0usize;
+    while i < vec_len(&st.imps) {
+        let imp = vec_get_copy(&st.imps, i);
+        if imp.mod_idx == mod_idx && pool_eq(&st.pool, imp.alias_s, alias_s) {
+            target_mod = imp.target_mod;
+        }
+        i = i + 1;
+    }
+    if target_mod >= vec_len(&st.mods) { return None; }
+    let tm = vec_get_copy(&st.mods, target_mod);
+    let mut ti = 0usize;
+    while ti < tm.type_count {
+        let tid = tm.type_start + ti;
+        let tr = vec_get_copy(&st.types, tid);
+        if tr.is_pub && pool_eq(&st.pool, tr.name_s, name_s) {
+            return Some(tid + 9);
+        }
+        ti = ti + 1;
+    }
+    return None;
+}
+
+fn find_type_field(st: &State, ty: usize, name_s: Slice) -> Option<usize> {
+    if ty < 9 { return None; }
+    let tr = vec_get_copy(&st.types, ty - 9);
+    let mut i = 0usize;
+    while i < tr.field_count {
+        if pool_eq(&st.pool, vec_get_copy(&st.fields, tr.field_start + i).name_s, name_s) {
+            return Some(i);
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
+type TypeParseOut = {
+    ok: bool,
+    ty: usize,
+    next: usize,
+};
+
+fn parse_type_ref(
+    st: &mut State,
+    src: &text::Source,
+    tokens: &lex::Tokens,
+    start: usize,
+    limit: usize,
+    mod_idx: usize,
+    allow_void: bool,
+    line: usize,
+    col: usize,
+) -> TypeParseOut {
+    let bad = TypeParseOut { ok: false, ty: 0, next: start };
+    if start >= limit { let _ = fail(st, 1, 12, line, col); return bad; }
+    let t0 = lex::get(tokens, start);
+    // Reject &[u8] only when not matched, and reject any &T / &mut T as E0002 (Slice 1 boundary)
+    if tok_byte(src, t0, 38) {
+        if start + 3 < limit
+            && tok_byte(src, lex::get(tokens, start + 1), 91)
+            && lex::get(tokens, start + 2).kind == 1
+            && tok_lit(src, lex::get(tokens, start + 2), b"u8")
+            && tok_byte(src, lex::get(tokens, start + 3), 93) {
+            return TypeParseOut { ok: true, ty: 8, next: start + 4 };
+        }
+        let _ = fail(st, 2, 22, line, col);
+        return bad;
+    }
+    if t0.kind != 1 { let _ = fail(st, 2, 22, line, col); return bad; }
+    let mut n1 = empty_sl();
+    match copy_tok(&mut *st, src, t0) { Some(sl) => { n1 = sl; }, None => { let _ = fail(st, 1, 99, 0, 0); return bad; } };
+    let mut i = start + 1;
+    let mut ty = 0usize;
+    if i + 2 < limit && tok_byte(src, lex::get(tokens, i), 58) && tok_byte(src, lex::get(tokens, i + 1), 58) {
+        let tn2 = lex::get(tokens, i + 2);
+        if tn2.kind != 1 || is_reserved_tok(src, tn2) { let _ = fail(st, 1, 12, line, col); return bad; }
+        let mut n2 = empty_sl();
+        match copy_tok(&mut *st, src, tn2) { Some(sl) => { n2 = sl; }, None => { let _ = fail(st, 1, 99, 0, 0); return bad; } };
+        i = i + 3;
+        match resolve_qualified_type(&*st, mod_idx, n1, n2) {
+            Some(rt) => { ty = rt; },
+            None => { let _ = fail(st, 1012, 22, line, col); return bad; },
+        };
+    } else {
+        ty = scalar_tag(&st.pool, n1, allow_void);
+        if ty == 0 {
+            match resolve_local_type(&*st, mod_idx, n1) {
+                Some(rt) => { ty = rt; },
+                None => { let _ = fail(st, 2, 22, line, col); return bad; },
+            };
+        }
+    }
+    // Reject generic type args (<...) or capability annotations (+C / ~C) in Slice 1 as E0002
+    if i < limit && (tok_byte(src, lex::get(tokens, i), 60)
+        || tok_byte(src, lex::get(tokens, i), 43)
+        || tok_byte(src, lex::get(tokens, i), 126)) {
+        let _ = fail(st, 2, 22, line, col);
+        return bad;
+    }
+    return TypeParseOut { ok: true, ty: ty, next: i };
+}
+
+type JsonStrOut = {
+    ok: bool,
+    sl: Slice,
+    next: usize,
+};
+
+fn scan_json_str_unesc(buf: &Vec<u8>, pos: usize, limit: usize, pool: &mut Vec<u8>) -> JsonStrOut {
+    let bad = JsonStrOut { ok: false, sl: empty_sl(), next: pos };
+    if pos >= limit || vec_get_copy(buf, pos) != 34 { return bad; }
+    let ps = vec_len(pool);
+    let mut at = pos + 1;
+    while at < limit {
+        let b = vec_get_copy(buf, at);
+        if b == 34 {
+            return JsonStrOut { ok: true, sl: Slice { start: ps, end: vec_len(pool) }, next: at + 1 };
+        }
+        if b == 92 {
+            at = at + 1;
+            if at >= limit { return bad; }
+            let eb = vec_get_copy(buf, at);
+            let mut out_b = eb;
+            if eb == 110 { out_b = 10; }
+            else if eb == 114 { out_b = 13; }
+            else if eb == 116 { out_b = 9; }
+            else if eb == 34 { out_b = 34; }
+            else if eb == 92 { out_b = 92; }
+            else if eb == 47 { out_b = 47; }
+            if !push_u8(pool, out_b) { return bad; }
+            at = at + 1;
+        } else {
+            if !push_u8(pool, b) { return bad; }
+            at = at + 1;
+        }
+    }
+    return bad;
+}
+
+fn find_key_from(buf: &Vec<u8>, from: usize, key: &[u8]) -> Option<usize> {
+    let n = vec_len(buf);
+    let k = slice_len(key);
+    if k > n || from + k > n { return None; }
+    let mut i = from;
+    while i + k <= n {
+        let mut ok = true;
+        let mut j = 0usize;
+        while j < k && ok {
+            if vec_get_copy(buf, i + j) != *slice_get(key, j) { ok = false; }
+            j = j + 1;
+        }
+        if ok { return Some(i + k); }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn put_bundle_field(buf: &mut Vec<u8>, tag: &[u8], data: &Vec<u8>, s: usize, e: usize) -> bool {
+    return put_lit(buf, tag) && push_u8(buf, 32) && put_uint(buf, e - s)
+        && push_u8(buf, 10) && append_bytes_to(buf, data, s, e) && push_u8(buf, 10);
+}
+
+// Run authoritative A5.5 interface::run_bundle(MODE emit) for mod_idx with direct DEP_INTERFACEs.
+// Returns: 0=ok (stored cappui/check/iface_sha on m_upd), 1=fallback to scalar-v1, 2=hard error (already failed on st).
+fn run_interface_emit_for_mod(
+    st: &mut State,
+    mod_idx: usize,
+    dep_mods: &Vec<usize>,
+    src_sha_buf: &Vec<u8>,
+    man_sha_buf: &Vec<u8>,
+    mod_uses_v2: bool,
+) -> u8 {
+    let m_rec = vec_get_copy(&st.mods, mod_idx);
+    let pkg_rec = vec_get_copy(&st.pkgs, m_rec.pkg_idx);
+    let mut ibuf = vec_new::<u8>();
+    if !put_lit(&mut ibuf, b"CAPPU-INTERFACE-BUNDLE 1\nMODE EMIT\n") { let _ = fail(st, 1, 99, 0, 0); return 2; }
+    if !put_bundle_field(&mut ibuf, b"EXPECT_PKG", &st.pool, pkg_rec.canon_s.start, pkg_rec.canon_s.end)
+        || !put_bundle_field(&mut ibuf, b"EXPECT_MOD", &st.pool, m_rec.canon_s.start, m_rec.canon_s.end)
+        || !put_bundle_field(&mut ibuf, b"EXPECT_SPEC", &st.pool, st.spec_s.start, st.spec_s.end) {
+        let _ = fail(st, 1, 99, 0, 0); return 2;
+    }
+    if !put_lit(&mut ibuf, b"EXPECT_TARGET ")
+        || !put_uint(&mut ibuf, st.abi_s.end - st.abi_s.start) || !push_u8(&mut ibuf, 32)
+        || !put_uint(&mut ibuf, st.endian_s.end - st.endian_s.start) || !push_u8(&mut ibuf, 32)
+        || !put_uint(&mut ibuf, st.layout_s.end - st.layout_s.start) || !push_u8(&mut ibuf, 32)
+        || !put_uint(&mut ibuf, st.ptr_bits) || !push_u8(&mut ibuf, 10)
+        || !append_bytes_to(&mut ibuf, &st.pool, st.abi_s.start, st.abi_s.end) || !push_u8(&mut ibuf, 10)
+        || !append_bytes_to(&mut ibuf, &st.pool, st.endian_s.start, st.endian_s.end) || !push_u8(&mut ibuf, 10)
+        || !append_bytes_to(&mut ibuf, &st.pool, st.layout_s.start, st.layout_s.end) || !push_u8(&mut ibuf, 10) {
+        let _ = fail(st, 1, 99, 0, 0); return 2;
+    }
+    if !put_bundle_field(&mut ibuf, b"EXPECT_GRAPH", &st.pool, st.graph_digest_s.start, st.graph_digest_s.end)
+        || !put_bundle_field(&mut ibuf, b"EXPECT_TOOL", &st.pool, st.tool_s.start, st.tool_s.end)
+        || !put_bundle_field(&mut ibuf, b"EXPECT_TRUST", &st.pool, st.trust_s.start, st.trust_s.end)
+        || !put_bundle_field(&mut ibuf, b"EXPECT_MANIFEST_SHA", man_sha_buf, 0, vec_len(man_sha_buf)) {
+        let _ = fail(st, 1, 99, 0, 0); return 2;
+    }
+    // Emit sorted EXPECT_DEP + immediately following DEP_INTERFACE blocks
+    let mut di = 0usize;
+    while di < vec_len(dep_mods) {
+        let dm = vec_get_copy(&st.mods, vec_get_copy(dep_mods, di));
+        if !put_lit(&mut ibuf, b"EXPECT_DEP ")
+            || !put_uint(&mut ibuf, dm.canon_s.end - dm.canon_s.start)
+            || !push_u8(&mut ibuf, 32)
+            || !put_uint(&mut ibuf, dm.iface_sha_s.end - dm.iface_sha_s.start)
+            || !push_u8(&mut ibuf, 10)
+            || !append_bytes_to(&mut ibuf, &st.pool, dm.canon_s.start, dm.canon_s.end)
+            || !push_u8(&mut ibuf, 10)
+            || !append_bytes_to(&mut ibuf, &st.pool, dm.iface_sha_s.start, dm.iface_sha_s.end)
+            || !push_u8(&mut ibuf, 10)
+            || !put_lit(&mut ibuf, b"DEP_INTERFACE ")
+            || !put_uint(&mut ibuf, dm.cappui_s.end - dm.cappui_s.start)
+            || !push_u8(&mut ibuf, 10)
+            || !append_bytes_to(&mut ibuf, &st.pool, dm.cappui_s.start, dm.cappui_s.end)
+            || !push_u8(&mut ibuf, 10) {
+            let _ = fail(st, 1, 99, 0, 0); return 2;
+        }
+        di = di + 1;
+    }
+    // Emit package dependency EXPECT_ALIAS lines
+    let mut ai = 0usize;
+    while ai < vec_len(&st.deps) {
+        let de = vec_get_copy(&st.deps, ai);
+        if de.pkg_idx == m_rec.pkg_idx {
+            let tgt_pkg = vec_get_copy(&st.pkgs, de.target_idx);
+            if !put_lit(&mut ibuf, b"EXPECT_ALIAS ")
+                || !put_uint(&mut ibuf, de.alias_s.end - de.alias_s.start)
+                || !push_u8(&mut ibuf, 32)
+                || !put_uint(&mut ibuf, tgt_pkg.canon_s.end - tgt_pkg.canon_s.start)
+                || !push_u8(&mut ibuf, 10)
+                || !append_bytes_to(&mut ibuf, &st.pool, de.alias_s.start, de.alias_s.end)
+                || !push_u8(&mut ibuf, 10)
+                || !append_bytes_to(&mut ibuf, &st.pool, tgt_pkg.canon_s.start, tgt_pkg.canon_s.end)
+                || !push_u8(&mut ibuf, 10) {
+                let _ = fail(st, 1, 99, 0, 0); return 2;
+            }
+        }
+        ai = ai + 1;
+    }
+    if !put_bundle_field(&mut ibuf, b"SOURCE", &st.raw, m_rec.src_raw.start, m_rec.src_raw.end)
+        || !put_lit(&mut ibuf, b"END\n") {
+        let _ = fail(st, 1, 99, 0, 0); return 2;
+    }
+    let mut iout = vec_new::<u8>();
+    let ires = iface::run_bundle(ibuf, &mut iout);
+    if !ires.ok {
+        if !mod_uses_v2 && (ires.code == 2 || ires.code == 1012) {
+            return 1;
+        }
+        let _ = fail(st, ires.code, ires.reason, ires.line, ires.column);
+        return 2;
+    }
+    let ilen = vec_len(&iout);
+    let mut at = 0usize;
+    match find_key_from(&iout, 0, b"\"cappui\":") { Some(p) => { at = p; }, None => { let _ = fail(st, 1, 99, 0, 0); return 2; } };
+    let cap_r = scan_json_str_unesc(&iout, at, ilen, &mut st.pool);
+    if !cap_r.ok { let _ = fail(st, 1, 99, 0, 0); return 2; }
+    match find_key_from(&iout, cap_r.next, b"\"check\":") { Some(p) => { at = p; }, None => { let _ = fail(st, 1, 99, 0, 0); return 2; } };
+    let chk_r = scan_json_str_unesc(&iout, at, ilen, &mut st.pool);
+    if !chk_r.ok { let _ = fail(st, 1, 99, 0, 0); return 2; }
+    match find_key_from(&iout, chk_r.next, b"\"interface_sha256\":") { Some(p) => { at = p; }, None => { let _ = fail(st, 1, 99, 0, 0); return 2; } };
+    let ish_r = scan_json_str_unesc(&iout, at, ilen, &mut st.pool);
+    if !ish_r.ok { let _ = fail(st, 1, 99, 0, 0); return 2; }
+
+    let ssh_s = vec_len(&st.pool);
+    if !append_bytes_to(&mut st.pool, src_sha_buf, 0, vec_len(src_sha_buf)) { let _ = fail(st, 1, 99, 0, 0); return 2; }
+    let ssh_e = vec_len(&st.pool);
+    let msh_s = vec_len(&st.pool);
+    if !append_bytes_to(&mut st.pool, man_sha_buf, 0, vec_len(man_sha_buf)) { let _ = fail(st, 1, 99, 0, 0); return 2; }
+    let msh_e = vec_len(&st.pool);
+
+    let mut m_upd = vec_get_copy(&st.mods, mod_idx);
+    m_upd.cappui_s = cap_r.sl;
+    m_upd.check_s = chk_r.sl;
+    m_upd.iface_sha_s = ish_r.sl;
+    m_upd.src_sha_s = Slice { start: ssh_s, end: ssh_e };
+    m_upd.man_sha_s = Slice { start: msh_s, end: msh_e };
+    vec_set_copy(&mut st.mods, mod_idx, m_upd);
+    return 0;
 }
 
 fn put_c_fn_name(out: &mut Vec<u8>, mod_idx: usize, pool: &Vec<u8>, name_s: Slice) -> bool {
@@ -996,6 +1423,8 @@ fn put_mod_deps_json(out: &mut Vec<u8>, st: &State, dep_mods: &Vec<usize>) -> bo
 // ---------- Step 2: Module Function Declarations & Canonical J1 v1 Interface Emission ----------
 
 fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool {
+    st.cur_mod_idx = mod_idx;
+    st.has_cur_mod = true;
     let m_rec = vec_get_copy(&st.mods, mod_idx);
     let mut src_bytes = vec_new::<u8>();
     if !append_bytes_to(&mut src_bytes, &st.raw, m_rec.src_raw.start, m_rec.src_raw.end) { return fail(st, 1, 99, 0, 0); }
@@ -1008,6 +1437,41 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
         return fail(st, 1, 99, 0, 0);
     }
 
+    let mut dep_mods = vec_new::<usize>();
+    if !collect_sorted_mod_deps(st, mod_idx, &mut dep_mods) { return fail(st, 1, 99, 0, 0); }
+    let mut mod_uses_v2 = false;
+    let mut dvi = 0usize;
+    while dvi < vec_len(&dep_mods) {
+        if vec_get_copy(&st.mods, vec_get_copy(&dep_mods, dvi)).uses_v2 {
+            mod_uses_v2 = true;
+        }
+        dvi = dvi + 1;
+    }
+
+    // Pre-resolve brace-imported pub types from already-parsed dependencies so type/fn signatures can name them.
+    let mut ti_imp = 0usize;
+    while ti_imp < vec_len(&st.item_imps) {
+        let mut edge = vec_get_copy(&st.item_imps, ti_imp);
+        if edge.mod_idx == mod_idx {
+            let tm = vec_get_copy(&st.mods, edge.target_mod);
+            let mut tti = 0usize;
+            while tti < tm.type_count {
+                let tid = tm.type_start + tti;
+                let tr = vec_get_copy(&st.types, tid);
+                if tr.is_pub && pool_eq(&st.pool, tr.name_s, edge.orig_s) {
+                    edge.target_is_type = true;
+                    edge.target_ty = tid + 9;
+                    edge.resolved = true;
+                    mod_uses_v2 = true;
+                    vec_set_copy(&mut st.item_imps, ti_imp, edge);
+                }
+                tti = tti + 1;
+            }
+        }
+        ti_imp = ti_imp + 1;
+    }
+
+    let type_start = vec_len(&st.types);
     let fn_start = vec_len(&st.fns);
     match text::from_bytes(src_bytes) {
         Err(pos) => { return fail(st, 1, 10, pos.line, pos.column); },
@@ -1037,10 +1501,178 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                             }
                             let tk = lex::get(&tokens, i);
                             let pk = text::position(&src, tk.start);
-                            if tk.kind != 1 || !tok_lit(&src, tk, b"fn") {
-                                // Non-fn item (e.g. pub class / struct / union) -> E0002 unsupported in scalar-v1 A5.3
+                            if tk.kind == 1 && tok_lit(&src, tk, b"type") {
+                                // [pub] type Name = { f: T, ... };
+                                mod_uses_v2 = true;
+                                i = i + 1;
+                                if i >= count { return fail(st, 1, 12, pk.line, pk.column); }
+                                let tn = lex::get(&tokens, i);
+                                if tn.kind != 1 || is_reserved_tok(&src, tn) { return fail(st, 1, 12, pk.line, pk.column); }
+                                let mut name_s = empty_sl();
+                                match copy_tok(&mut *st, &src, tn) { Some(sl) => { name_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
+                                i = i + 1;
+                                if i < count && tok_byte(&src, lex::get(&tokens, i), 60) {
+                                    return fail(st, 2, 21, pk.line, pk.column); // generic type unsupported
+                                }
+                                if i >= count || !tok_byte(&src, lex::get(&tokens, i), 61) { return fail(st, 1, 12, pk.line, pk.column); }
+                                i = i + 1;
+                                if i >= count { return fail(st, 1, 12, pk.line, pk.column); }
+                                if lex::get(&tokens, i).kind == 1 && tok_lit(&src, lex::get(&tokens, i), b"union") {
+                                    return fail(st, 2, 20, pk.line, pk.column); // union unsupported in Slice 1
+                                }
+                                if !tok_byte(&src, lex::get(&tokens, i), 123) { return fail(st, 2, 20, pk.line, pk.column); }
+                                i = i + 1;
+                                let f_start = vec_len(&st.fields);
+                                let mut f_count = 0usize;
+                                let mut has_stored = false;
+                                while i < count && !tok_byte(&src, lex::get(&tokens, i), 125) {
+                                    let ft = lex::get(&tokens, i);
+                                    let fp = text::position(&src, ft.start);
+                                    if ft.kind != 1 || is_reserved_tok(&src, ft) { return fail(st, 1, 12, fp.line, fp.column); }
+                                    let mut fn_s = empty_sl();
+                                    match copy_tok(&mut *st, &src, ft) { Some(sl) => { fn_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
+                                    i = i + 1;
+                                    if i >= count || !tok_byte(&src, lex::get(&tokens, i), 58) { return fail(st, 1, 12, fp.line, fp.column); }
+                                    i = i + 1;
+                                    let tp = parse_type_ref(&mut *st, &src, &tokens, i, count, mod_idx, true, fp.line, fp.column);
+                                    if !tp.ok { return false; }
+                                    i = tp.next;
+                                    if tp.ty != 6 { has_stored = true; }
+                                    if !push_field(&mut st.fields, FieldRec { name_s: fn_s, ty: tp.ty, is_priv: false }) { return fail(st, 1, 99, 0, 0); }
+                                    f_count = f_count + 1;
+                                    if i < count && tok_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
+                                    else if i < count && tok_byte(&src, lex::get(&tokens, i), 125) { }
+                                    else { return fail(st, 1, 12, fp.line, fp.column); }
+                                }
+                                if i >= count || !tok_byte(&src, lex::get(&tokens, i), 125) { return fail(st, 1, 12, pk.line, pk.column); }
+                                i = i + 1;
+                                if i >= count || !tok_byte(&src, lex::get(&tokens, i), 59) { return fail(st, 1, 12, pk.line, pk.column); }
+                                i = i + 1;
+                                let mut lay = layout_math::Storage { size: 0, alignment: 1 };
+                                match compute_type_layout(&*st, f_start, f_count) {
+                                    Some(s) => { lay = s; },
+                                    None => { return fail(st, 2, 20, pk.line, pk.column); },
+                                };
+                                let new_tid = vec_len(&st.types);
+                                if !push_type(&mut st.types, TypeRec {
+                                    is_class: false, is_pub: is_pub, is_copy: true, def_mod: mod_idx, name_s: name_s,
+                                    field_start: f_start, field_count: f_count,
+                                    size: lay.size, align: lay.alignment, has_stored_field: has_stored,
+                                    canon_c_id: new_tid,
+                                }) { return fail(st, 1, 99, 0, 0); }
+                                // Deduplicate structurally equal transparent records to a single C11 struct typedef.
+                                let mut ci = 0usize;
+                                let mut matched_c = false;
+                                while ci < new_tid && !matched_c {
+                                    let existing = vec_get_copy(&st.types, ci);
+                                    if !existing.is_class && types_equal(&*st, ci + 9, new_tid + 9) {
+                                        let mut cur_t = vec_get_copy(&st.types, new_tid);
+                                        cur_t.canon_c_id = existing.canon_c_id;
+                                        vec_set_copy(&mut st.types, new_tid, cur_t);
+                                        matched_c = true;
+                                    }
+                                    ci = ci + 1;
+                                }
+                                let mut m_tmp = vec_get_copy(&st.mods, mod_idx);
+                                m_tmp.type_start = type_start;
+                                m_tmp.type_count = vec_len(&st.types) - type_start;
+                                m_tmp.uses_v2 = true;
+                                vec_set_copy(&mut st.mods, mod_idx, m_tmp);
+                            } else if tk.kind == 1 && tok_lit(&src, tk, b"class") {
+                                // [pub] class Name { [pub|priv] f: T, ... [pub copy | copy] }
+                                mod_uses_v2 = true;
+                                i = i + 1;
+                                if i >= count { return fail(st, 1, 12, pk.line, pk.column); }
+                                let tn = lex::get(&tokens, i);
+                                if tn.kind != 1 || is_reserved_tok(&src, tn) { return fail(st, 1, 12, pk.line, pk.column); }
+                                let mut name_s = empty_sl();
+                                match copy_tok(&mut *st, &src, tn) { Some(sl) => { name_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
+                                i = i + 1;
+                                if i < count && tok_byte(&src, lex::get(&tokens, i), 60) {
+                                    return fail(st, 2, 21, pk.line, pk.column); // generic class unsupported
+                                }
+                                if i >= count || !tok_byte(&src, lex::get(&tokens, i), 123) { return fail(st, 2, 20, pk.line, pk.column); }
+                                i = i + 1;
+                                let f_start = vec_len(&st.fields);
+                                let mut f_count = 0usize;
+                                let mut has_stored = false;
+                                let mut is_copy = false;
+                                while i < count && !tok_byte(&src, lex::get(&tokens, i), 125) {
+                                    let ft0 = lex::get(&tokens, i);
+                                    let fp = text::position(&src, ft0.start);
+                                    if ft0.kind == 1 && (tok_lit(&src, ft0, b"drop") || tok_lit(&src, ft0, b"invariant") || tok_lit(&src, ft0, b"match")) {
+                                        return fail(st, 2, 20, fp.line, fp.column); // drop/invariant/match unsupported in Slice 1
+                                    }
+                                    if ft0.kind == 1 && tok_lit(&src, ft0, b"copy") {
+                                        is_copy = true;
+                                        i = i + 1;
+                                        if i < count && tok_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
+                                    } else {
+                                        let mut is_priv = true;
+                                        let mut saw_vis = false;
+                                        if ft0.kind == 1 && tok_lit(&src, ft0, b"pub") {
+                                            is_priv = false;
+                                            saw_vis = true;
+                                            i = i + 1;
+                                            if i >= count { return fail(st, 1, 12, fp.line, fp.column); }
+                                            if lex::get(&tokens, i).kind == 1 && tok_lit(&src, lex::get(&tokens, i), b"copy") {
+                                                is_copy = true;
+                                                i = i + 1;
+                                                if i < count && tok_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
+                                                saw_vis = false;
+                                            } else if lex::get(&tokens, i).kind == 1 && tok_lit(&src, lex::get(&tokens, i), b"match") {
+                                                return fail(st, 2, 20, fp.line, fp.column);
+                                            }
+                                        } else if ft0.kind == 1 && tok_lit(&src, ft0, b"priv") {
+                                            is_priv = true;
+                                            saw_vis = true;
+                                            i = i + 1;
+                                        }
+                                        if saw_vis || (!is_copy && i < count && !tok_byte(&src, lex::get(&tokens, i), 125)) {
+                                            if i >= count { return fail(st, 1, 12, fp.line, fp.column); }
+                                            let fn_t = lex::get(&tokens, i);
+                                            if fn_t.kind == 1 && (tok_lit(&src, fn_t, b"drop") || tok_lit(&src, fn_t, b"invariant")) {
+                                                return fail(st, 2, 20, fp.line, fp.column);
+                                            }
+                                            if fn_t.kind != 1 || is_reserved_tok(&src, fn_t) { return fail(st, 1, 12, fp.line, fp.column); }
+                                            let mut fn_s = empty_sl();
+                                            match copy_tok(&mut *st, &src, fn_t) { Some(sl) => { fn_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
+                                            i = i + 1;
+                                            if i >= count || !tok_byte(&src, lex::get(&tokens, i), 58) { return fail(st, 1, 12, fp.line, fp.column); }
+                                            i = i + 1;
+                                            let tp = parse_type_ref(&mut *st, &src, &tokens, i, count, mod_idx, true, fp.line, fp.column);
+                                            if !tp.ok { return false; }
+                                            i = tp.next;
+                                            if tp.ty != 6 { has_stored = true; }
+                                            if !push_field(&mut st.fields, FieldRec { name_s: fn_s, ty: tp.ty, is_priv: is_priv }) { return fail(st, 1, 99, 0, 0); }
+                                            f_count = f_count + 1;
+                                            if i < count && tok_byte(&src, lex::get(&tokens, i), 44) { i = i + 1; }
+                                        }
+                                    }
+                                }
+                                if i >= count || !tok_byte(&src, lex::get(&tokens, i), 125) { return fail(st, 1, 12, pk.line, pk.column); }
+                                i = i + 1;
+                                let mut lay = layout_math::Storage { size: 0, alignment: 1 };
+                                match compute_type_layout(&*st, f_start, f_count) {
+                                    Some(s) => { lay = s; },
+                                    None => { return fail(st, 2, 20, pk.line, pk.column); },
+                                };
+                                let new_tid = vec_len(&st.types);
+                                if !push_type(&mut st.types, TypeRec {
+                                    is_class: true, is_pub: is_pub, is_copy: is_copy, def_mod: mod_idx, name_s: name_s,
+                                    field_start: f_start, field_count: f_count,
+                                    size: lay.size, align: lay.alignment, has_stored_field: has_stored,
+                                    canon_c_id: new_tid,
+                                }) { return fail(st, 1, 99, 0, 0); }
+                                let mut m_tmp = vec_get_copy(&st.mods, mod_idx);
+                                m_tmp.type_start = type_start;
+                                m_tmp.type_count = vec_len(&st.types) - type_start;
+                                m_tmp.uses_v2 = true;
+                                vec_set_copy(&mut st.mods, mod_idx, m_tmp);
+                            } else if tk.kind != 1 || !tok_lit(&src, tk, b"fn") {
+                                // Non-fn/type/class item (e.g. linear concept / unsafe extern) -> E0002 unsupported in Slice 1
                                 return fail(st, 2, 20, pk.line, pk.column);
-                            }
+                            } else {
                             i = i + 1;
                             if i >= count { return fail(st, 1, 12, pk.line, pk.column); }
                             let tn = lex::get(&tokens, i);
@@ -1083,14 +1715,11 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                                     i = i + 1;
                                     if i >= count || !tok_byte(&src, lex::get(&tokens, i), 58) { return fail(st, 1, 12, pk.line, pk.column); }
                                     i = i + 1;
-                                    if i >= count { return fail(st, 1, 12, pk.line, pk.column); }
-                                    let pt = lex::get(&tokens, i);
-                                    if pt.kind != 1 { return fail(st, 2, 22, pk.line, pk.column); }
-                                    let mut pt_s = empty_sl();
-                                    match copy_tok(&mut *st, &src, pt) { Some(sl) => { pt_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
-                                    let ty = scalar_tag(&st.pool, pt_s, false);
-                                    if ty == 0 { return fail(st, 2, 22, pk.line, pk.column); }
-                                    i = i + 1;
+                                    let tp = parse_type_ref(&mut *st, &src, &tokens, i, count, mod_idx, false, pk.line, pk.column);
+                                    if !tp.ok { return false; }
+                                    let ty = tp.ty;
+                                    if ty >= 9 { mod_uses_v2 = true; }
+                                    i = tp.next;
                                     if i >= count { return fail(st, 1, 12, pk.line, pk.column); }
                                     let sep = lex::get(&tokens, i);
                                     if tok_byte(&src, sep, 44) {
@@ -1107,17 +1736,14 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                                 }
                                 if !done_p { return fail(st, 1, 12, pk.line, pk.column); }
                             }
-                            let mut ret_ty = 6u8;
+                            let mut ret_ty = 6usize;
                             if i < count && tok_lit(&src, lex::get(&tokens, i), b"->") {
                                 i = i + 1;
-                                if i >= count { return fail(st, 1, 12, pk.line, pk.column); }
-                                let rt = lex::get(&tokens, i);
-                                if rt.kind != 1 { return fail(st, 2, 22, pk.line, pk.column); }
-                                let mut rt_s = empty_sl();
-                                match copy_tok(&mut *st, &src, rt) { Some(sl) => { rt_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
-                                ret_ty = scalar_tag(&st.pool, rt_s, true);
-                                if ret_ty == 0 { return fail(st, 2, 22, pk.line, pk.column); }
-                                i = i + 1;
+                                let tp = parse_type_ref(&mut *st, &src, &tokens, i, count, mod_idx, true, pk.line, pk.column);
+                                if !tp.ok { return false; }
+                                ret_ty = tp.ty;
+                                if ret_ty >= 9 { mod_uses_v2 = true; }
+                                i = tp.next;
                             }
                             if i >= count { return fail(st, 1, 12, pk.line, pk.column); }
                             if !tok_byte(&src, lex::get(&tokens, i), 123) { return fail(st, 2, 23, pk.line, pk.column); }
@@ -1132,6 +1758,7 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
                                 param_start: p_start, param_count: p_count, ret_ty: ret_ty,
                                 body_start: body_start, body_end: body_end, line: pk.line, column: pk.column,
                             }) { return fail(st, 1, 99, 0, 0); }
+                            }
                         }
                     }
                 },
@@ -1139,6 +1766,7 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
         },
     };
 
+    let type_count = vec_len(&st.types) - type_start;
     let fn_count = vec_len(&st.fns) - fn_start;
 
     // Validate and resolve flat item imports for mod_idx (targets are already parsed in topological order).
@@ -1149,49 +1777,76 @@ fn parse_module_decls_and_emit_interface(st: &mut State, mod_idx: usize) -> bool
             if is_builtin_op_name(&st.pool, edge.local_s) {
                 return fail(st, 1001, 16, 1, 1);
             }
-            // Reject collision with local top-level function in mod_idx.
-            let mut lfi = 0usize;
-            while lfi < fn_count {
-                if pool_eq(&st.pool, vec_get_copy(&st.fns, fn_start + lfi).name_s, edge.local_s) {
-                    return fail(st, 1001, 15, 1, 1);
-                }
-                lfi = lfi + 1;
-            }
-            // Resolve orig_s strictly against target_mod's pub functions.
-            let tm = vec_get_copy(&st.mods, edge.target_mod);
-            let mut found_pub = false;
-            let mut found_priv = false;
-            let mut target_fn = 0usize;
-            let mut tfi = 0usize;
-            while tfi < tm.fn_count {
-                let f_idx = tm.fn_start + tfi;
-                let fr = vec_get_copy(&st.fns, f_idx);
-                if pool_eq(&st.pool, fr.name_s, edge.orig_s) {
-                    if fr.is_pub {
-                        found_pub = true;
-                        target_fn = f_idx;
-                    } else {
-                        found_priv = true;
+            if !edge.target_is_type {
+                // Reject collision with local top-level function in mod_idx.
+                let mut lfi = 0usize;
+                while lfi < fn_count {
+                    if pool_eq(&st.pool, vec_get_copy(&st.fns, fn_start + lfi).name_s, edge.local_s) {
+                        return fail(st, 1001, 15, 1, 1);
                     }
+                    lfi = lfi + 1;
                 }
-                tfi = tfi + 1;
-            }
-            if !found_pub {
-                if found_priv {
-                    return fail(st, 1012, 17, 1, 1);
+                // Resolve orig_s strictly against target_mod's pub functions.
+                let tm = vec_get_copy(&st.mods, edge.target_mod);
+                let mut found_pub = false;
+                let mut found_priv = false;
+                let mut target_fn = 0usize;
+                let mut tfi = 0usize;
+                while tfi < tm.fn_count {
+                    let f_idx = tm.fn_start + tfi;
+                    let fr = vec_get_copy(&st.fns, f_idx);
+                    if pool_eq(&st.pool, fr.name_s, edge.orig_s) {
+                        if fr.is_pub {
+                            found_pub = true;
+                            target_fn = f_idx;
+                        } else {
+                            found_priv = true;
+                        }
+                    }
+                    tfi = tfi + 1;
                 }
-                return fail(st, 1002, 18, 1, 1);
+                if !found_pub {
+                    // Check if orig_s is a private type in target_mod
+                    let mut tti = 0usize;
+                    while tti < tm.type_count {
+                        if pool_eq(&st.pool, vec_get_copy(&st.types, tm.type_start + tti).name_s, edge.orig_s) {
+                            found_priv = true;
+                        }
+                        tti = tti + 1;
+                    }
+                    if found_priv {
+                        return fail(st, 1012, 17, 1, 1);
+                    }
+                    return fail(st, 1002, 18, 1, 1);
+                }
+                edge.target_fn = target_fn;
+                edge.resolved = true;
+                vec_set_copy(&mut st.item_imps, i_imp, edge);
             }
-            edge.target_fn = target_fn;
-            edge.resolved = true;
-            vec_set_copy(&mut st.item_imps, i_imp, edge);
         }
         i_imp = i_imp + 1;
     }
 
+    // Store type_start/type_count/fn_start/fn_count/uses_v2 before interface emission.
+    let mut m_pre = vec_get_copy(&st.mods, mod_idx);
+    m_pre.type_start = type_start;
+    m_pre.type_count = type_count;
+    m_pre.fn_start = fn_start;
+    m_pre.fn_count = fn_count;
+    m_pre.uses_v2 = mod_uses_v2;
+    vec_set_copy(&mut st.mods, mod_idx, m_pre);
+
+    // Delegate canonical J1 v1/v2 interface checking & emission to authoritative interface::run_bundle!
+    let iface_rc = run_interface_emit_for_mod(&mut *st, mod_idx, &dep_mods, &src_sha_buf, &man_sha_buf, mod_uses_v2);
+    if iface_rc == 0 {
+        return true;
+    }
+    if iface_rc == 2 {
+        return false;
+    }
+
+    // Fallback for pure scalar+&[u8] modules (e.g. slice_len/slice_get or legacy E1011/E2001 fixtures):
     // Emit canonical J1 v1 .cappui for mod_idx (sorted deps, sorted pub fn exports)
-    let mut dep_mods = vec_new::<usize>();
-    if !collect_sorted_mod_deps(st, mod_idx, &mut dep_mods) { return fail(st, 1, 99, 0, 0); }
 
     let mut pub_fns = vec_new::<usize>();
     let mut fi = 0usize;
@@ -1369,7 +2024,7 @@ fn resolve_local_fn(st: &State, mod_idx: usize, name_s: Slice) -> Option<usize> 
     let mut j = 0usize;
     while j < vec_len(&st.item_imps) {
         let edge = vec_get_copy(&st.item_imps, j);
-        if edge.mod_idx == mod_idx && edge.resolved && pool_eq(&st.pool, edge.local_s, name_s) {
+        if edge.mod_idx == mod_idx && edge.resolved && !edge.target_is_type && pool_eq(&st.pool, edge.local_s, name_s) {
             return Some(edge.target_fn);
         }
         j = j + 1;
@@ -1411,21 +2066,21 @@ fn resolve_local_var(pool: &Vec<u8>, locals: &Vec<LocalVar>, name_s: Slice) -> O
     return None;
 }
 
-fn c_put_ty_suffix(out: &mut Vec<u8>, ty: u8) -> bool {
+fn c_put_ty_suffix(out: &mut Vec<u8>, ty: usize) -> bool {
     if ty == 2 { return put_lit(out, b"i32"); } // i32
     if ty == 3 { return put_lit(out, b"u8"); } // u8
     if ty == 4 { return put_lit(out, b"u32"); } // u32
     return put_lit(out, b"usize"); // usize
 }
 
-fn materialize_expr_ty(st: &mut State, v: ExprVal, target_ty: u8) -> Option<ExprVal> {
-    if v.ty == target_ty { return Some(v); }
+fn materialize_expr_ty(st: &mut State, v: ExprVal, target_ty: usize) -> Option<ExprVal> {
+    if types_equal(&*st, v.ty, target_ty) { return Some(v); }
     if v.ty == 0 && (target_ty == 2 || target_ty == 3 || target_ty == 4 || target_ty == 5) {
         if target_ty == 3 && v.int_val > 255usize { return None; }
         if target_ty == 2 && v.int_val > 2147483647usize { return None; }
         if target_ty == 4 && v.int_val > 4294967295usize { return None; }
         let cs = vec_len(&st.cpool);
-        if !put_lit(&mut st.cpool, b"((") || !put_c_type(&mut st.cpool, target_ty)
+        if !put_lit(&mut st.cpool, b"((") || !put_c_type(&mut st.cpool, &st.types, &st.pool, target_ty)
             || !push_u8(&mut st.cpool, 41) || !put_uint(&mut st.cpool, v.int_val) {
             return None;
         }
@@ -1479,9 +2134,9 @@ fn apply_unop(st: &mut State, op: u8, v: ExprVal, line: usize, col: usize) -> Op
     return Some(ExprVal { ty: 2, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: 0, const_bool: 0 });
 }
 
-fn alloc_temp(st: &mut State, ty: u8) -> Option<usize> {
+fn alloc_temp(st: &mut State, ty: usize) -> Option<usize> {
     let tid = vec_len(&st.temps);
-    if !push_u8(&mut st.temps, ty) {
+    if !push_usize(&mut st.temps, ty) {
         let _ = fail(st, 1, 99, 0, 0);
         return None;
     }
@@ -1500,11 +2155,11 @@ fn put_temp_assign(pool: &mut Vec<u8>, tid: usize, expr_s: Slice) -> bool {
         && put_lit(pool, b")),");
 }
 
-fn apply_binop(st: &mut State, op: u8, lhs_in: ExprVal, rhs_in: ExprVal, hint_ty: u8, line: usize, col: usize) -> Option<ExprVal> {
+fn apply_binop(st: &mut State, op: u8, lhs_in: ExprVal, rhs_in: ExprVal, hint_ty: usize, line: usize, col: usize) -> Option<ExprVal> {
     let mut lhs = lhs_in;
     let mut rhs = rhs_in;
     if lhs.ty == 0 && rhs.ty == 0 {
-        let mut target = 2u8;
+        let mut target = 2usize;
         if op >= 9 && hint_ty >= 2 && hint_ty <= 5 { target = hint_ty; }
         match materialize_expr_ty(&mut *st, lhs, target) { Some(v) => { lhs = v; }, None => { fail(st, 2001, 31, line, col); return None; } };
         match materialize_expr_ty(&mut *st, rhs, target) { Some(v) => { rhs = v; }, None => { fail(st, 2001, 31, line, col); return None; } };
@@ -1582,7 +2237,7 @@ fn apply_binop(st: &mut State, op: u8, lhs_in: ExprVal, rhs_in: ExprVal, hint_ty
 
 fn parse_int_literal(src: &text::Source, t: lex::Token) -> Option<ExprVal> {
     let mut digits_end = t.end;
-    let mut ty = 0u8;
+    let mut ty = 0usize;
     let len = t.end - t.start;
     if len > 5 && text::byte_at(src, t.end - 5) == 117 && text::byte_at(src, t.end - 4) == 115
         && text::byte_at(src, t.end - 3) == 105 && text::byte_at(src, t.end - 2) == 122 && text::byte_at(src, t.end - 1) == 101 {
@@ -1608,7 +2263,7 @@ fn parse_int_literal(src: &text::Source, t: lex::Token) -> Option<ExprVal> {
     return Some(ExprVal { ty: ty, c_s: empty_sl(), int_val: acc, const_bool: 0 });
 }
 
-fn active_hint_ty(st: &State, ops: &Vec<OpEntry>, outer_hint: u8) -> u8 {
+fn active_hint_ty(st: &State, ops: &Vec<OpEntry>, lits: &Vec<LitFrame>, outer_hint: usize) -> usize {
     let mut i = vec_len(ops);
     while i > 0 {
         i = i - 1;
@@ -1618,14 +2273,22 @@ fn active_hint_ty(st: &State, ops: &Vec<OpEntry>, outer_hint: u8) -> u8 {
             if op.arg_count < f_rec.param_count {
                 return vec_get_copy(&st.params, f_rec.param_start + op.arg_count).ty;
             }
-            return 0u8;
+            return 0usize;
+        }
+        if op.kind == 7 && vec_len(lits) > 0 {
+            let lf = vec_get_copy(lits, vec_len(lits) - 1);
+            let tr = vec_get_copy(&st.types, lf.ty - 9);
+            if lf.cur_fidx < tr.field_count {
+                return vec_get_copy(&st.fields, tr.field_start + lf.cur_fidx).ty;
+            }
+            return 0usize;
         }
     }
     return outer_hint;
 }
 
-fn reduce_top_op(st: &mut State, ops: &mut Vec<OpEntry>, vals: &mut Vec<ExprVal>, outer_hint: u8, line: usize, col: usize) -> bool {
-    let cur_hint = active_hint_ty(st, ops, outer_hint);
+fn reduce_top_op(st: &mut State, ops: &mut Vec<OpEntry>, vals: &mut Vec<ExprVal>, lits: &Vec<LitFrame>, outer_hint: usize, line: usize, col: usize) -> bool {
+    let cur_hint = active_hint_ty(st, ops, lits, outer_hint);
     match vec_pop(ops) {
         None => { return fail(st, 1, 32, line, col); },
         Some(op) => {
@@ -1671,11 +2334,13 @@ fn parse_expr_until(
     stop_byte: u8,
     mod_idx: usize,
     locals: &Vec<LocalVar>,
-    hint_ty: u8,
+    hint_ty: usize,
 ) -> ExprParseOut {
     let fail_e = ExprParseOut { ok: false, next: start, val: ExprVal { ty: 0, c_s: empty_sl(), int_val: 0, const_bool: 0 } };
     let mut ops = vec_new::<OpEntry>();
     let mut vals = vec_new::<ExprVal>();
+    let mut lits = vec_new::<LitFrame>();
+    let mut lit_vals = vec_new::<LitFieldVal>();
     let mut i = start;
     let mut expect_atom = true;
     let mut pdepth = 0usize;
@@ -1685,7 +2350,7 @@ fn parse_expr_until(
         let pos = text::position(src, t.start);
         if pdepth == 0 && !expect_atom && tok_byte(src, t, stop_byte) {
             while vec_len(&ops) > 0 {
-                if !reduce_top_op(&mut *st, &mut ops, &mut vals, hint_ty, pos.line, pos.column) { return fail_e; }
+                if !reduce_top_op(&mut *st, &mut ops, &mut vals, &lits, hint_ty, pos.line, pos.column) { return fail_e; }
             }
             if vec_len(&vals) != 1 { let _ = fail(st, 1, 33, pos.line, pos.column); return fail_e; }
             let mut res = vec_get_copy(&vals, 0);
@@ -1693,7 +2358,7 @@ fn parse_expr_until(
                 let _ = fail(st, 2001, 34, pos.line, pos.column); return fail_e;
             }
             if res.ty == 0 {
-                let mut target = 2u8;
+                let mut target = 2usize;
                 if hint_ty >= 2 && hint_ty <= 5 { target = hint_ty; }
                 match materialize_expr_ty(&mut *st, res, target) {
                     Some(mv) => { res = mv; },
@@ -1824,15 +2489,61 @@ fn parse_expr_until(
                 }
                 let mut n1 = empty_sl();
                 match copy_tok(&mut *st, src, t) { Some(sl) => { n1 = sl; }, None => { return fail_e; } };
-                // Qualified call: alias :: fn_name ( ... )
+                // Qualified call or record/class literal: alias :: name ( ... ) or alias :: Type { ... }
                 if i + 3 < limit && tok_byte(src, lex::get(tokens, i + 1), 58) && tok_byte(src, lex::get(tokens, i + 2), 58) {
                     let tn2 = lex::get(tokens, i + 3);
                     if tn2.kind != 1 || is_reserved_tok(src, tn2) { let _ = fail(st, 1, 35, pos.line, pos.column); return fail_e; }
                     let mut n2 = empty_sl();
                     match copy_tok(&mut *st, src, tn2) { Some(sl) => { n2 = sl; }, None => { return fail_e; } };
-                    if i + 4 >= limit || !tok_byte(src, lex::get(tokens, i + 4), 40) {
+                    if i + 4 < limit && tok_byte(src, lex::get(tokens, i + 4), 123) {
+                        // Qualified record/class literal: alias::Type { ... }
+                        let mut lty = 0usize;
+                        match resolve_qualified_type(&*st, mod_idx, n1, n2) {
+                            Some(rt) => { lty = rt; },
+                            None => { let _ = fail(st, 1012, 36, pos.line, pos.column); return fail_e; },
+                        };
+                        let tr = vec_get_copy(&st.types, lty - 9);
+                        if tr.is_class && tr.def_mod != mod_idx {
+                            let mut pk = 0usize;
+                            while pk < tr.field_count {
+                                if vec_get_copy(&st.fields, tr.field_start + pk).is_priv {
+                                    let _ = fail(st, 1012, 24, pos.line, pos.column);
+                                    return fail_e;
+                                }
+                                pk = pk + 1;
+                            }
+                        }
+                        if i + 5 < limit && tok_byte(src, lex::get(tokens, i + 5), 125) {
+                            if tr.field_count != 0 { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; }
+                            let cs = vec_len(&st.cpool);
+                            if !put_lit(&mut st.cpool, b"((") || !put_c_type(&mut st.cpool, &st.types, &st.pool, lty)
+                                || !put_lit(&mut st.cpool, b"){._zst=0})") {
+                                let _ = fail(st, 1, 99, 0, 0); return fail_e;
+                            }
+                            if !push_val(&mut vals, ExprVal { ty: lty, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: 0, const_bool: 0 }) { return fail_e; }
+                            expect_atom = false;
+                            i = i + 6;
+                        } else {
+                            let fi_t = lex::get(tokens, i + 5);
+                            if i + 6 >= limit || fi_t.kind != 1 || is_reserved_tok(src, fi_t) || !tok_byte(src, lex::get(tokens, i + 6), 58) {
+                                let _ = fail(st, 1, 35, pos.line, pos.column); return fail_e;
+                            }
+                            let mut fn_s = empty_sl();
+                            match copy_tok(&mut *st, src, fi_t) { Some(sl) => { fn_s = sl; }, None => { return fail_e; } };
+                            let mut fidx = 0usize;
+                            match find_type_field(&*st, lty, fn_s) {
+                                Some(k) => { fidx = k; },
+                                None => { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; },
+                            };
+                            if !push_lit_frame(&mut lits, LitFrame { ty: lty, val_start: vec_len(&lit_vals), cur_fidx: fidx }) { return fail_e; }
+                            if !push_op(&mut ops, OpEntry { kind: 7, op: 0, prec: 0, fn_idx: lty, arg_count: 0, args_s: empty_sl(), pre_s: empty_sl() }) { return fail_e; }
+                            pdepth = pdepth + 1;
+                            expect_atom = true;
+                            i = i + 7;
+                        }
+                    } else if i + 4 >= limit || !tok_byte(src, lex::get(tokens, i + 4), 40) {
                         let _ = fail(st, 1, 35, pos.line, pos.column); return fail_e;
-                    }
+                    } else {
                     let mut callee = 0usize;
                     match resolve_qualified_fn(st, mod_idx, n1, n2) {
                         Some(fid) => { callee = fid; },
@@ -1853,6 +2564,7 @@ fn parse_expr_until(
                         if !push_op(&mut ops, OpEntry { kind: 4, op: 0, prec: 0, fn_idx: callee, arg_count: 0, args_s: Slice { start: call_start, end: vec_len(&st.cpool) }, pre_s: empty_sl() }) { return fail_e; }
                         pdepth = pdepth + 1;
                         i = i + 5;
+                    }
                     }
                 } else if i + 1 < limit && tok_byte(src, lex::get(tokens, i + 1), 40) && pool_eq_lit(&st.pool, n1, b"slice_len") {
                     // Builtin slice_len(expr: &[u8]) -> usize (D058, non-recursive op kind 5).
@@ -1893,9 +2605,8 @@ fn parse_expr_until(
                         i = i + 2;
                     }
                 } else {
-                    // Local variable / parameter
+                    // Local variable / parameter (takes precedence over type literal before '{' in `if flag {`)
                     match resolve_local_var(&st.pool, locals, n1) {
-                        None => { let _ = fail(st, 1001, 38, pos.line, pos.column); return fail_e; },
                         Some(li) => {
                             let lv = vec_get_copy(locals, li);
                             let cs = vec_len(&st.cpool);
@@ -1904,26 +2615,229 @@ fn parse_expr_until(
                             expect_atom = false;
                             i = i + 1;
                         },
+                        None => {
+                            if i + 1 < limit && tok_byte(src, lex::get(tokens, i + 1), 123) {
+                                // Unqualified record/class literal: Type { ... }
+                                let mut lty = 0usize;
+                                match resolve_local_type(&*st, mod_idx, n1) {
+                                    Some(rt) => { lty = rt; },
+                                    None => { let _ = fail(st, 1001, 38, pos.line, pos.column); return fail_e; },
+                                };
+                                let tr = vec_get_copy(&st.types, lty - 9);
+                                if tr.is_class && tr.def_mod != mod_idx {
+                                    let mut pk = 0usize;
+                                    while pk < tr.field_count {
+                                        if vec_get_copy(&st.fields, tr.field_start + pk).is_priv {
+                                            let _ = fail(st, 1012, 24, pos.line, pos.column);
+                                            return fail_e;
+                                        }
+                                        pk = pk + 1;
+                                    }
+                                }
+                                if i + 2 < limit && tok_byte(src, lex::get(tokens, i + 2), 125) {
+                                    if tr.field_count != 0 { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; }
+                                    let cs = vec_len(&st.cpool);
+                                    if !put_lit(&mut st.cpool, b"((") || !put_c_type(&mut st.cpool, &st.types, &st.pool, lty)
+                                        || !put_lit(&mut st.cpool, b"){._zst=0})") {
+                                        let _ = fail(st, 1, 99, 0, 0); return fail_e;
+                                    }
+                                    if !push_val(&mut vals, ExprVal { ty: lty, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: 0, const_bool: 0 }) { return fail_e; }
+                                    expect_atom = false;
+                                    i = i + 3;
+                                } else {
+                                    let fi_t = lex::get(tokens, i + 2);
+                                    if i + 3 >= limit || fi_t.kind != 1 || is_reserved_tok(src, fi_t) || !tok_byte(src, lex::get(tokens, i + 3), 58) {
+                                        let _ = fail(st, 1, 35, pos.line, pos.column); return fail_e;
+                                    }
+                                    let mut fn_s = empty_sl();
+                                    match copy_tok(&mut *st, src, fi_t) { Some(sl) => { fn_s = sl; }, None => { return fail_e; } };
+                                    let mut fidx = 0usize;
+                                    match find_type_field(&*st, lty, fn_s) {
+                                        Some(k) => { fidx = k; },
+                                        None => { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; },
+                                    };
+                                    if !push_lit_frame(&mut lits, LitFrame { ty: lty, val_start: vec_len(&lit_vals), cur_fidx: fidx }) { return fail_e; }
+                                    if !push_op(&mut ops, OpEntry { kind: 7, op: 0, prec: 0, fn_idx: lty, arg_count: 0, args_s: empty_sl(), pre_s: empty_sl() }) { return fail_e; }
+                                    pdepth = pdepth + 1;
+                                    expect_atom = true;
+                                    i = i + 4;
+                                }
+                            } else {
+                                let _ = fail(st, 1001, 38, pos.line, pos.column);
+                                return fail_e;
+                            }
+                        },
                     };
                 }
             } else {
                 let _ = fail(st, 1, 39, pos.line, pos.column); return fail_e;
             }
         } else {
-            // Expecting binary op, ',', or ')'
-            if tok_byte(src, t, 44) || tok_byte(src, t, 41) {
+            // Expecting postfix '.', binary op, ',', ')', or '}'
+            if tok_byte(src, t, 46) {
+                // Postfix field access: expr.field
+                if i + 1 >= limit { let _ = fail(st, 1, 41, pos.line, pos.column); return fail_e; }
+                let ft = lex::get(tokens, i + 1);
+                let fpos = text::position(src, ft.start);
+                if ft.kind != 1 || is_reserved_tok(src, ft) { let _ = fail(st, 1, 41, fpos.line, fpos.column); return fail_e; }
+                let mut fn_s = empty_sl();
+                match copy_tok(&mut *st, src, ft) { Some(sl) => { fn_s = sl; }, None => { return fail_e; } };
+                let mut bv = ExprVal { ty: 0, c_s: empty_sl(), int_val: 0, const_bool: 0 };
+                match vec_pop(&mut vals) { Some(v) => { bv = v; }, None => { let _ = fail(st, 1, 41, fpos.line, fpos.column); return fail_e; } };
+                if bv.ty < 9 { let _ = fail(st, 2001, 41, fpos.line, fpos.column); return fail_e; }
+                let tr = vec_get_copy(&st.types, bv.ty - 9);
+                let mut fidx = 0usize;
+                match find_type_field(&*st, bv.ty, fn_s) {
+                    Some(k) => { fidx = k; },
+                    None => { let _ = fail(st, 2001, 41, fpos.line, fpos.column); return fail_e; },
+                };
+                let frec = vec_get_copy(&st.fields, tr.field_start + fidx);
+                if frec.is_priv && tr.def_mod != mod_idx {
+                    let _ = fail(st, 1012, 24, fpos.line, fpos.column);
+                    return fail_e;
+                }
+                let cs = vec_len(&st.cpool);
+                if frec.ty == 6 {
+                    if !put_lit(&mut st.cpool, b"((void)(") || !append_pool_slice(&mut st.cpool, bv.c_s) || !put_lit(&mut st.cpool, b"))") {
+                        let _ = fail(st, 1, 99, 0, 0); return fail_e;
+                    }
+                } else {
+                    if !put_lit(&mut st.cpool, b"((") || !append_pool_slice(&mut st.cpool, bv.c_s)
+                        || !put_lit(&mut st.cpool, b").f_")
+                        || !append_bytes_to(&mut st.cpool, &st.pool, frec.name_s.start, frec.name_s.end)
+                        || !push_u8(&mut st.cpool, 41) {
+                        let _ = fail(st, 1, 99, 0, 0); return fail_e;
+                    }
+                }
+                if !push_val(&mut vals, ExprVal { ty: frec.ty, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: 0, const_bool: 0 }) { return fail_e; }
+                expect_atom = false;
+                i = i + 2;
+            } else if tok_byte(src, t, 44) || tok_byte(src, t, 41) || tok_byte(src, t, 125) {
                 let is_comma = tok_byte(src, t, 44);
+                let is_rbrace = tok_byte(src, t, 125);
                 let mut reducing = true;
                 while reducing && vec_len(&ops) > 0 {
                     let top = vec_get_copy(&ops, vec_len(&ops) - 1);
                     if top.kind == 1 || top.kind == 2 {
-                        if !reduce_top_op(&mut *st, &mut ops, &mut vals, hint_ty, pos.line, pos.column) { return fail_e; }
+                        if !reduce_top_op(&mut *st, &mut ops, &mut vals, &lits, hint_ty, pos.line, pos.column) { return fail_e; }
                     } else { reducing = false; }
                 }
                 if vec_len(&ops) == 0 { let _ = fail(st, 1, 40, pos.line, pos.column); return fail_e; }
                 let top_idx = vec_len(&ops) - 1;
                 let mut top = vec_get_copy(&ops, top_idx);
-                if is_comma {
+                if top.kind == 7 {
+                    if !is_comma && !is_rbrace { let _ = fail(st, 1, 40, pos.line, pos.column); return fail_e; }
+                    let lf_idx = vec_len(&lits) - 1;
+                    let mut lf = vec_get_copy(&lits, lf_idx);
+                    let tr = vec_get_copy(&st.types, lf.ty - 9);
+                    let frec = vec_get_copy(&st.fields, tr.field_start + lf.cur_fidx);
+                    let mut arg_v = ExprVal { ty: 0, c_s: empty_sl(), int_val: 0, const_bool: 0 };
+                    match vec_pop(&mut vals) { Some(v) => { arg_v = v; }, None => { let _ = fail(st, 1, 40, pos.line, pos.column); return fail_e; } };
+                    match materialize_expr_ty(&mut *st, arg_v, frec.ty) {
+                        Some(mv) => { arg_v = mv; },
+                        None => { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; },
+                    };
+                    // Reject duplicate field in literal
+                    let mut dk = lf.val_start;
+                    while dk < vec_len(&lit_vals) {
+                        if vec_get_copy(&lit_vals, dk).fidx == lf.cur_fidx {
+                            let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e;
+                        }
+                        dk = dk + 1;
+                    }
+                    if frec.ty == 6 {
+                        let ps = vec_len(&st.cpool);
+                        if !append_pool_slice(&mut st.cpool, top.pre_s)
+                            || !put_lit(&mut st.cpool, b"((void)(")
+                            || !append_pool_slice(&mut st.cpool, arg_v.c_s)
+                            || !put_lit(&mut st.cpool, b")),") {
+                            let _ = fail(st, 1, 99, 0, 0); return fail_e;
+                        }
+                        top.pre_s = Slice { start: ps, end: vec_len(&st.cpool) };
+                        if !push_lit_fval(&mut lit_vals, LitFieldVal { fidx: lf.cur_fidx, temp_id: 0, is_void: true }) { return fail_e; }
+                    } else {
+                        let mut tid = 0usize;
+                        match alloc_temp(&mut *st, frec.ty) { Some(id) => { tid = id; }, None => { return fail_e; } };
+                        let ps = vec_len(&st.cpool);
+                        if !append_pool_slice(&mut st.cpool, top.pre_s) || !put_temp_assign(&mut st.cpool, tid, arg_v.c_s) { return fail_e; }
+                        top.pre_s = Slice { start: ps, end: vec_len(&st.cpool) };
+                        if !push_lit_fval(&mut lit_vals, LitFieldVal { fidx: lf.cur_fidx, temp_id: tid, is_void: false }) { return fail_e; }
+                    }
+                    let mut closing_lit = is_rbrace;
+                    if is_comma {
+                        if i + 1 < limit && tok_byte(src, lex::get(tokens, i + 1), 125) {
+                            closing_lit = true;
+                            i = i + 1;
+                        }
+                    }
+                    if closing_lit {
+                        let provided = vec_len(&lit_vals) - lf.val_start;
+                        if provided != tr.field_count { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; }
+                        let cs = vec_len(&st.cpool);
+                        if !push_u8(&mut st.cpool, 40) || !append_pool_slice(&mut st.cpool, top.pre_s)
+                            || !push_u8(&mut st.cpool, 40)
+                            || !put_c_type(&mut st.cpool, &st.types, &st.pool, lf.ty)
+                            || !put_lit(&mut st.cpool, b"){") {
+                            let _ = fail(st, 1, 99, 0, 0); return fail_e;
+                        }
+                        if !tr.has_stored_field {
+                            if !put_lit(&mut st.cpool, b"._zst=0") { return fail_e; }
+                        } else {
+                            let mut emitted_f = false;
+                            let mut fi = 0usize;
+                            while fi < tr.field_count {
+                                let sf = vec_get_copy(&st.fields, tr.field_start + fi);
+                                if sf.ty != 6 {
+                                    let mut tid = 0usize;
+                                    let mut vk = lf.val_start;
+                                    while vk < vec_len(&lit_vals) {
+                                        let lv_f = vec_get_copy(&lit_vals, vk);
+                                        if lv_f.fidx == fi { tid = lv_f.temp_id; }
+                                        vk = vk + 1;
+                                    }
+                                    if emitted_f && !push_u8(&mut st.cpool, 44) { return fail_e; }
+                                    if !put_lit(&mut st.cpool, b".f_")
+                                        || !append_bytes_to(&mut st.cpool, &st.pool, sf.name_s.start, sf.name_s.end)
+                                        || !push_u8(&mut st.cpool, 61)
+                                        || !put_temp_name(&mut st.cpool, tid) {
+                                        let _ = fail(st, 1, 99, 0, 0); return fail_e;
+                                    }
+                                    emitted_f = true;
+                                }
+                                fi = fi + 1;
+                            }
+                        }
+                        if !put_lit(&mut st.cpool, b"})") { return fail_e; }
+                        while vec_len(&lit_vals) > lf.val_start { let _ = vec_pop(&mut lit_vals); }
+                        let _ = vec_pop(&mut lits);
+                        let _ = vec_pop(&mut ops);
+                        pdepth = pdepth - 1;
+                        if !push_val(&mut vals, ExprVal { ty: lf.ty, c_s: Slice { start: cs, end: vec_len(&st.cpool) }, int_val: 0, const_bool: 0 }) { return fail_e; }
+                        expect_atom = false;
+                        i = i + 1;
+                    } else {
+                        // Next field: fname : expr
+                        if i + 2 >= limit { let _ = fail(st, 1, 40, pos.line, pos.column); return fail_e; }
+                        let fi_t = lex::get(tokens, i + 1);
+                        if fi_t.kind != 1 || is_reserved_tok(src, fi_t) || !tok_byte(src, lex::get(tokens, i + 2), 58) {
+                            let _ = fail(st, 1, 40, pos.line, pos.column); return fail_e;
+                        }
+                        let mut fn_s = empty_sl();
+                        match copy_tok(&mut *st, src, fi_t) { Some(sl) => { fn_s = sl; }, None => { return fail_e; } };
+                        let mut fidx = 0usize;
+                        match find_type_field(&*st, lf.ty, fn_s) {
+                            Some(k) => { fidx = k; },
+                            None => { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; },
+                        };
+                        lf.cur_fidx = fidx;
+                        vec_set_copy(&mut lits, lf_idx, lf);
+                        vec_set_copy(&mut ops, top_idx, top);
+                        expect_atom = true;
+                        i = i + 3;
+                    }
+                } else if is_rbrace {
+                    let _ = fail(st, 1, 40, pos.line, pos.column); return fail_e;
+                } else if is_comma {
                     if top.kind == 6 {
                         if top.arg_count != 0 { let _ = fail(st, 2001, 37, pos.line, pos.column); return fail_e; }
                         let mut arg_v = ExprVal { ty: 0, c_s: empty_sl(), int_val: 0, const_bool: 0 };
@@ -2067,14 +2981,14 @@ fn parse_expr_until(
                 while reducing && vec_len(&ops) > 0 {
                     let top = vec_get_copy(&ops, vec_len(&ops) - 1);
                     if (top.kind == 1 || top.kind == 2) && top.prec > prec {
-                        if !reduce_top_op(&mut *st, &mut ops, &mut vals, hint_ty, pos.line, pos.column) { return fail_e; }
+                        if !reduce_top_op(&mut *st, &mut ops, &mut vals, &lits, hint_ty, pos.line, pos.column) { return fail_e; }
                     } else if (top.kind == 1 || top.kind == 2) && top.prec == prec {
                         if prec == 3 {
                             // §4.1: comparison and equality operators are non-associative and may not be chained without parens.
                             let _ = fail(st, 1, 41, pos.line, pos.column);
                             return fail_e;
                         }
-                        if !reduce_top_op(&mut *st, &mut ops, &mut vals, hint_ty, pos.line, pos.column) { return fail_e; }
+                        if !reduce_top_op(&mut *st, &mut ops, &mut vals, &lits, hint_ty, pos.line, pos.column) { return fail_e; }
                     } else { reducing = false; }
                 }
                 if !push_op(&mut ops, OpEntry { kind: 1, op: op_id, prec: prec, fn_idx: 0, arg_count: 0, args_s: empty_sl(), pre_s: empty_sl() }) { return fail_e; }
@@ -2089,20 +3003,22 @@ fn parse_expr_until(
 
 fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, fn_idx: usize) -> bool {
     let f = vec_get_copy(&st.fns, fn_idx);
+    st.cur_mod_idx = f.mod_idx;
+    st.has_cur_mod = true;
     // Signature header: static <ret_ty> cap_m<mid>_<name>(...) {\n
     if !put_lit(&mut st.c_out, b"static ") { return fail(st, 1, 99, 0, 0); }
-    if !put_c_type(&mut st.c_out, f.ret_ty) || !push_u8(&mut st.c_out, 32) || !put_c_fn_name(&mut st.c_out, f.mod_idx, &st.pool, f.name_s) || !push_u8(&mut st.c_out, 40) { return fail(st, 1, 99, 0, 0); }
+    if !put_c_type(&mut st.c_out, &st.types, &st.pool, f.ret_ty) || !push_u8(&mut st.c_out, 32) || !put_c_fn_name(&mut st.c_out, f.mod_idx, &st.pool, f.name_s) || !push_u8(&mut st.c_out, 40) { return fail(st, 1, 99, 0, 0); }
 
     let mut locals = vec_new::<LocalVar>();
     let mut next_cid = 0usize;
     if f.param_count == 0 {
-        if !put_c_type(&mut st.c_out, 6) { return fail(st, 1, 99, 0, 0); }
+        if !put_c_type(&mut st.c_out, &st.types, &st.pool, 6) { return fail(st, 1, 99, 0, 0); }
     } else {
         let mut pi = 0usize;
         while pi < f.param_count {
             if pi > 0 && !push_u8(&mut st.c_out, 44) { return fail(st, 1, 99, 0, 0); }
             let pr = vec_get_copy(&st.params, f.param_start + pi);
-            if !put_c_type(&mut st.c_out, pr.ty) || !put_lit(&mut st.c_out, b" v_") || !put_uint(&mut st.c_out, next_cid) {
+            if !put_c_type(&mut st.c_out, &st.types, &st.pool, pr.ty) || !put_lit(&mut st.c_out, b" v_") || !put_uint(&mut st.c_out, next_cid) {
                 return fail(st, 1, 99, 0, 0);
             }
             if !push_local(&mut locals, LocalVar { name_s: pr.name_s, ty: pr.ty, is_mut: false, c_id: next_cid, depth: 0 }) { return fail(st, 1, 99, 0, 0); }
@@ -2179,31 +3095,19 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
             let mut vname = empty_sl();
             match copy_tok(&mut *st, src, vt) { Some(sl) => { vname = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
             i = i + 1;
-            let mut ann_ty = 0u8;
+            let mut ann_ty = 0usize;
             if i < limit && tok_byte(src, lex::get(tokens, i), 58) {
                 i = i + 1;
-                if i + 3 < limit
-                    && tok_byte(src, lex::get(tokens, i), 38)
-                    && tok_byte(src, lex::get(tokens, i + 1), 91)
-                    && lex::get(tokens, i + 2).kind == 1
-                    && tok_lit(src, lex::get(tokens, i + 2), b"u8")
-                    && tok_byte(src, lex::get(tokens, i + 3), 93) {
-                    ann_ty = 8u8;
-                    i = i + 4;
-                } else {
-                    if i >= limit || lex::get(tokens, i).kind != 1 { return fail(st, 2, 22, pos.line, pos.column); }
-                    let mut ty_s = empty_sl();
-                    match copy_tok(&mut *st, src, lex::get(tokens, i)) { Some(sl) => { ty_s = sl; }, None => { return fail(st, 1, 99, 0, 0); } };
-                    ann_ty = scalar_tag(&st.pool, ty_s, false);
-                    if ann_ty == 0 { return fail(st, 2, 22, pos.line, pos.column); }
-                    i = i + 1;
-                }
+                let tp = parse_type_ref(&mut *st, src, tokens, i, limit, f.mod_idx, false, pos.line, pos.column);
+                if !tp.ok { return false; }
+                ann_ty = tp.ty;
+                i = tp.next;
             }
             if i >= limit || !tok_byte(src, lex::get(tokens, i), 61) { return fail(st, 1, 46, pos.line, pos.column); }
             i = i + 1;
             let er = parse_expr_until(&mut *st, src, tokens, i, limit, 59, f.mod_idx, &locals, ann_ty);
             if !er.ok { return false; }
-            if ann_ty != 0 && er.val.ty != ann_ty { return fail(st, 2001, 47, pos.line, pos.column); }
+            if ann_ty != 0 && !types_equal(&*st, er.val.ty, ann_ty) { return fail(st, 2001, 47, pos.line, pos.column); }
             // Match Stage 0 lifetime boundary: reassignable reference bindings (`let mut s: &[u8]`) are outside the current subset (E0002).
             if is_mut && er.val.ty == 8 { return fail(st, 2, 22, pos.line, pos.column); }
             if is_discard {
@@ -2216,8 +3120,10 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
                 if er.val.ty == 6 { return fail(st, 2001, 47, pos.line, pos.column); }
                 let cid = next_cid;
                 next_cid = next_cid + 1;
-                if !push_local(&mut locals, LocalVar { name_s: vname, ty: er.val.ty, is_mut: is_mut, c_id: cid, depth: vec_len(&blocks) }) { return fail(st, 1, 99, 0, 0); }
-                if !put_c_type(&mut st.c_out, er.val.ty) || !put_lit(&mut st.c_out, b" v_") || !put_uint(&mut st.c_out, cid)
+                let mut bind_ty = er.val.ty;
+                if ann_ty != 0 { bind_ty = ann_ty; }
+                if !push_local(&mut locals, LocalVar { name_s: vname, ty: bind_ty, is_mut: is_mut, c_id: cid, depth: vec_len(&blocks) }) { return fail(st, 1, 99, 0, 0); }
+                if !put_c_type(&mut st.c_out, &st.types, &st.pool, bind_ty) || !put_lit(&mut st.c_out, b" v_") || !put_uint(&mut st.c_out, cid)
                     || !put_lit(&mut st.c_out, b" = ")
                     || !append_bytes_to(&mut st.c_out, &st.cpool, er.val.c_s.start, er.val.c_s.end)
                     || !put_lit(&mut st.c_out, b";\n") {
@@ -2237,7 +3143,7 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
             } else {
                 let er = parse_expr_until(&mut *st, src, tokens, i, limit, 59, f.mod_idx, &locals, f.ret_ty);
                 if !er.ok { return false; }
-                if er.val.ty != f.ret_ty { return fail(st, 2001, 48, pos.line, pos.column); }
+                if !types_equal(&*st, er.val.ty, f.ret_ty) { return fail(st, 2001, 48, pos.line, pos.column); }
                 if !put_lit(&mut st.c_out, b"return ")
                     || !append_bytes_to(&mut st.c_out, &st.cpool, er.val.c_s.start, er.val.c_s.end)
                     || !put_lit(&mut st.c_out, b";\n") {
@@ -2291,7 +3197,7 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
             if lv.ty == 8 { return fail(st, 2, 22, pos.line, pos.column); }
             let er = parse_expr_until(&mut *st, src, tokens, i + 2, limit, 59, f.mod_idx, &locals, lv.ty);
             if !er.ok { return false; }
-            if er.val.ty != lv.ty { return fail(st, 2001, 50, pos.line, pos.column); }
+            if !types_equal(&*st, er.val.ty, lv.ty) { return fail(st, 2001, 50, pos.line, pos.column); }
             if !put_lit(&mut st.c_out, b"v_") || !put_uint(&mut st.c_out, lv.c_id)
                 || !put_lit(&mut st.c_out, b" = ")
                 || !append_bytes_to(&mut st.c_out, &st.cpool, er.val.c_s.start, er.val.c_s.end)
@@ -2325,12 +3231,14 @@ fn emit_fn_definition(st: &mut State, src: &text::Source, tokens: &lex::Tokens, 
         let mut ti = 0usize;
         while ti < temp_count {
             let tty = vec_get_copy(&st.temps, ti);
-            if !put_c_type(&mut st.c_out, tty) || !push_u8(&mut st.c_out, 32) || !put_temp_name(&mut st.c_out, ti)
+            if !put_c_type(&mut st.c_out, &st.types, &st.pool, tty) || !push_u8(&mut st.c_out, 32) || !put_temp_name(&mut st.c_out, ti)
                 || !put_lit(&mut st.c_out, b" = ") {
                 return fail(st, 1, 99, 0, 0);
             }
             if tty == 1 {
                 if !put_lit(&mut st.c_out, b"false") { return fail(st, 1, 99, 0, 0); }
+            } else if tty >= 8 {
+                if !put_lit(&mut st.c_out, b"{0}") { return fail(st, 1, 99, 0, 0); }
             } else {
                 if !push_u8(&mut st.c_out, 48) { return fail(st, 1, 99, 0, 0); }
             }
@@ -2396,15 +3304,14 @@ fn emit_c_checked_ops(out: &mut Vec<u8>) -> bool {
 fn emit_i32_op(out: &mut Vec<u8>, op_code: u8) -> bool {
     // op_code: 1=add, 2=sub, 3=mul, 4=div, 5=rem, 6=neg
     // static int32_t cap_<op>_i32(int32_t a, int32_t b){ ... }
-    if !put_lit(out, b"static ") { return false; }
-    if !put_c_type(out, 2) || !put_lit(out, b" cap_") { return false; }
+    if !put_lit(out, b"static int32_t cap_") { return false; }
     if op_code == 1 { if !put_lit(out, b"add") { return false; } }
     else if op_code == 2 { if !put_lit(out, b"sub") { return false; } }
     else if op_code == 3 { if !put_lit(out, b"mul") { return false; } }
     else if op_code == 4 { if !put_lit(out, b"div") { return false; } }
     else if op_code == 5 { if !put_lit(out, b"rem") { return false; } }
     else { if !put_lit(out, b"neg") { return false; } }
-    if !put_lit(out, b"_i32(") || !put_c_type(out, 2) || !put_lit(out, b" a") { return false; }
+    if !put_lit(out, b"_i32(int32_t a") { return false; }
     if op_code == 6 {
         // ){if(a==INT32_MIN)cap_trap();return -a;}\n
         if !put_lit(out, b"){if(a==") { return false; }
@@ -2412,7 +3319,7 @@ fn emit_i32_op(out: &mut Vec<u8>, op_code: u8) -> bool {
         if !put_lit(out, b"cap_trap();") { return false; }
         return put_lit(out, b"return -a;}\n");
     }
-    if !push_u8(out, 44) || !put_c_type(out, 2) || !put_lit(out, b" b){") { return false; }
+    if !put_lit(out, b",int32_t b){") { return false; }
     if op_code == 4 || op_code == 5 {
         // if(b==0||(a==INT32_MIN&&b==-1))cap_trap();return a/b or a%b;}\n
         if !put_lit(out, b"if(b==0||(a==") { return false; }
@@ -2433,10 +3340,10 @@ fn emit_i32_op(out: &mut Vec<u8>, op_code: u8) -> bool {
     if !put_lit(out, b"if(r<INT32_MIN") { return false; }
     if !put_lit(out, b"||r>INT32_MAX)") { return false; }
     if !put_lit(out, b"cap_trap();") { return false; }
-    return put_lit(out, b"return (") && put_c_type(out, 2) && put_lit(out, b")r;}\n");
+    return put_lit(out, b"return (int32_t)r;}\n");
 }
 
-fn put_u_max_macro(out: &mut Vec<u8>, ty: u8) -> bool {
+fn put_u_max_macro(out: &mut Vec<u8>, ty: usize) -> bool {
     if ty == 3 {
         return put_lit(out, b"UINT8_MAX");
     }
@@ -2446,17 +3353,23 @@ fn put_u_max_macro(out: &mut Vec<u8>, ty: u8) -> bool {
     return put_lit(out, b"SIZE_MAX");
 }
 
-fn emit_unsigned_ops(out: &mut Vec<u8>, ty: u8) -> bool {
+fn put_c_scalar_type(out: &mut Vec<u8>, ty: usize) -> bool {
+    if ty == 3 { return put_lit(out, b"uint8_t"); }
+    if ty == 4 { return put_lit(out, b"uint32_t"); }
+    return put_lit(out, b"size_t");
+}
+
+fn emit_unsigned_ops(out: &mut Vec<u8>, ty: usize) -> bool {
     let mut op = 1u8;
     while op <= 5u8 {
         if !put_lit(out, b"static ") { return false; }
-        if !put_c_type(out, ty) || !put_lit(out, b" cap_") { return false; }
+        if !put_c_scalar_type(out, ty) || !put_lit(out, b" cap_") { return false; }
         if op == 1 { if !put_lit(out, b"add") { return false; } }
         else if op == 2 { if !put_lit(out, b"sub") { return false; } }
         else if op == 3 { if !put_lit(out, b"mul") { return false; } }
         else if op == 4 { if !put_lit(out, b"div") { return false; } }
         else { if !put_lit(out, b"rem") { return false; } }
-        if !push_u8(out, 95) || !c_put_ty_suffix(out, ty) || !push_u8(out, 40) || !put_c_type(out, ty) || !put_lit(out, b" a,") || !put_c_type(out, ty) || !put_lit(out, b" b){") { return false; }
+        if !push_u8(out, 95) || !c_put_ty_suffix(out, ty) || !push_u8(out, 40) || !put_c_scalar_type(out, ty) || !put_lit(out, b" a,") || !put_c_scalar_type(out, ty) || !put_lit(out, b" b){") { return false; }
         if op == 1 {
             // if(b>MAX-a)cap_trap();return (T)(a+b);
             if !put_lit(out, b"if(b>") || !put_u_max_macro(out, ty) || !put_lit(out, b"-a)") { return false; }
@@ -2476,7 +3389,7 @@ fn emit_unsigned_ops(out: &mut Vec<u8>, ty: u8) -> bool {
         else if op == 2 { sym = 45u8; }
         else if op == 3 { sym = 42u8; }
         else if op == 4 { sym = 47u8; }
-        if !put_lit(out, b"return (") || !put_c_type(out, ty) || !put_lit(out, b")(a") || !push_u8(out, sym) || !put_lit(out, b"b);}\n") {
+        if !put_lit(out, b"return (") || !put_c_scalar_type(out, ty) || !put_lit(out, b")(a") || !push_u8(out, sym) || !put_lit(out, b"b);}\n") {
             return false;
         }
         op = op + 1u8;
@@ -2500,7 +3413,7 @@ fn emit_c_main(st: &mut State) -> bool {
         if !put_lit(&mut st.c_out, b"null}\\n\");\n") { return false; }
     } else {
         // <T> r = cap_m<id>_main();
-        if !put_c_type(&mut st.c_out, f.ret_ty) || !put_lit(&mut st.c_out, b" r=") || !put_c_fn_name(&mut st.c_out, f.mod_idx, &st.pool, f.name_s) || !put_lit(&mut st.c_out, b"();\n") { return false; }
+        if !put_c_type(&mut st.c_out, &st.types, &st.pool, f.ret_ty) || !put_lit(&mut st.c_out, b" r=") || !put_c_fn_name(&mut st.c_out, f.mod_idx, &st.pool, f.name_s) || !put_lit(&mut st.c_out, b"();\n") { return false; }
         // printf("{\"status\":\"returned\",\"value\":<fmt>}\n", <arg>);
         if !put_lit(&mut st.c_out, b"printf(\"") { return false; }
         if !put_lit(&mut st.c_out, b"{\\\"status\\\":") { return false; }
@@ -2532,6 +3445,38 @@ fn emit_all_c_code(st: &mut State) -> bool {
         return fail(st, 1, 99, 0, 0);
     }
 
+    // Emit C11 struct typedefs in declaration/topological order (deduplicating structurally equal transparent records).
+    let mut tid = 0usize;
+    while tid < vec_len(&st.types) {
+        let tr = vec_get_copy(&st.types, tid);
+        if tr.is_class || tr.canon_c_id == tid {
+            if !put_lit(&mut st.c_out, b"typedef struct{") { return fail(st, 1, 99, 0, 0); }
+            if !tr.has_stored_field {
+                if !put_lit(&mut st.c_out, b"uint8_t _zst;") { return fail(st, 1, 99, 0, 0); }
+            } else {
+                let mut fi = 0usize;
+                while fi < tr.field_count {
+                    let sf = vec_get_copy(&st.fields, tr.field_start + fi);
+                    if sf.ty != 6 {
+                        if !put_c_type(&mut st.c_out, &st.types, &st.pool, sf.ty)
+                            || !put_lit(&mut st.c_out, b" f_")
+                            || !append_bytes_to(&mut st.c_out, &st.pool, sf.name_s.start, sf.name_s.end)
+                            || !push_u8(&mut st.c_out, 59) {
+                            return fail(st, 1, 99, 0, 0);
+                        }
+                    }
+                    fi = fi + 1;
+                }
+            }
+            if !push_u8(&mut st.c_out, 125)
+                || !put_c_type(&mut st.c_out, &st.types, &st.pool, tid + 9)
+                || !put_lit(&mut st.c_out, b";\n") {
+                return fail(st, 1, 99, 0, 0);
+            }
+        }
+        tid = tid + 1;
+    }
+
     // Forward declarations for all functions in topological module order
     let mut oi = 0usize;
     while oi < vec_len(&st.order) {
@@ -2541,14 +3486,14 @@ fn emit_all_c_code(st: &mut State) -> bool {
         while fi < m.fn_count {
             let f = vec_get_copy(&st.fns, m.fn_start + fi);
             if !put_lit(&mut st.c_out, b"static ") { return fail(st, 1, 99, 0, 0); }
-            if !put_c_type(&mut st.c_out, f.ret_ty) || !push_u8(&mut st.c_out, 32) || !put_c_fn_name(&mut st.c_out, f.mod_idx, &st.pool, f.name_s) || !push_u8(&mut st.c_out, 40) { return fail(st, 1, 99, 0, 0); }
+            if !put_c_type(&mut st.c_out, &st.types, &st.pool, f.ret_ty) || !push_u8(&mut st.c_out, 32) || !put_c_fn_name(&mut st.c_out, f.mod_idx, &st.pool, f.name_s) || !push_u8(&mut st.c_out, 40) { return fail(st, 1, 99, 0, 0); }
             if f.param_count == 0 {
-                if !put_c_type(&mut st.c_out, 6) { return fail(st, 1, 99, 0, 0); }
+                if !put_c_type(&mut st.c_out, &st.types, &st.pool, 6) { return fail(st, 1, 99, 0, 0); }
             } else {
                 let mut pi = 0usize;
                 while pi < f.param_count {
                     if pi > 0 && !push_u8(&mut st.c_out, 44) { return fail(st, 1, 99, 0, 0); }
-                    if !put_c_type(&mut st.c_out, vec_get_copy(&st.params, f.param_start + pi).ty) { return fail(st, 1, 99, 0, 0); }
+                    if !put_c_type(&mut st.c_out, &st.types, &st.pool, vec_get_copy(&st.params, f.param_start + pi).ty) { return fail(st, 1, 99, 0, 0); }
                     pi = pi + 1;
                 }
             }
@@ -2631,10 +3576,13 @@ fn put_code_str(out: &mut Vec<u8>, code: u32) -> bool {
 }
 
 fn emit_err_json(st: &State, out: &mut Vec<u8>) -> bool {
-    // {"code":"EXXXX","column":C,"line":L,"reason":R,"status":"error"}\n
+    // {"code":"EXXXX","column":C,"file":"...","line":L,"reason":R,"status":"error"}\n
     if !put_lit(out, b"{\"code\":") { return false; }
     if !put_code_str(out, st.code) { return false; }
     if !put_lit(out, b",\"column\":") || !put_uint(out, st.err_col) { return false; }
+    if st.err_file_s.end > st.err_file_s.start {
+        if !put_lit(out, b",\"file\":") || !put_json_esc(out, &st.pool, st.err_file_s.start, st.err_file_s.end) { return false; }
+    }
     if !put_lit(out, b",\"line\":") || !put_uint(out, st.err_line) { return false; }
     if !put_lit(out, b",\"reason\":") || !put_uint(out, st.reason as usize) { return false; }
     if !put_lit(out, b",\"status\":") { return false; }
@@ -2693,6 +3641,8 @@ pub fn run_build_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
         imps: vec_new(),
         item_imps: vec_new(),
         order: vec_new(),
+        types: vec_new(),
+        fields: vec_new(),
         fns: vec_new(),
         params: vec_new(),
         root_idx: 0,
@@ -2701,11 +3651,14 @@ pub fn run_build_bundle(raw: Vec<u8>, output: &mut Vec<u8>) -> Outcome {
         has_main: false,
         c_out: vec_new(),
         temps: vec_new(),
+        cur_mod_idx: 0,
+        has_cur_mod: false,
         failed: false,
         code: 0,
         reason: 0,
         err_line: 0,
         err_col: 0,
+        err_file_s: empty_sl(),
     };
 
     if !parse_build_bundle(&mut st) {
