@@ -3552,16 +3552,30 @@ fn find_root_main(st: &mut State) -> bool {
     let mn_s = vec_len(&st.pool);
     if !put_lit(&mut st.pool, b"main") { return fail(st, 1, 99, 0, 0); }
     let mn_sl = Slice { start: mn_s, end: vec_len(&st.pool) };
-    match resolve_local_fn(st, mid, mn_sl) {
-        None => { return fail(st, 1001, 61, 0, 0); },
-        Some(fid) => {
-            if vec_get_copy(&st.fns, fid).param_count != 0 { return fail(st, 2001, 62, 0, 0); }
-            st.main_mod_idx = mid;
-            st.main_fn_idx = fid;
-            st.has_main = true;
-            return true;
-        },
-    };
+    st.cur_mod_idx = mid;
+    st.has_cur_mod = true;
+    // Root entry `main` must be defined directly in `root::main` (never resolved via `item_imps`).
+    let m = vec_get_copy(&st.mods, mid);
+    let mut found = false;
+    let mut fid = 0usize;
+    let mut fi = 0usize;
+    while fi < m.fn_count && !found {
+        let cur_fid = m.fn_start + fi;
+        if pool_eq(&st.pool, vec_get_copy(&st.fns, cur_fid).name_s, mn_sl) {
+            fid = cur_fid;
+            found = true;
+        }
+        fi = fi + 1;
+    }
+    if !found { return fail(st, 1001, 61, 0, 0); }
+    let mf = vec_get_copy(&st.fns, fid);
+    if mf.param_count != 0 { return fail(st, 2001, 62, mf.line, mf.column); }
+    // Slice 1 boundary: `main` returning aggregate or byte-slice values is not yet printed by the standalone C main wrapper.
+    if mf.ret_ty >= 8 { return fail(st, 2, 63, mf.line, mf.column); }
+    st.main_mod_idx = mid;
+    st.main_fn_idx = fid;
+    st.has_main = true;
+    return true;
 }
 
 fn put_code_str(out: &mut Vec<u8>, code: u32) -> bool {

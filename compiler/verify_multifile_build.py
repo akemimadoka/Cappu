@@ -542,6 +542,41 @@ def accept(recorder, binary, cc):
             },
             "expected": {"status": "ok", "value": 42},
         },
+        {
+            "id": "s1-main-import-alias-reject",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\na = \"a.cappu\"\n",
+                "a.cappu": "pub type X = { v: i32 };\npub fn go() -> i32 { return 3; }\n",
+                "main.cappu": "import root::a::{go as main};\n",
+            },
+            "expected": {"status": "error", "category": "frontend_error", "exit_code": 1},
+        },
+        {
+            "id": "s1-main-import-direct-reject",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\na = \"a.cappu\"\n",
+                "a.cappu": "pub type X = { v: i32 };\npub fn main() -> i32 { return 3; }\n",
+                "main.cappu": "import root::a::{main};\n",
+            },
+            "expected": {"status": "error", "category": "frontend_error", "exit_code": 1},
+        },
+        {
+            "id": "s1-main-calls-imported-fn-ok",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\na = \"a.cappu\"\n",
+                "a.cappu": "pub type X = { v: i32 };\npub fn go() -> i32 { return 3; }\n",
+                "main.cappu": "import root::a::{go};\nfn main() -> i32 { return go(); }\n",
+            },
+            "expected": {"status": "ok", "value": 3},
+        },
+        {
+            "id": "s1-main-return-agg-unsup",
+            "files": {
+                "cappu.toml": "[modules]\nmain = \"main.cappu\"\n",
+                "main.cappu": "type R = { x: i32 };\nfn main() -> R { return R { x: 42 }; }\n",
+            },
+            "expected": {"status": "error", "category": "unsupported_feature", "exit_code": 2, "code": "E0002"},
+        },
     ]
 
     s1_records = []
