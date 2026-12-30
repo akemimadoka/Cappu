@@ -29,8 +29,11 @@
 
 ## 当前边界与后续步骤
 
-- 本交付已覆盖 J1 v1 单态标量（`scalar-v1`）、**A5.5 第一/二片** J1 v2 `aggregate-v1` 透明记录 / 裸 union 形状、名义 `class` 与有限 `tag` 表、**A5.5 3a** `CAPPU-INTERFACE-BUNDLE 1` 的 `DEP_INTERFACE` 急切全量核对 / `EXPECT_ALIAS` 跨包导入分类与 `MODE CHECK` 他模块名义类解析、**A5.5 3b** `resource-v1` 共享/独占引用（含 `&[u8]`、`@static`、D077 引用叶记录、`ensures borrows`、`writes(...)` 与调用点写域/活跃借用检查），以及 **A5.5 3c** 公开线性 `concept` 记录、`+C`/`~C` 使用点能力修饰、`drop(&mut self)` 析构函数、`unsafe extern fn` 与 `linear-cap-v1` 受信绑定、`replace(&mut place, val)`、以及 `ensures ownership` / 逐叶线性所有权流（含标签变体 `return_cases`），全部与 Stage 0 B6 逐字节差分并双向跨工具 `MODE CHECK` 互读。
-- 尚未接通：`EMIT` 跨模块导入项调用/类型存根（跨模块引用/类/概念导入在 `MODE CHECK` 中已支持，`EMIT` 中非当前模块能力/项仍按 `DEP_INTERFACE` 边界保守处理）与第二阶段泛型模板（`generic-v1`）；Stage 0 读写器见 [B6](../bootstrap/interface.md)。另外，函数体检查当前按整变量粒度跟踪非 Copy 移动（暂不支持分别移动记录的两个非 Copy 兄弟字段），且裸 union 成员读取仅在 `match` 分支内证明（不跟踪流敏感活动成员），调用返回引用（非 `&[u8]`）保守报 `E0002` 而绝不签发检查记录。
+- 本交付已覆盖 J1 v1 单态标量（`scalar-v1`）、**A5.5 第一/二片** J1 v2 `aggregate-v1` 透明记录 / 裸 union 形状、名义 `class` 与有限 `tag` 表、**A5.5 3a** `CAPPU-INTERFACE-BUNDLE 1` 的 `DEP_INTERFACE` 急切全量核对 / `EXPECT_ALIAS` 跨包导入分类与 `MODE CHECK` 他模块名义类解析、**A5.5 3b** `resource-v1` 共享/独占引用（含 `&[u8]`、`@static`、D077 引用叶记录、`ensures borrows`、`writes(...)` 与调用点写域/活跃借用检查）、**A5.5 3c** 公开线性 `concept` 记录、`+C`/`~C` 使用点能力修饰、`drop(&mut self)` 析构函数、`unsafe extern fn` 与 `linear-cap-v1` 受信绑定、`replace(&mut place, val)` 及 `ensures ownership` / 逐叶线性所有权流（含标签变体 `return_cases`），以及 **A5.5 3d** `EMIT` 跨模块 `DEP_INTERFACE` 导入（直接依赖的公开类型、名义类、线性概念、函数调用及 `writes`/`borrows`/D077 引用叶/`ownership` `storage` 写回、外模块私有字段保护与两跳依赖拒绝），全部与 Stage 0 B6 逐字节差分并双向跨工具 `MODE CHECK` 互读。
+- 当前已知边界（保守拒绝，绝不误接收或错签检查记录）：
+  - 尚未接通第二阶段泛型模板（`generic-v1`）与两跳及以上传递依赖类（J1 v2 第一阶段仅附带直接依赖 `DEP_INTERFACE`，按 `E0002` 拒绝）；Stage 0 读写器见 [B6](../bootstrap/interface.md)。
+  - 跨模块调用返回 `@static` 借用或多源借用（同一 `return_path` 多条 `borrows` 记录）时在调用点报 `E0002`（未调用则不影响导入方）；本模块调用返回引用（非 `&[u8]`）仍保守报 `E0002`。
+  - 线性叶与非 Copy 局部流分析的保守收紧（对所有 Stage 0 拒绝的反例均保持一致拒绝，对以下部分合法写法当前保守拒绝）：双臂分别取得新票据、先核销某字段再在全部路径重填后继续核销、一个分支逐叶核销而另一分支整条移走、同一记录两个非线性非 Copy `class` 字段逐个移走、裸语句块及不可达代码中的部分写法，以及裸 union 成员仅在 `match` 分支内证明活动成员。
 - 独立运行方式：
 
 ```powershell
