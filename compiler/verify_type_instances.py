@@ -21,7 +21,7 @@ def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding='utf-8'))
     require(data.get('schema') == 1 and data.get('scope') == 'f0-type-instances', 'wrong type instance scope')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'TI-{i:02d}' for i in range(1, 34)], 'missing instance cases')
+    require([c['id'] for c in cases] == [f'TI-{i:02d}' for i in range(1, 37)], 'missing instance cases')
     return cases
 
 

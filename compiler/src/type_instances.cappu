@@ -118,6 +118,9 @@ fn substitute(p:&names::Names,d:&mut Data,root:usize,parameters:parser::Range,ar
 }
 fn syntax_node(p:&names::Names,d:&mut Data,i:usize)->result::Result<Option<usize>,Diagnostic>{
     let s=names::syntax(p,i);let h=names::binding(p,i);let mut id:Option<usize>=None;
+    // Head tags and storage tags are separate. A vector head must never
+    // enter the table as an empty transparent record (instance kind 3).
+    if h.kind>2{return result::err(error(p,10,s.name.start));}
     if h.kind!=2{id=atom(p,&mut *d,h.kind,h.identity);}
     else{
         match vec_get_copy(&d.declarations,h.identity){None=>{return result::ok(None);},Some(root)=>{

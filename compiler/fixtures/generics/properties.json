@@ -447,6 +447,331 @@
      "requirements": []
     }
    }
+  },
+  {
+   "id": "TP-21",
+   "source": "fn f(v:Vec<i32>){} fn main()->i32{return 0;}\n",
+   "probe": 7,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-22",
+   "source": "type Box<T>={v:Vec<T>}; fn main()->i32{return 0;}\n",
+   "probe": 15,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": false,
+     "requirements": [
+      {
+       "parameter": 0,
+       "copyable": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "TP-23",
+   "source": "type Box<T:allow drop>={v:Vec<T>}; fn main()->i32{return 0;}\n",
+   "probe": 26,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": [
+      {
+       "parameter": 0,
+       "copyable": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "TP-24",
+   "source": "type Box<T:Copy>={v:Vec<Vec<T>>}; fn main()->i32{return 0;}\n",
+   "probe": 20,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": [
+      {
+       "parameter": 0,
+       "copyable": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "TP-25",
+   "source": "linear concept Live{}class Ticket{}fn f(v:Vec<Ticket +Live>)->Vec<Ticket +Live>{return v;} fn main()->i32{return 0;}\n",
+   "probe": 42,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-26",
+   "source": "type Box<T>={v:Vec<T>};fn f(v:Box<i32>){} fn main()->i32{return 0;}\n",
+   "probe": 30,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-27",
+   "source": "type Vec<T>={x:T};fn f(v:Vec<i32>){} fn main()->i32{return 0;}\n",
+   "probe": 25,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-28",
+   "source": "fn f(v:&Vec<i32>){} fn main()->i32{return 0;}\n",
+   "probe": 8,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-29",
+   "source": "fn f(v:&mut Vec<i32>){} fn main()->i32{return 0;}\n",
+   "probe": 12,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": true,
+     "requirements": []
+    }
+   }
+  },
+  {
+   "id": "TP-30",
+   "source": "class Bad{v:Vec<i32>,pub copy} fn main()->i32{return 0;}\n",
+   "probe": 25,
+   "stage0": {
+    "status": "rejected",
+    "code": "E2017"
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 11,
+     "line": 1,
+     "column": 26
+    }
+   }
+  },
+  {
+   "id": "TP-31",
+   "source": "type Cell<T:Copy>={v:T};type Bad={x:Cell<Vec<i32>>}; fn main()->i32{return 0;}\n",
+   "probe": 36,
+   "stage0": {
+    "status": "rejected",
+    "code": "E2013"
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 21,
+     "line": 1,
+     "column": 37
+    }
+   }
+  },
+  {
+   "id": "TP-32",
+   "source": "fn f(v:Vec<&i32>){} fn main()->i32{return 0;}\n",
+   "probe": 7,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 10,
+     "line": 1,
+     "column": 8
+    }
+   }
+  },
+  {
+   "id": "TP-33",
+   "source": "type R={x:Vec<R>}; fn main()->i32{return 0;}\n",
+   "probe": 5,
+   "stage0": {
+    "status": "rejected",
+    "code": "E1004"
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 10,
+     "line": 1,
+     "column": 6
+    }
+   }
+  },
+  {
+   "id": "TP-34",
+   "source": "type Box<T>={v:Vec<T>};type Swap<A,B>={v:Box<B>}; fn main()->i32{return 0;}\n",
+   "probe": 41,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "copyable": {
+     "possible": false,
+     "holds": false,
+     "requirements": []
+    },
+    "discardable": {
+     "possible": true,
+     "holds": false,
+     "requirements": [
+      {
+       "parameter": 2,
+       "copyable": false
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "TP-35",
+   "source": "fn f(v:Vec<&mut i32>){} fn main()->i32{return 0;}\n",
+   "probe": 7,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 10,
+     "line": 1,
+     "column": 8
+    }
+   }
+  },
+  {
+   "id": "TP-36",
+   "source": "fn f(v:Vec<&[u8]>){} fn main()->i32{return 0;}\n",
+   "probe": 7,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "error": {
+     "phase": 4,
+     "code": 10,
+     "line": 1,
+     "column": 8
+    }
+   }
   }
  ]
 }

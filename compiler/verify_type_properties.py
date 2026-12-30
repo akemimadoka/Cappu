@@ -21,7 +21,7 @@ def fixtures():
     data = protocol.decode(FIXTURES.read_text(encoding='utf-8'))
     require(data.get('schema') == 1 and data.get('scope') == 'f0-type-properties', 'wrong type property scope')
     cases = data['cases']
-    require([c['id'] for c in cases] == [f'TP-{i:02d}' for i in range(1, 21)], 'missing property cases')
+    require([c['id'] for c in cases] == [f'TP-{i:02d}' for i in range(1, 37)], 'missing property cases')
     return cases
 
 
@@ -91,7 +91,7 @@ def accept(recorder, compiler, cc, result):
         payload.write_bytes(case['probe'].to_bytes(8,'little')+case['source'].encode())
         inputs.append(payload)
         s = case['stage0']
-        out = recorder.run([compiler, 'check', path], expected=0 if s['status']=='ok' else 1, kind='decision_mismatch')
+        out = recorder.run([compiler, 'check', path], expected=s.get('exit',0 if s['status']=='ok' else 1), kind='decision_mismatch')
         if s['status']!='ok':
             require(re.findall(r'error\[(E[0-9]+)\]', out) == [s['code']], case['id'] + ': Stage 0 diagnostic changed')
     vm = vm_queries(recorder, compiler, manifest, standalone,

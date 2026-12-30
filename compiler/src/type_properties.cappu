@@ -85,6 +85,18 @@ fn substitute(p:&names::Names,d:&mut Data,parameters:parser::Range,args:parser::
 }
 fn node(p:&names::Names,d:&mut Data,i:usize)->result::Result<Option<Pair>,Diagnostic>{
     let syntax=names::syntax(p,i);let h=names::binding(p,i);
+    if h.kind==3{
+        let element=names::argument(p,syntax.arguments.start);
+        if names::syntax(p,element).mode!=0{return result::err(error(p,10,syntax.name.start));}
+        // The owning container cannot be copied. Its drop condition is exactly
+        // the element formula; a borrow of the container follows ordinary modes.
+        if syntax.mode==0{
+            if names::modified(p,i){return result::err(error(p,10,syntax.name.start));}
+            if !vec_get_copy(&d.ready,element){return result::ok(None);}
+            let item=vec_get_copy(&d.nodes,element);
+            return result::ok(Some(Pair{copyable:no(),discardable:item.discardable}));
+        }
+    }
     if syntax.mode!=0{
         let mut copyable=yes();if syntax.mode==5{copyable=no();}
         return result::ok(Some(Pair{copyable:copyable,discardable:yes()}));

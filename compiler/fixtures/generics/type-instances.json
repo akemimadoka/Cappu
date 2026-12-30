@@ -763,6 +763,60 @@
     "first_two_equal": false,
     "argument_equal_right": false
    }
+  },
+  {
+   "id": "TI-34",
+   "source": "fn f(v:Vec<i32>){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 8
+    }
+   }
+  },
+  {
+   "id": "TI-35",
+   "source": "type Box<T>={x:Vec<T>}; fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 16
+    }
+   }
+  },
+  {
+   "id": "TI-36",
+   "source": "fn f(v:&mut Vec<i32>){} fn main()->i32{return 0;}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 2000,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 10,
+     "line": 1,
+     "column": 13
+    }
+   }
   }
  ]
 }

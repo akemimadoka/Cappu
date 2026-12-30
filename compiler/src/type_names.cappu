@@ -6,7 +6,8 @@ import root::lexer as lex;
 import root::types as types;
 import std::result as result;
 
-// kind 0: scalar ID, 1: type_parameter ID, 2: aggregate declaration ID.
+// kind 0: scalar ID, 1: type_parameter ID, 2: aggregate declaration ID,
+// 3: built-in Vec (identity 0, one element argument).
 // Syntax node IDs and argument links stay with this owner.
 pub type Head = { kind:u8, identity:usize };
 pub type Diagnostic = { phase:u8, code:u8, position:text::Position };
@@ -25,7 +26,7 @@ fn word(source:&text::Source,a:lex::Token,b:&[u8])->bool{
     return true;
 }
 fn intrinsic(source:&text::Source,name:lex::Token)->bool{
-    return word(source,name,b"Vec") || word(source,name,b"Owned") || word(source,name,b"Slice")
+    return word(source,name,b"Owned") || word(source,name,b"Slice")
         || word(source,name,b"SliceMut") || word(source,name,b"Ptr") || word(source,name,b"Arena")
         || word(source,name,b"SlotMem") || word(source,name,b"Cont");
 }
@@ -80,6 +81,13 @@ fn head(source:&text::Source,ast:&parser::Ast,node:parser::TypeSyntax)->result::
     while i<parser::concept_count(ast){
         if same(source,node.name,parser::concept_info(ast,i).name){return result::err(error(source,2,3,node.name.start));}
         i=i+1;
+    }
+    // A local type or parameter named Vec takes precedence. The two-argument
+    // allocator form needs a separate handle check and remains out of scope.
+    if word(source,node.name,b"Vec") && node.arguments.count!=0{
+        if node.arguments.count==2{return result::err(error(source,2,10,node.name.start));}
+        if node.arguments.count!=1{return result::err(error(source,2,12,node.name.start));}
+        return result::ok(Head{kind:3,identity:0});
     }
     if deferred(source,node.name) || types::reserved_type_name(source,node.name){return result::err(error(source,2,10,node.name.start));}
     return result::err(error(source,2,2,node.name.start));
