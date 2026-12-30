@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'compiler/fixtures/references/locals.json'
 TAILS = FIXTURES.with_name('match-tails.json')
 CONTEXTS = FIXTURES.parents[1] / 'variants/match-operand-context.json'
+NESTED = CONTEXTS.with_name('nested-match-tails.json')
+NESTED_VM = ('NC-01', 'NC-05', 'NC-11', 'NC-13', 'NC-18')
 CONTEXT_VM = ('MC-01', 'MC-03', 'MC-12', 'MC-13', 'MC-25', 'MC-31', 'MC-32', 'MC-38', 'MC-42')
 TAIL_VM = ('MT-01', 'MT-04', 'MT-09', 'MT-12', 'MT-14', 'MT-19',
            'MT-21', 'MT-25', 'MT-40', 'MT-44', 'MT-50', 'MT-51',
@@ -67,10 +69,18 @@ def operand_contexts():
     return parity(cases, {'E2003': 9}, {}, CONTEXT_VM, 'match_operand_context_mismatch')
 
 
+def nested_tails():
+    cases = native.validate(json.loads(NESTED.read_text(encoding='utf-8')),
+                            scope='f0-nested-match-tails', prefix='NC')
+    # E2003 points at the match. An incompatible result is diagnosed at
+    # the pattern whose tail conflicts with the existing constraint.
+    return parity(cases, {'E2003': 9}, {'E2001': (19,), 'E2005': (19,)}, NESTED_VM, 'nested_match_tails_mismatch')
+
+
 def accept(recorder, compiler, cc, result):
-    # Share the native resource emitter with the other match operand checks.
-    native.run_cases(recorder, compiler, cc, result, fixtures() + match_tails() + outer_references() + operand_contexts(),
-                     'local-references', VM + TAIL_VM + OUTER_VM + CONTEXT_VM, 'local_references_verified')
+    cases = fixtures() + match_tails() + outer_references() + operand_contexts() + nested_tails()
+    vm = VM + TAIL_VM + OUTER_VM + CONTEXT_VM + NESTED_VM
+    native.run_cases(recorder, compiler, cc, result, cases, 'local-references', vm, 'local_references_verified')
 
 
 def main(argv=None):
