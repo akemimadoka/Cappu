@@ -649,6 +649,120 @@
     "first_two_equal": false,
     "argument_equal_right": false
    }
+  },
+  {
+   "id": "TI-29",
+   "source": "linear concept C0{}linear concept C1{}linear concept C2{}linear concept C3{}linear concept C4{}linear concept C5{}linear concept C6{}linear concept C7{}linear concept C8{}linear concept C9{}linear concept C10{}linear concept C11{}linear concept C12{}linear concept C13{}linear concept C14{}linear concept C15{}linear concept C16{}linear concept C17{}linear concept C18{}linear concept C19{}linear concept C20{}linear concept C21{}linear concept C22{}linear concept C23{}linear concept C24{}linear concept C25{}linear concept C26{}linear concept C27{}linear concept C28{}linear concept C29{}linear concept C30{}linear concept C31{}linear concept C32{}linear concept C33{}linear concept C34{}linear concept C35{}linear concept C36{}linear concept C37{}linear concept C38{}linear concept C39{}linear concept C40{}linear concept C41{}linear concept C42{}linear concept C43{}linear concept C44{}linear concept C45{}linear concept C46{}linear concept C47{}linear concept C48{}linear concept C49{}linear concept C50{}linear concept C51{}linear concept C52{}linear concept C53{}linear concept C54{}linear concept C55{}linear concept C56{}linear concept C57{}linear concept C58{}linear concept C59{}linear concept C60{}linear concept C61{}linear concept C62{}linear concept C63{}linear concept C64{}linear concept C65{}linear concept C66{}linear concept C67{}linear concept C68{}linear concept C69{}linear concept C70{}linear concept C71{}linear concept C72{}linear concept C73{}linear concept C74{}linear concept C75{}linear concept C76{}linear concept C77{}linear concept C78{}linear concept C79{}linear concept C80{}linear concept C81{}linear concept C82{}linear concept C83{}linear concept C84{}linear concept C85{}linear concept C86{}linear concept C87{}linear concept C88{}linear concept C89{}linear concept C90{}linear concept C91{}linear concept C92{}linear concept C93{}linear concept C94{}linear concept C95{}linear concept C96{}linear concept C97{}linear concept C98{}linear concept C99{}linear concept C100{}linear concept C101{}linear concept C102{}linear concept C103{}linear concept C104{}linear concept C105{}linear concept C106{}linear concept C107{}linear concept C108{}linear concept C109{}linear concept C110{}linear concept C111{}linear concept C112{}linear concept C113{}linear concept C114{}linear concept C115{}linear concept C116{}linear concept C117{}linear concept C118{}linear concept C119{}linear concept C120{}linear concept C121{}linear concept C122{}linear concept C123{}linear concept C124{}linear concept C125{}linear concept C126{}linear concept C127{}linear concept C128{}linear concept C129{}linear concept C130{}linear concept C131{}linear concept C132{}linear concept C133{}linear concept C134{}linear concept C135{}linear concept C136{}linear concept C137{}linear concept C138{}linear concept C139{}linear concept C140{}linear concept C141{}linear concept C142{}linear concept C143{}linear concept C144{}linear concept C145{}linear concept C146{}linear concept C147{}linear concept C148{}linear concept C149{}linear concept C150{}linear concept C151{}linear concept C152{}linear concept C153{}linear concept C154{}linear concept C155{}linear concept C156{}linear concept C157{}linear concept C158{}linear concept C159{}linear concept C160{}linear concept C161{}linear concept C162{}linear concept C163{}linear concept C164{}linear concept C165{}linear concept C166{}linear concept C167{}linear concept C168{}linear concept C169{}linear concept C170{}linear concept C171{}linear concept C172{}linear concept C173{}linear concept C174{}linear concept C175{}linear concept C176{}linear concept C177{}linear concept C178{}linear concept C179{}linear concept C180{}linear concept C181{}linear concept C182{}linear concept C183{}linear concept C184{}linear concept C185{}linear concept C186{}linear concept C187{}linear concept C188{}linear concept C189{}linear concept C190{}linear concept C191{}linear concept C192{}linear concept C193{}linear concept C194{}linear concept C195{}linear concept C196{}linear concept C197{}linear concept C198{}linear concept C199{}class Ticket{}fn f(x:&Ticket+C199+C198+C197+C196+C195+C194+C193+C192+C191+C190+C189+C188+C187+C186+C185+C184+C183+C182+C181+C180+C179+C178+C177+C176+C175+C174+C173+C172+C171+C170+C169+C168+C167+C166+C165+C164+C163+C162+C161+C160+C159+C158+C157+C156+C155+C154+C153+C152+C151+C150+C149+C148+C147+C146+C145+C144+C143+C142+C141+C140+C139+C138+C137+C136+C135+C134+C133+C132+C131+C130+C129+C128+C127+C126+C125+C124+C123+C122+C121+C120+C119+C118+C117+C116+C115+C114+C113+C112+C111+C110+C109+C108+C107+C106+C105+C104+C103+C102+C101+C100+C99+C98+C97+C96+C95+C94+C93+C92+C91+C90+C89+C88+C87+C86+C85+C84+C83+C82+C81+C80+C79+C78+C77+C76+C75+C74+C73+C72+C71+C70+C69+C68+C67+C66+C65+C64+C63+C62+C61+C60+C59+C58+C57+C56+C55+C54+C53+C52+C51+C50+C49+C48+C47+C46+C45+C44+C43+C42+C41+C40+C39+C38+C37+C36+C35+C34+C33+C32+C31+C30+C29+C28+C27+C26+C25+C24+C23+C22+C21+C20+C19+C18+C17+C16+C15+C14+C13+C12+C11+C10+C9+C8+C7+C6+C5+C4+C3+C2+C1+C0,y:&Ticket+C0+C1+C2+C3+C4+C5+C6+C7+C8+C9+C10+C11+C12+C13+C14+C15+C16+C17+C18+C19+C20+C21+C22+C23+C24+C25+C26+C27+C28+C29+C30+C31+C32+C33+C34+C35+C36+C37+C38+C39+C40+C41+C42+C43+C44+C45+C46+C47+C48+C49+C50+C51+C52+C53+C54+C55+C56+C57+C58+C59+C60+C61+C62+C63+C64+C65+C66+C67+C68+C69+C70+C71+C72+C73+C74+C75+C76+C77+C78+C79+C80+C81+C82+C83+C84+C85+C86+C87+C88+C89+C90+C91+C92+C93+C94+C95+C96+C97+C98+C99+C100+C101+C102+C103+C104+C105+C106+C107+C108+C109+C110+C111+C112+C113+C114+C115+C116+C117+C118+C119+C120+C121+C122+C123+C124+C125+C126+C127+C128+C129+C130+C131+C132+C133+C134+C135+C136+C137+C138+C139+C140+C141+C142+C143+C144+C145+C146+C147+C148+C149+C150+C151+C152+C153+C154+C155+C156+C157+C158+C159+C160+C161+C162+C163+C164+C165+C166+C167+C168+C169+C170+C171+C172+C173+C174+C175+C176+C177+C178+C179+C180+C181+C182+C183+C184+C185+C186+C187+C188+C189+C190+C191+C192+C193+C194+C195+C196+C197+C198+C199){}fn main()->i32{return 0;}\n",
+   "left": 4112,
+   "right": 5012,
+   "max_types": 208,
+   "min_types": 208,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": true,
+    "left_kind": 5,
+    "right_kind": 5,
+    "left_identity": 0,
+    "right_identity": 0,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
+  },
+  {
+   "id": "TI-30",
+   "source": "linear concept X{}linear concept Y{}linear concept Z{}class Ticket{}extern fn strip(a:Ticket ~Z +X +Y)->Ticket +Y +X;fn main(){}\n",
+   "left": 86,
+   "right": 104,
+   "max_types": 10,
+   "min_types": 10,
+   "stage0": {
+    "status": "ok"
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 9,
+    "right_kind": 9,
+    "left_identity": 2,
+    "right_identity": 1,
+    "left_fields": 0,
+    "right_fields": 0,
+    "left_arguments": 1,
+    "right_arguments": 1,
+    "first_equal_right": false,
+    "first_two_equal": false,
+    "argument_equal_right": true
+   }
+  },
+  {
+   "id": "TI-31",
+   "source": "linear concept X{}linear concept Y{}linear concept Z{}class Ticket{}extern fn bad(a:Ticket +Z ~X +Z +Missing);fn main(){}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 2000,
+   "stage0": {
+    "status": "rejected",
+    "code": "E2002"
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 1,
+     "line": 1,
+     "column": 98
+    }
+   }
+  },
+  {
+   "id": "TI-32",
+   "source": "linear concept X{}linear concept Y{}linear concept Z{}class Ticket{}extern fn bad(a:Ticket +Z ~Missing +Z);fn main(){}\n",
+   "left": 0,
+   "right": 0,
+   "max_types": 2000,
+   "stage0": {
+    "status": "rejected",
+    "code": "E2002"
+   },
+   "expected": {
+    "error": {
+     "phase": 5,
+     "code": 2,
+     "line": 1,
+     "column": 96
+    }
+   }
+  },
+  {
+   "id": "TI-33",
+   "source": "linear concept X{}linear concept Y{}linear concept Z{}class Ticket<T>{v:T}type Wrapper<T>={v:Ticket<T> +Z +X +Y};type Both={a:Wrapper<i32>,b:Ticket<i32> +Y +Z +X};fn main(){}\n",
+   "left": 126,
+   "right": 141,
+   "max_types": 20,
+   "stage0": {
+    "status": "unsupported",
+    "code": "E0002",
+    "exit": 2
+   },
+   "expected": {
+    "equal": false,
+    "left_kind": 3,
+    "right_kind": 9,
+    "left_identity": 0,
+    "right_identity": 2,
+    "left_fields": 1,
+    "right_fields": 0,
+    "left_arguments": 0,
+    "right_arguments": 1,
+    "first_equal_right": true,
+    "first_two_equal": false,
+    "argument_equal_right": false
+   }
   }
  ]
 }

@@ -31,6 +31,19 @@ class TypeInstances(unittest.TestCase):
             with self.assertRaises(ValueError):
                 v.check(case, json.dumps(v.expected(case, count)))
 
+    def test_capability_chain_is_complete_and_shared(self):
+        wide, consumed = v.fixtures()[28:30]
+        self.assertEqual(wide['source'].count('linear concept '), 200)
+        for case, count in ((wide, 208), (consumed, 10)):
+            v.check(case, json.dumps(v.expected(case, count)))
+            for wrong in (count - 1, count + 1):
+                with self.assertRaises(ValueError):
+                    v.check(case, json.dumps(v.expected(case, wrong)))
+        bad = v.expected(consumed)
+        bad['value']['view']['argument_equal_right'] = False
+        with self.assertRaises(ValueError):
+            v.check(consumed, json.dumps(bad))
+
     def test_diagnostics_are_checked(self):
         for case in v.fixtures():
             if 'error' not in case['expected']:
