@@ -1180,6 +1180,83 @@ fn drain_projections(c: &mut Context, program: &bind::Types) -> bool {
     }
     return true;
 }
+
+// Equalities resolve storage types, but a defaulted i32 is not a type hint
+// for an earlier operand. Keep that distinction through unary minus and
+// arithmetic. A checked left operand always gives the right its type.
+type OperandHint = { fixed: bool, missing: Option<usize> };
+fn operand_contexts(c: &mut Context, program: &bind::Types) -> bool {
+    let mut i = 0usize;
+    while i < vec_len(&c.result_values) && vec_get_copy(&c.result_values, i) { i = i + 1; }
+    if i == vec_len(&c.result_values) { return true; }
+
+    // The expression arena is in postorder, including prepared arm tails.
+    let mut hints = vec_new::<OperandHint>();
+    i = 0;
+    while i < vec_len(&c.data.nodes) {
+        let n = vec_get_copy(&c.data.nodes, i);
+        let mut hint = OperandHint { fixed: true, missing: None };
+        if n.kind == 1 || n.kind == 13 {
+            // Byte literals have type u8. Plain decimal literals can default later.
+            hint.fixed = bind::source_byte(program, n.start) == 98;
+        } else if n.kind == 10 || n.kind == 12 {
+            hint = vec_get_copy(&hints, n.left);
+            if n.operator == 2 { hint.missing = None; }
+        } else if n.kind == 3 && n.operator <= 11 {
+            let left = vec_get_copy(&hints, n.left);
+            let right = vec_get_copy(&hints, n.right);
+            if !left.fixed && !right.fixed {
+                if n.operator <= 5 { hint = left; }
+                else {
+                    // The comparison's bool result cannot type its operands.
+                    match left.missing { Some(at) => { return fail(c, 9, at); }, None => {}, };
+                }
+            }
+        } else if n.kind == 14 {
+            hint.fixed = false;
+            if !vec_get_copy(&c.result_values, n.index) { hint.missing = Some(n.start); }
+            else {
+                // Only normally completing arms with their own type provide
+                // a hint. An unsuffixed literal alone still needs defaulting.
+                let m = bind::match_info(program, n.index);
+                let mut a = 0usize;
+                while a < m.arms.count && !hint.fixed {
+                    let arm = bind::match_link(program, m.arms.start + a);
+                    if vec_get_copy(&c.arm_constraints, arm) {
+                        match bind::block_tail(program, bind::match_arm(program, arm).body) {
+                            Some(value) => { hint.fixed = vec_get_copy(&hints, value).fixed; },
+                            None => { hint.fixed = true; },
+                        };
+                    }
+                    a = a + 1;
+                }
+            }
+        }
+        if !push(&mut hints, hint) { return fail(c, 7, n.start); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < bind::statement_count(program) {
+        let s = bind::statement(program, i);
+        if s.kind == 2 || s.kind == 4 || s.kind == 5 {
+            match s.item { Some(value) => {
+                match vec_get_copy(&hints, value).missing {
+                    Some(at) => {
+                        // A standalone match has no result slot. A discarded
+                        // initializer or a larger expression still needs one.
+                        let standalone = s.kind == 2 && s.byte_offset == at && vec_get_copy(&c.data.nodes, value).kind == 14;
+                        match s.type_name {
+                            None => { if !standalone { return fail(c, 9, at); } }, Some(_) => {},
+                        };
+                    }, None => {},
+                };
+            }, None => {}, };
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
 fn solve(c: &mut Context, program: &bind::Types) -> bool {
     let mut i = 0usize;
     while i < vec_len(&c.anchors) {
@@ -1511,7 +1588,7 @@ fn check_data(program: &bind::Types, bits: u8, references: bool, instances: bool
         return result::err(c.error);
     }
     if bind::match_count(program) != 0 {
-        if !normal_shape(&mut c, program) || !flow(&mut c, program) { return result::err(c.error); }
+        if !operand_contexts(&mut c, program) || !normal_shape(&mut c, program) || !flow(&mut c, program) { return result::err(c.error); }
     }
     if !reference_write_boundary(&mut c, program) || !receivers(&mut c, program) { return result::err(c.error); }
     i = 0;

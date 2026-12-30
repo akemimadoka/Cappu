@@ -76,6 +76,13 @@
 
 只读 `match_result` 返回可选的普通结果类型和正常完成标记。无正常结果、也没有上下文的独立 match 没有虚构的结果类型；正常 void 明确为类型 0。需命名且没有上下文的无正常结果要求注解。旧 `Match.type_id` 继续表示判别对象类型，不能当作结果类型。Node 的内部占位不替代 `match_result` 的类型见证。
 
+当所有臂均返回时，作为操作数的匹配还须有类型上下文（#356）。记这样的表达式为 M。
+在未注解的初始化式里，`M == 1` 缺少操作数类型，比较结果的 bool 和右侧未定整数都不能定型左侧。
+`1 == M` 可以先确定左侧整数，再把类型传给右侧。`M == y` 中已定型的 y 也能约束左侧。
+算术及负号保留对外层类型的要求，逻辑运算给出 bool。短路跳过的部分仍须通过类型检查。
+[MC-01–MC-31](../../compiler/fixtures/variants/match-operand-context.json) 随局部引用专项共用资源发射器，
+核对 Stage 0 E2003 与 F0 4/9 的 match 位置、失败时不输出 C，以及合法上下文下的 C11 执行结果。
+
 这些视图不证明结果已初始化、原身份与逐能力归宿、借用存活或清理。独立的 `resource_types::analyze` 签名视图仍以 phase2/code10 拒绝产值语法；正常契约源码入口与显式 `parse_result_source` / `analyze_results` 接通后续检查。Prepared 的只读准备与 Moves 的逐路径支持见下节；原身份 / 逐能力归宿另由本页开头的 Checked 检查，用户 match C11 与完整 L94 验收继续待做。
 
 [C3800–C3839](../../compiler/fixtures/variants/match-result-types.json)及[专项](../../compiler/verify_match_result_types.py)冻结普通结果类型、正常完成、局部身份和工厂边界，解释器与实际空 PATH 本机查询比较同一先验；专项由原 named-match-types 入口调用。C2912、C2942–C2945 的 Source 保持，原“产值范围不支持”先验按新普通类型入口升级；独立签名的范围拒绝与 Prepared / Contracts / Checked 的阶段边界分别检查。聚合类型编号先验按既有依赖顺序修正，透明 struct 与名义 class 的对照保持区分。

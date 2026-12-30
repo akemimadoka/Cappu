@@ -69,6 +69,24 @@ class LocalReferences(unittest.TestCase):
             'OR-06', 'OR-07', 'OR-09', 'OR-14', 'OR-15', 'OR-17', 'OR-18', 'OR-20', 'OR-21',
             'OR-23', 'OR-26', 'OR-27'})
 
+    def test_match_operand_contexts(self):
+        cases = v.operand_contexts()
+        self.assertEqual(len(cases), 31)
+        refusals = set()
+        for case in cases:
+            expected = case['expected']
+            if expected['status'] == 'rejected':
+                d = expected['stage0']
+                self.assertEqual(d['code'], 'E2003')
+                self.assertTrue(case['source'].splitlines()[d['line'] - 1][d['column'] - 1:].startswith('match '))
+                refusals.add(case['id'])
+        self.assertEqual(len(refusals), 16)
+        self.assertTrue({'MC-01', 'MC-02', 'MC-05', 'MC-12', 'MC-18', 'MC-30'} <= refusals)
+        self.assertTrue({'MC-03', 'MC-04', 'MC-06', 'MC-13', 'MC-14', 'MC-31'}.isdisjoint(refusals))
+        cases[0]['expected']['f0']['column'] += 1
+        with self.assertRaises(v.native.protocol.ReferenceFailure):
+            v.parity(cases, {'E2003': 9}, {}, v.CONTEXT_VM, 'match_operand_context_mismatch')
+
     def test_borrow_refusal_must_match_stage0_position(self):
         doc = self.doc()
         case = next(c for c in doc['cases'] if c['expected']['status'] == 'rejected'
