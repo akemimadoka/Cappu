@@ -6696,21 +6696,56 @@ fn check_call_arg_effects(
             let lf = vec_get_copy(&st.body_leaves, uv.leaf_start + li);
             let lmut = type_ref_kind(&*st, lf.leaf_ty) == 3 || lf.lock_mut;
             invalidate_overlapping_locals(&*st, locals, lmut, lf.orig_kind, lf.orig_param, lf.src_start, lf.lock_len, uv.src_local, uv.has_src_local);
+            if has_conflicting_active_lock(&*st, &*locals, lmut, lf.orig_kind, lf.orig_param, lf.src_start, lf.lock_len, uv.src_local, uv.has_src_local) {
+                return fail_sem(st, 26, line, col);
+            }
+            let mut ci = call_ref_start;
+            while ci < vec_len(call_refs) {
+                let prev = vec_get_copy(call_refs, ci);
+                if (lmut || prev.is_mut) && (lf.orig_kind == 2 || lf.orig_kind == 3)
+                    && prev.orig_kind == lf.orig_kind && prev.orig_param == lf.orig_param
+                    && paths_overlap(&st.body_steps, prev.path_start, prev.path_len, lf.src_start, lf.lock_len) {
+                    return fail_sem(st, 26, line, col);
+                }
+                ci = ci + 1;
+            }
+            if !push_call_arg_ref(call_refs, CallArgRef {
+                is_mut: lmut,
+                orig_kind: lf.orig_kind,
+                orig_param: lf.orig_param,
+                path_start: lf.src_start,
+                path_len: lf.lock_len,
+                has_owner: uv.has_src_local,
+                owner_local: uv.src_local,
+                allow_descendant: false,
+            }) { return fail_fmt(st, 99, 0, 0); }
+            if !push_call_arg_ref(&mut st.active_locks, CallArgRef {
+                is_mut: lmut,
+                orig_kind: lf.orig_kind,
+                orig_param: lf.orig_param,
+                path_start: lf.src_start,
+                path_len: lf.lock_len,
+                has_owner: false,
+                owner_local: 0,
+                allow_descendant: false,
+            }) { return fail_fmt(st, 99, 0, 0); }
             li = li + 1;
         }
     }
     if rk == 2 || rk == 3 {
         let is_m = rk == 3;
+        let eff_m = is_m || (!orig_is_mut && uv.lock_mut);
         let has_acc = uv.has_src_local || uv.has_parent_local;
         let mut acc_loc = uv.parent_local;
         if uv.has_src_local { acc_loc = uv.src_local; }
-        if has_conflicting_active_lock(&*st, &*locals, is_m, uv.orig_kind, uv.orig_param, uv.orig_path_start, uv.lock_path_len, acc_loc, has_acc) {
+        if has_conflicting_active_lock(&*st, &*locals, eff_m, uv.orig_kind, uv.orig_param, uv.orig_path_start, uv.lock_path_len, acc_loc, has_acc) {
             return fail_sem(st, 26, line, col);
         }
         let mut ci = call_ref_start;
         while ci < vec_len(call_refs) {
             let prev = vec_get_copy(call_refs, ci);
-            if (is_m || prev.is_mut) && (uv.orig_kind == 2 || uv.orig_kind == 3)
+            let same_weak_owner = !is_m && prev.has_owner && uv.has_src_local && prev.owner_local == uv.src_local;
+            if !same_weak_owner && (eff_m || prev.is_mut) && (uv.orig_kind == 2 || uv.orig_kind == 3)
                 && prev.orig_kind == uv.orig_kind && prev.orig_param == uv.orig_param
                 && paths_overlap(&st.body_steps, prev.path_start, prev.path_len, uv.orig_path_start, uv.lock_path_len) {
                 return fail_sem(st, 26, line, col);
@@ -6718,7 +6753,7 @@ fn check_call_arg_effects(
             ci = ci + 1;
         }
         if !push_call_arg_ref(call_refs, CallArgRef {
-            is_mut: is_m,
+            is_mut: eff_m,
             orig_kind: uv.orig_kind,
             orig_param: uv.orig_param,
             path_start: uv.orig_path_start,
@@ -6747,7 +6782,7 @@ fn check_call_arg_effects(
                 orig_kind: uv.orig_kind,
                 orig_param: uv.orig_param,
                 path_start: uv.orig_path_start,
-                path_len: uv.orig_path_len,
+                path_len: uv.lock_path_len,
                 has_owner: uv.has_src_local,
                 owner_local: uv.src_local,
                 allow_descendant: uv.has_src_local,
@@ -8171,7 +8206,8 @@ fn check_expr_until(
                             let mut lv = vec_get_copy(locals, li);
                             if lv.moved || lv.invalidated { let _ = fail_sem(st, 26, pos.line, pos.column); return fail_e; }
                             let has_dot_next = is_followed_by_field_dot(&ops, src, tokens, i + 1, limit);
-                            if type_ref_kind(&*st, lv.ty) == 0 && !has_dot_next {
+                            let lv_trk = type_ref_kind(&*st, lv.ty);
+                            if lv_trk == 0 && !has_dot_next {
                                 if own_val_has_moved(&*st, lv.own_start, lv.own_count) {
                                     let _ = fail_sem(st, 26, pos.line, pos.column);
                                     return fail_e;
@@ -8181,6 +8217,8 @@ fn check_expr_until(
                                     return fail_e;
                                 }
                                 invalidate_overlapping_locals(&*st, locals, false, 3, li, 0, 0, li, true);
+                            } else if lv_trk == 3 && !has_dot_next {
+                                invalidate_overlapping_locals(&*st, locals, true, lv.orig_kind, lv.orig_param, lv.orig_path_start, lv.lock_path_len, li, true);
                             }
                             lv.last_use_tok = i;
                             vec_set_copy(locals, li, lv);
