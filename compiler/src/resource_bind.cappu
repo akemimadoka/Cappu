@@ -10,16 +10,21 @@ import std::result as result;
 pub type Constructor = { expression: usize, declaration: usize, initializers: parser::Range };
 pub type Initializer = { syntax: usize, field: usize, value: usize };
 pub type Payload = { arm: usize, function: usize, name: lex::Token };
+// Only VectorBindings can contain kind 6 bindings. Their index selects
+// the call record, never a function. The element use is explicit only
+// for vec_new::<T>. Missing types are left to inference.
+pub type VectorCall = { expression: usize, operation: u8, element_use: Option<usize> };
+pub class VectorBindings { priv program: Bound }
 type Local = { name: lex::Token, kind: u8, index: usize, mutable: bool };
 type Failure = { code: u8, byte_offset: usize };
 class Data {
     expressions: Vec<parser::Expression>, signatures: Vec<resource::Function>, parameters: Vec<resource::Parameter>,
     bindings: Vec<common::Binding>, targets: Vec<common::Target>, order: Vec<usize>,
-    constructors: Vec<Constructor>, initializers: Vec<Initializer>, payloads: Vec<Payload>
+    constructors: Vec<Constructor>, initializers: Vec<Initializer>, payloads: Vec<Payload>, vector_calls: Vec<VectorCall>
 }
 type Edge = { caller: usize, callee: usize };
 type Task = { kind: u8, index: usize };
-class Binder { in_unsafe: bool, program: Data, edges: Vec<Edge>, work: Vec<Task>, locals: Vec<Local>, error: Failure }
+class Binder { vectors: bool, in_unsafe: bool, program: Data, edges: Vec<Edge>, work: Vec<Task>, locals: Vec<Local>, error: Failure }
 pub class Bound { priv signatures: resource::Signatures, priv data: Data }
 pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 fn push<T:Copy>(v:&mut Vec<T>, x:T)->bool{match vec_try_push(v,x){None=>{return true;},Some(_)=>{return false;},};}
@@ -96,9 +101,63 @@ fn task(b: &mut Binder, kind: u8, index: usize) -> bool {
     return true;
 }
 
-fn name(b: &mut Binder, source: &resource::Signatures, function: usize, index: usize, token: lex::Token, callable: bool) -> bool {
+fn spells(p: &resource::Signatures, token: lex::Token, bytes: &[u8]) -> bool {
+    if token.end - token.start != slice_len(bytes) { return false; }
+    let mut i = 0usize;
+    while i < slice_len(bytes) {
+        if resource::source_byte(p, token.start + i) != *slice_get(bytes, i) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+fn vector_name(p: &resource::Signatures, token: lex::Token) -> u8 {
+    if spells(p, token, b"vec_new") { return 1; }
+    if spells(p, token, b"vec_len") { return 2; }
+    if spells(p, token, b"vec_try_push") { return 3; }
+    if spells(p, token, b"vec_pop") { return 4; }
+    if spells(p, token, b"vec_get_copy") { return 5; }
+    if spells(p, token, b"vec_set_copy") { return 6; }
+    return 0;
+}
+// Reached only after ordinary lexical and function lookup both failed.
+// Builtin operations have no edge in the user function dependency graph.
+fn bind_vector(b: &mut Binder, p: &resource::Signatures, function: usize, call: usize, token: lex::Token) -> bool {
+    let op = vector_name(p, token);
+    if op == 0 { return fail(b, 4, token.start); }
+    let e = raw(&b.program, call);
+    let mut arity = 1usize;
+    if op == 1 { arity = 0; }
+    if op == 3 || op == 5 { arity = 2; }
+    if op == 6 { arity = 3; }
+    if e.arguments.count != arity { return fail(b, 15, token.start); }
+    let mut element: Option<usize> = None;
+    // The parser appends applications in source order, before their
+    // value arguments. Binding can visit nested calls in another order.
+    let mut lo = 0usize;
+    let mut hi = resource::type_application_count(p);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let a = resource::type_application(p, mid);
+        if a.callee.start < token.start { lo = mid + 1; }
+        else if a.callee.start > token.start { hi = mid; }
+        else {
+            if op != 1 || a.arguments.count != 1 { return fail(b, 15, token.start); }
+            element = Some(resource::type_argument_use(p, a.arguments.start));
+            lo = hi;
+        }
+    }
+    let slot = vec_len(&b.program.vector_calls);
+    if !push(&mut b.program.vector_calls, VectorCall { expression: call, operation: op, element_use: element })
+        || !push(&mut b.program.bindings, common::Binding {
+            expression: e.left, function: function, token: token, kind: 6, index: slot
+        }) { return fail(b, 7, token.start); }
+    return true;
+}
+fn name(b: &mut Binder, source: &resource::Signatures, function: usize, index: usize, token: lex::Token, call: Option<usize>) -> bool {
     match lookup(&*b, source, function, index, token) {
         Some(binding) => {
+            let mut callable = false;
+            match call { Some(_) => { callable = true; }, None => {}, };
             if callable && binding.kind != 2 { return fail(b, 5, token.start); }
             // E1014. Check the resolved function even in unreachable code.
             if callable && !b.in_unsafe && resource::is_primitive(source, binding.index) {
@@ -112,7 +171,12 @@ fn name(b: &mut Binder, source: &resource::Signatures, function: usize, index: u
             }
             return true;
         },
-        None => { return fail(b, 4, token.start); },
+        None => {
+            if b.vectors { match call {
+                Some(id) => { return bind_vector(b, source, function, id, token); }, None => {},
+            }; }
+            return fail(b, 4, token.start);
+        },
     };
 }
 
@@ -120,7 +184,7 @@ fn expression(b: &mut Binder, source: &resource::Signatures, function: usize, in
     let entry = raw(&b.program, index);
     if entry.kind == 2 {
         match entry.token {
-            Some(token) => { return name(b, source, function, index, token, false); },
+            Some(token) => { return name(b, source, function, index, token, None); },
             None => { return fail(b, 4, 0); },
         };
     }
@@ -132,7 +196,7 @@ fn expression(b: &mut Binder, source: &resource::Signatures, function: usize, in
         match callee.token {
             Some(token) => {
                 if callee.kind != 2 { return fail(b, 5, token.start); }
-                if !name(&mut *b, source, function, entry.left, token, true) { return false; }
+                if !name(&mut *b, source, function, entry.left, token, Some(index)) { return false; }
             },
             None => { return fail(b, 5, 0); },
         };
@@ -470,8 +534,8 @@ fn order(b: &mut Binder) -> bool {
     return true;
 }
 
-fn build(source:&resource::Signatures)->result::Result<Data,Failure>{
-    let mut b=Binder{in_unsafe:false,program:Data{expressions:vec_new(),signatures:vec_new(),parameters:vec_new(),bindings:vec_new(),targets:vec_new(),order:vec_new(),constructors:vec_new(),initializers:vec_new(),payloads:vec_new()},edges:vec_new(),work:vec_new(),locals:vec_new(),error:Failure{code:0,byte_offset:0}};
+fn build(source:&resource::Signatures,vectors:bool)->result::Result<Data,Failure>{
+    let mut b=Binder{vectors:vectors,in_unsafe:false,program:Data{expressions:vec_new(),signatures:vec_new(),parameters:vec_new(),bindings:vec_new(),targets:vec_new(),order:vec_new(),constructors:vec_new(),initializers:vec_new(),payloads:vec_new(),vector_calls:vec_new()},edges:vec_new(),work:vec_new(),locals:vec_new(),error:Failure{code:0,byte_offset:0}};
     let mut i=0usize;
     while i<resource::function_count(&*source){if !push(&mut b.program.signatures,resource::function(&*source,i)){return result::err(Failure{code:7,byte_offset:0});}i=i+1;}
     i=0;
@@ -486,7 +550,7 @@ fn build(source:&resource::Signatures)->result::Result<Data,Failure>{
 pub fn bind(signatures:resource::Signatures)->result::Result<Bound,Diagnostic>{
     // Binding consumes the signature-local runtime arenas. Constructor and
     // protected-write proofs belong to later factories, not to Bound.
-    match build(&signatures){Err(e)=>{return result::err(Diagnostic{phase:3,code:e.code,position:resource::position(&signatures,e.byte_offset)});},Ok(data)=>{return result::ok(Bound{signatures:signatures,data:data});},};
+    match build(&signatures,false){Err(e)=>{return result::err(Diagnostic{phase:3,code:e.code,position:resource::position(&signatures,e.byte_offset)});},Ok(data)=>{return result::ok(Bound{signatures:signatures,data:data});},};
 }
 pub fn analyze(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::analyze(source){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
 pub fn analyze_results(source:text::Source)->result::Result<Bound,Diagnostic>{match resource::parse_result_source(source){Err(e)=>{return result::err(Diagnostic{phase:e.phase,code:e.code,position:e.position});},Ok(p)=>{return bind(p);},};}
@@ -570,6 +634,19 @@ pub fn analyze_instances(source: text::Source) -> result::Result<Bound, Diagnost
         Ok(p) => { return bind(p); },
     };
 }
+// Keep vector bindings out of all ordinary storage and execution factories.
+pub fn analyze_vectors(source: text::Source) -> result::Result<VectorBindings, Diagnostic> {
+    match resource::parse_vector_instances(source) {
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(p) => { match build(&p, true) {
+            Err(e) => { return result::err(Diagnostic { phase: 3, code: e.code, position: resource::position(&p, e.byte_offset) }); },
+            Ok(data) => { return result::ok(VectorBindings { program: Bound { signatures: p, data: data } }); },
+        }; },
+    };
+}
+pub fn vector_view(p: &VectorBindings) -> &Bound ensures borrows { return <- p.program; } { return &p.program; }
+pub fn vector_call_count(p: &VectorBindings) -> usize { return vec_len(&p.program.data.vector_calls); }
+pub fn vector_call(p: &VectorBindings, i: usize) -> VectorCall { return vec_get_copy(&p.program.data.vector_calls, i); }
 pub fn instance_count(p: &Bound) -> usize { return resource::instance_count(&p.signatures); }
 pub fn instance_type(p: &Bound, i: usize) -> instances::Type { return resource::instance_type(&p.signatures, i); }
 pub fn instance_field_count(p: &Bound) -> usize { return resource::instance_field_count(&p.signatures); }

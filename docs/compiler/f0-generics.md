@@ -309,6 +309,34 @@ TC-23 保留 Stage 0 接受、当前 F0 在数字后缀处拒绝的 `2u8` 输入
 IB-05 的名义类型实参不同，IB-13 用布尔值初始化整数，两者在 Stage 0 均报 E2001；
 F0 此入口只完成名称绑定，保留 `f0_compilation_verified=false`。
 
+### G5 内建向量调用的名称绑定
+
+`resource_bind::analyze_vectors` 在同一份源码的实例表上返回 `VectorBindings`。
+`vector_view` 只借出绑定视图，普通的 `analyze_instances` 仍在遇到内建向量类型时以 5/10 停止。
+`TypeUse.kind=5` 的编号指向向量本身，引用类型使用另由 `instance_use` 保留完整描述符。
+
+先查局部名称、形参和用户函数。前两者同名时调用报 3/5，用户函数按普通调用建立依赖。
+仅在调用位置且普通查找失败时识别下表。裸名称或未知函数报 3/4，内建操作的参数个数错误报 3/15。
+
+| 操作编号 | 函数 | 值实参数 | 显式类型实参数 |
+| --- | --- | --- | --- |
+| 1 | `vec_new` | 0 | 0 或 1 |
+| 2 | `vec_len` | 1 | 0 |
+| 3 | `vec_try_push` | 2 | 0 |
+| 4 | `vec_pop` | 1 | 0 |
+| 5 | `vec_get_copy` | 2 | 0 |
+| 6 | `vec_set_copy` | 3 | 0 |
+
+被调名称的 `Binding.kind=6`，编号指向本次分析的 `VectorCall`，不占用户函数编号。
+记录保存调用表达式和操作编号，`vec_new::<T>` 另存显式类型使用编号。
+`vec_new()` 的元素待推断。绑定阶段仍遍历各值实参。元素类型、复制能力、借用、清理与执行留给后续阶段。
+
+[VB-01–VB-45](../../compiler/verify_vector_binding.py) 随[资源名称绑定专项](../../compiler/verify_resource_binding.py)
+运行，分别核对 Stage 0 诊断、VM 与独立本机查询。VB-33–VB-35 的调用可绑定，仍会在 Stage 0 定型时被拒绝。
+VB-43 按值接收含向量的裸 union，Stage 0 报 E0002。开放清理前须检查这类成员是否受显式标签保护。
+仅出现在透明记录未用实参中的类型在代入后可能消失，实例表只检查实际存储的元素。
+绑定通过不保证 Stage 0 支持这类源码，报告保留 `f0_compilation_verified=false`。
+
 ### G5 按值实例的存储与函数体定型
 
 `resource_model::analyze_data_instances` 按代入后的字段关系建立存储依赖图。名义类可以先登记身份、后展开字段，

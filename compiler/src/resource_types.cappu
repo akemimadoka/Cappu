@@ -150,9 +150,25 @@ fn instance_at(table: &instances::Table, ast: &parser::Ast, token: lex::Token) -
     return None;
 }
 
+// A vector use keeps its complete syntax ID in use_types like any other
+// instance. Its base ID is the vector, even under a reference descriptor.
+fn vector_base(table: &instances::Table, instance: Option<usize>) -> Option<usize> {
+    match instance {
+        Some(id) => {
+            let t = instances::table_type(table, id);
+            let mut base = id;
+            if t.kind >= 5 && t.kind <= 8 { base = instances::table_argument(table, t.arguments.start); }
+            if instances::table_type(table, base).kind == 10 { return Some(base); }
+        }, None => {},
+    };
+    return None;
+}
 // kind 4 names a scoped type parameter; index is its parser type_parameter ID.
+// kind 5 names a builtin vector; index is its canonical base instance ID.
 fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token: lex::Token, parameter: bool) -> Option<usize> {
     let mut kind = 0u8; let mut index = 0usize;
+    let mut instance: Option<usize> = None;
+    if instances::table_count(&b.data.table) != 0 { instance = instance_at(&b.data.table, ast, token); }
     let generic = parser::type_parameter_at(source, ast, token);
     match generic { Some(id) => { kind = 4; index = id; }, None => {}, };
     match generic { Some(_) => {}, None => { match types::builtin_type(source, token) {
@@ -160,10 +176,15 @@ fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token:
         None => { match aggregate_named(source, ast, token) {
             Some(id) => { index = id; kind = parser::aggregate(ast, id).kind; },
             None => {
-                let mut code = 2u8;
-                match concept_named(source, ast, token) { Some(_) => { code = 3; }, None => {}, };
-                if types::reserved_type_name(source, token) { code = 10; }
-                let _ = fail(b, 2, code, token.start); return None;
+                match vector_base(&b.data.table, instance) {
+                    Some(id) => { kind = 5; index = id; },
+                    None => {
+                        let mut code = 2u8;
+                        match concept_named(source, ast, token) { Some(_) => { code = 3; }, None => {}, };
+                        if types::reserved_type_name(source, token) { code = 10; }
+                        let _ = fail(b, 2, code, token.start); return None;
+                    },
+                };
             },
         } },
     }; }, };
@@ -210,7 +231,7 @@ fn resolve_use(b: &mut Builder, source: &text::Source, ast: &parser::Ast, token:
         i = i + 1;
     }
     if instances::table_count(&b.data.table) != 0 {
-        match instance_at(&b.data.table, ast, token) {
+        match instance {
             None => { let _ = fail(b, 2, 9, token.start); return None; },
             Some(t) => { if !push(&mut b.data.use_types, t) { let _ = fail(b, 2, 7, token.start); return None; } },
         };
@@ -630,14 +651,22 @@ fn read_source(source: text::Source, contracts: bool, values: bool) -> result::R
 // Explicit G5 entry. The syntax and canonical IDs come from one owner.
 // There is no public factory taking an AST and an arbitrary table.
 pub fn parse_instances(source: text::Source) -> result::Result<Signatures, Diagnostic> {
+    return parse_instance_source(source, false);
+}
+pub fn parse_vector_instances(source: text::Source) -> result::Result<Signatures, Diagnostic> {
+    return parse_instance_source(source, true);
+}
+fn parse_instance_source(source: text::Source, vectors: bool) -> result::Result<Signatures, Diagnostic> {
     match instances::analyze(source) {
         Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
         Ok(p) => {
             // No vector operations, ownership or cleanup in the data factory yet.
-            match instances::vector_origin(&p) {
-                Some(at) => { return result::err(Diagnostic { phase: 5, code: 10, position: instances::position(&p, at) }); },
-                None => {},
-            };
+            if !vectors {
+                match instances::vector_origin(&p) {
+                    Some(at) => { return result::err(Diagnostic { phase: 5, code: 10, position: instances::position(&p, at) }); },
+                    None => {},
+                };
+            }
             let parts = instances::split(p);
             return finish_source(parts.parsed.source, parts.parsed.ast, true, true, parts.table);
         },
