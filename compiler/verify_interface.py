@@ -1650,10 +1650,15 @@ def accept(recorder, binary, cc):
          "pub fn f(t: Ticket ~Live, v: V) { match v { A(x) => {}, B(y) => { unsafe { burn(t); } return; } }; unsafe { burn(t); } }\n"),
         ("slice3c-two-leaf-record-consume-ok", "linear-cap-v1",
          "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\n"
+         "unsafe extern fn issue() -> Ticket +Live;\n"
          "pub type Two = { a: Ticket +Live, b: Ticket +Live };\n"
          "fn kill(t: Ticket ~Live) { unsafe { burn(t); } }\n"
-         "pub fn c(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; kill(z.a); kill(z.b); }\n"
-         "pub fn d(z: Two) ensures ownership { consume z.a ~Live; consume z.b ~Live; } { kill(z.a); kill(z.b); }\n"),
+         "fn mk() -> Ticket +Live { unsafe { return issue(); } }\n"
+         "fn peekt(t: &Ticket) { }\n"
+         "pub fn c(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; kill(z.a); peekt(&z.b); kill(z.b); }\n"
+         "pub fn d(z: Two) ensures ownership { consume z.a ~Live; consume z.b ~Live; } { kill(z.a); kill(z.b); }\n"
+         "pub fn r(t: Ticket ~Live, u: Ticket ~Live) { let mut z = Two { a: t, b: u }; kill(z.a); z.a = mk(); kill(z.a); kill(z.b); }\n"
+         "pub fn br(t: Ticket ~Live, u: Ticket ~Live, b: bool) { let z = Two { a: t, b: u }; if b { let a = z.a; kill(a); kill(z.b); return; } kill(z.a); kill(z.b); }\n"),
     )
     s3c_emitted = {}
     for label, trust_b, src_t in slice3c_probes:
@@ -1723,6 +1728,12 @@ def accept(recorder, binary, cc):
         ("slice3c-default-contract-field-consume-ret-fresh", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\nunsafe extern fn issue() -> Ticket +Live;\npub type Pair = { a: Ticket +Live, n: i32 };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\nfn mk() -> Ticket +Live { unsafe { return issue(); } }\npub fn g(p: Pair) -> Ticket +Live { kill(p.a); return mk(); }\n", "semantic_mismatch", "E1012"),
         ("slice3c-mut-replace-consume-no-ensures", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\nunsafe extern fn issue() -> Ticket +Live;\npub type Pair = { a: Ticket +Live, n: i32 };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\nfn mk() -> Ticket +Live { unsafe { return issue(); } }\npub fn h(p: &mut Pair) { let z = replace(&mut p.a, mk()); kill(z); }\n", "semantic_mismatch", "E1012"),
         ("slice3c-mut-replace-return-no-ensures", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn issue() -> Ticket +Live;\npub type Pair = { a: Ticket +Live, n: i32 };\nfn mk() -> Ticket +Live { unsafe { return issue(); } }\npub fn k(p: &mut Pair) -> Ticket +Live { let z = replace(&mut p.a, mk()); return z; }\n", "semantic_mismatch", "E1012"),
+        # PR #354 Lane B partial-move regressions (4cfc433 review: whole/nested record move or borrow after moving a linear leaf)
+        ("slice3c-partial-move-whole-read", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub type Two = { a: Ticket +Live, b: Ticket +Live };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\npub fn f(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; kill(z.a); let w = z; kill(w.b); }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-partial-move-whole-borrow", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub type Two = { a: Ticket +Live, b: Ticket +Live };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\nfn peek(z: &Two) { }\npub fn f(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; kill(z.a); peek(&z); kill(z.b); }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-partial-move-nested-field", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\nunsafe extern fn issue() -> Ticket +Live;\npub type Two = { a: Ticket +Live, b: Ticket +Live };\npub type N = { p: Two, q: Ticket +Live };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\nfn mk() -> Ticket +Live { unsafe { return issue(); } }\npub fn f(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; let n = N { p: z, q: mk() }; kill(n.p.a); let w = n.p; kill(w.b); kill(n.q); }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-partial-move-all-leaves-whole-read", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\nunsafe extern fn issue() -> Ticket +Live;\npub type Two = { a: Ticket +Live, b: Ticket +Live };\npub type N = { p: Two, q: Ticket +Live };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\nfn mk() -> Ticket +Live { unsafe { return issue(); } }\npub fn f(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; let n = N { p: z, q: mk() }; kill(n.p.a); kill(n.p.b); kill(n.q); let w = n; }\n", "semantic_mismatch", "E1012"),
+        ("slice3c-partial-move-double-field-move", "linear-cap-v1", "pub linear concept Live {}\npub class Ticket {}\nunsafe extern fn burn(t: Ticket ~Live);\npub type Two = { a: Ticket +Live, b: Ticket +Live };\nfn kill(t: Ticket ~Live) { unsafe { burn(t); } }\npub fn f(t: Ticket ~Live, u: Ticket ~Live) { let z = Two { a: t, b: u }; let a = z.a; kill(z.a); kill(z.b); }\n", "semantic_mismatch", "E1012"),
     )
     for label, trust_b, src_t, category, code in slice3c_emit_neg:
         rdir = root / label
