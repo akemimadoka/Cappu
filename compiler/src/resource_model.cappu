@@ -17,6 +17,8 @@ import std::result as result;
 // discardable, `T: allow drop` discardable only. An unbounded parameter
 // carries one private obligation capability, concept ID concept_count + its
 // type parameter ID, which no source name can issue or consume.
+// Kind 7 is the owning vector descriptor. Its base is itself. The
+// element is a separate complete storage ID, never a field or projection.
 pub type Type = {
     kind: u8, declaration: usize, base: usize, fields: parser::Range,
     projections: parser::Range, capabilities: parser::Range,
@@ -33,6 +35,8 @@ pub type Diagnostic = { phase: u8, code: u8, position: text::Position };
 pub type Destructor = { type_id: usize, function: usize, at: usize };
 type Failure = { code: u8, at: usize };
 type LeafPath = { parent: usize, field: usize };
+pub type Vector = { storage: usize, element: usize };
+pub class VectorTypes { priv model: Types }
 class Data {
     types: Vec<Type>, fields: Vec<Field>, declarations: Vec<usize>, uses: Vec<usize>,
     capabilities: Vec<usize>, projections: Vec<Projection>, paths: Vec<usize>,
@@ -42,7 +46,7 @@ class Data {
     holders: Vec<usize>, leaf_paths: Vec<LeafPath>,
     // G5 only: canonical instance ID -> storage ID. Fields keep the
     // instance table's numbering, even for a nominal type expanded later.
-    instances: Vec<usize>
+    instances: Vec<usize>, vectors: Vec<Vector>
 }
 pub class Types { priv bound: bound::Bound, priv data: Data }
 type Edge = { parent: usize, next: usize };
@@ -95,7 +99,9 @@ fn instance_graph(b: &mut Builder, p: &bound::Bound, references: bool) -> bool {
         // capability wrappers, it has no storage fields of its own.
         let view = t.kind == 5 || t.kind == 6;
         if (view && !references) || t.kind == 7 || t.kind == 8 { return fail(b, 10, 0); }
-        if (view || t.kind == 9) && !dependency(&mut *b, i, bound::instance_argument(p, t.arguments.start), 0) { return false; }
+        // A vector has fixed layout but its drop condition depends on
+        // the element. Recursive ownership stays outside this entry.
+        if (view || t.kind == 9 || t.kind == 10) && !dependency(&mut *b, i, bound::instance_argument(p, t.arguments.start), 0) { return false; }
         let mut j = 0usize;
         while j < t.fields.count {
             let f = bound::instance_field(p, t.fields.start + j);
@@ -463,6 +469,10 @@ fn materialize(b: &mut Builder, p: &bound::Bound, key: usize) -> bool {
         let mut kind = 4u8;
         if t.kind == 6 { kind = 5; }
         if !push(&mut b.data.types, descriptor(p, kind, base)) { return fail(b, 7, 0); }
+    } else if t.kind == 10 {
+        let element = vec_get_copy(&b.data.instances, bound::instance_argument(p, t.arguments.start));
+        id = vec_len(&b.data.types);
+        if !add_vector(&mut *b, p, element, 0) { return false; }
     } else if t.kind == 9 {
         // A capability chain is interned in ascending concept order. Each
         // extension refers to a completed, fieldless class, never a parameter.
@@ -485,12 +495,84 @@ fn materialize(b: &mut Builder, p: &bound::Bound, key: usize) -> bool {
     return true;
 }
 
+fn add_vector(b: &mut Builder, p: &bound::Bound, element: usize, at: usize) -> bool {
+    let item = vec_get_copy(&b.data.types, element);
+    if item.kind == 4 || item.kind == 5 { return fail(b, 10, at); }
+    let id = vec_len(&b.data.types);
+    if !push(&mut b.data.types, Type {
+        kind: 7, declaration: bound::declaration_count(p), base: id,
+        fields: blank(), projections: blank(), capabilities: blank(),
+        copyable: false, discardable: item.discardable, opaque: false
+    }) || !push(&mut b.data.vectors, Vector { storage: id, element: element }) { return fail(b, 7, at); }
+    return true;
+}
+fn find_vector(d: &Data, element: usize) -> Option<usize> {
+    let mut i = 0usize;
+    while i < vec_len(&d.vectors) {
+        let v = vec_get_copy(&d.vectors, i);
+        if v.element == element { return Some(v.storage); }
+        i = i + 1;
+    }
+    return None;
+}
+// A union member may hide a vector under several substituted fields.
+// Walk the completed dependency order once. Nominal arguments alone
+// contribute no edges, and references do not own their referents.
+fn vector_members(b: &mut Builder, p: &bound::Bound) -> bool {
+    let mut contains = vec_new::<bool>();
+    let mut i = 0usize;
+    while i < bound::instance_count(p) {
+        if !push(&mut contains, bound::instance_type(p, i).kind == 10) { return fail(b, 7, 0); }
+        i = i + 1;
+    }
+    i = 0;
+    while i < vec_len(&b.queue) {
+        let key = vec_get_copy(&b.queue, i);
+        let t = bound::instance_type(p, key);
+        if vec_get_copy(&contains, key) && t.kind != 5 && t.kind != 6 {
+            if t.kind == 4 { return fail(b, 10, bound::declaration(p, t.declaration).name.start); }
+            let mut edge = vec_get_copy(&b.heads, key);
+            while edge != 0 {
+                let link = vec_get_copy(&b.edges, edge - 1);
+                vec_set_copy(&mut contains, link.parent, true);
+                edge = link.next;
+            }
+        }
+        i = i + 1;
+    }
+    return true;
+}
+// vec_new::<T>() can introduce a descriptor that never appeared as
+// Vec<T> in type syntax. Only resolved builtins contribute such entries.
+fn vector_storage(b: &mut Builder, p: &bound::Bound) -> bool {
+    if vec_len(&b.data.vectors) != 0 && !vector_members(&mut *b, p) { return false; }
+    let mut i = 0usize;
+    while i < bound::bound_vector_count(p) {
+        let call = bound::bound_vector_call(p, i);
+        match call.element_use {
+            None => {},
+            Some(use) => {
+                let element = vec_get_copy(&b.data.uses, use);
+                match find_vector(&b.data, element) {
+                    Some(_) => {},
+                    None => {
+                        let at = bound::expression_at(p, call.expression).origin.start;
+                        if !add_vector(&mut *b, p, element, at) { return false; }
+                    },
+                };
+            },
+        };
+        i = i + 1;
+    }
+    return true;
+}
+
 fn build(p: &bound::Bound, references: bool, applied: bool) -> result::Result<Data, Failure> {
     let mut b = Builder { data: Data {
         types: vec_new(), fields: vec_new(), declarations: vec_new(),
         uses: vec_new(), capabilities: vec_new(),
         projections: vec_new(), paths: vec_new(),
-        destructors: vec_new(), generics: vec_new(), holders: vec_new(), leaf_paths: vec_new(), instances: vec_new()
+        destructors: vec_new(), generics: vec_new(), holders: vec_new(), leaf_paths: vec_new(), instances: vec_new(), vectors: vec_new()
     }, pending: vec_new(), heads: vec_new(), edges: vec_new(), queue: vec_new(),
        error: Failure { code: 0, at: 0 } };
     // Ordinary callers cannot accidentally turn the G5 binding owner into
@@ -556,6 +638,7 @@ fn build(p: &bound::Bound, references: bool, applied: bool) -> result::Result<Da
         if !push(&mut b.data.uses, id) { return result::err(Failure { code: 7, at: 0 }); }
         i = i + 1;
     }
+    if applied && !vector_storage(&mut b, p) { return result::err(b.error); }
     if !leaf_paths(&mut b) { return result::err(b.error); }
     if !destructors(&mut b, p) { return result::err(b.error); }
     if !generic_references(&mut b, p, references) { return result::err(b.error); }
@@ -595,11 +678,12 @@ fn generic_references(b: &mut Builder, p: &bound::Bound, references: bool) -> bo
         if (t.kind == 4 || t.kind == 5) && vec_get_copy(&b.data.types, t.base).kind == 6 { needed = true; }
         i = i + 1;
     }
-    if !needed { return true; }
+    // A builtin call may borrow an inferred vector without a written view.
+    if !needed && vec_len(&b.data.vectors) == 0 { return true; }
     i = 1;
     while i < count {
         let t = vec_get_copy(&b.data.types, i);
-        if i != 6 && t.kind != 4 && t.kind != 5 {
+        if (needed || t.kind == 7) && i != 6 && t.kind != 4 && t.kind != 5 {
             let mut kind = 4u8;
             while kind <= 5 {
                 let mut found = false; let mut j = 7usize;
@@ -653,6 +737,23 @@ fn resolve_mode(p: bound::Bound, references: bool, applied: bool) -> result::Res
     };
 }
 pub fn has_data_instances(p: &Types) -> bool { return bound::instance_count(&p.bound) != 0; }
+// Type identities only. No caller can move the enclosed model into an
+// ordinary BodyTypes or Checked factory.
+pub fn analyze_vectors(source: text::Source) -> result::Result<VectorTypes, Diagnostic> {
+    match bound::analyze_vectors(source) {
+        Err(e) => { return result::err(Diagnostic { phase: e.phase, code: e.code, position: e.position }); },
+        Ok(owner) => { match resolve_mode(bound::into_vector_program(owner), true, true) {
+            Err(e) => { return result::err(e); },
+            Ok(model) => { return result::ok(VectorTypes { model: model }); },
+        }; },
+    };
+}
+pub fn vector_view(p: &VectorTypes) -> &Types ensures borrows { return <- p.model; } { return &p.model; }
+pub fn vector_count(p: &VectorTypes) -> usize { return vec_len(&p.model.data.vectors); }
+pub fn vector(p: &VectorTypes, i: usize) -> Vector { return vec_get_copy(&p.model.data.vectors, i); }
+pub fn vector_of(p: &VectorTypes, element: usize) -> Option<usize> { return find_vector(&p.model.data, element); }
+pub fn vector_call_count(p: &VectorTypes) -> usize { return bound::bound_vector_count(&p.model.bound); }
+pub fn vector_call(p: &VectorTypes, i: usize) -> bound::VectorCall { return bound::bound_vector_call(&p.model.bound, i); }
 pub fn analyze_data_instances(source: text::Source) -> result::Result<Types, Diagnostic> {
     return data_model(source, false);
 }
