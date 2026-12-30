@@ -6812,6 +6812,7 @@ fn finalize_lit_leaves(st: &mut State, owner_lit: usize, rv: ChkVal) -> Option<C
         if lf.owner_lit == owner_lit {
             let mut cp = lf;
             cp.owner_lit = 0;
+            vec_set_copy(&mut st.body_leaves, i, cp);
             if !push_body_leaf(&mut st.body_leaves, cp) { return None; }
         }
         i = i + 1;
